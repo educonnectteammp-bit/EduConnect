@@ -1,0 +1,86 @@
+/*
+ * EduConnect theme for Tailwind CSS v4.
+ * Import after "tailwindcss" in each app's entry CSS:
+ *   @import "tailwindcss";
+ *   @import "@educonnect/ui/theme.css";
+ *   @source "../../packages/ui/src";
+ * Values mirror src/tokens.ts (checked by tokens.test.ts).
+ */
+
+@theme {
+  --color-brand-50: #fbf3f2;
+  --color-brand-100: #f5e1df;
+  --color-brand-200: #ebc2be;
+  --color-brand-300: #db9891;
+  --color-brand-400: #c4675e;
+  --color-brand-500: #a8443a;
+  --color-brand-600: #8e3229;
+  --color-brand-700: #75281f;
+  --color-brand-800: #5e2019;
+  --color-brand-900: #461811;
+
+  --color-gold-100: #fdf3cf;
+  --color-gold-300: #f6d66b;
+  --color-gold-500: #d9a91a;
+  --color-gold-700: #8a6a0c;
+
+  --color-canvas: #f7f6f4;
+  --color-surface: #ffffff;
+  --color-subtle: #f1efec;
+  --color-line: #e4e1dc;
+  --color-line-strong: #cfcac3;
+  --color-ink: #1c1917;
+  --color-ink-muted: #57534e;
+  --color-ink-faint: #78716c;
+
+  --color-success: #15803d;
+  --color-success-soft: #dcfce7;
+  --color-warning: #b45309;
+  --color-warning-soft: #fef3c7;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fee2e2;
+  --color-info: #1d4ed8;
+  --color-info-soft: #dbeafe;
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue',
+    Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+
+  --shadow-card: 0 1px 2px 0 rgb(28 25 23 / 0.06);
+  --shadow-overlay: 0 10px 30px -10px rgb(28 25 23 / 0.25);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
