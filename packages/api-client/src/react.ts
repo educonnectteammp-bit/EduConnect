@@ -115,3 +115,6 @@ export function useServiceChecks(api: ApiClient) {
     },
   };
 }
+
+export { AuthProvider, SIGNED_OUT_BY_USER, useAuth, useAuthGate } from './auth-react';
+export type { AuthContextValue, AuthProviderProps, AuthStatus, GateResult } from './auth-react';

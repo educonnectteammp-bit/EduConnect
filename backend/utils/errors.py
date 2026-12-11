@@ -30,11 +30,13 @@ class ApiError(Exception):
         code: str | None = None,
         details: Any = None,
         status_code: int | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message or self.message)
         self.message = message or self.message
         self.code = code or self.code
         self.details = details
+        self.headers = headers or {}
         if status_code is not None:
             self.status_code = status_code
 
@@ -69,6 +71,17 @@ class ConflictError(ApiError):
     message = "The request conflicts with the current state."
 
 
+class RateLimitedError(ApiError):
+    status_code = 429
+    code = "rate_limited"
+    message = "Too many attempts. Please wait a moment and try again."
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(
+            headers={"Retry-After": str(retry_after)}, details={"retry_after": retry_after}
+        )
+
+
 class ServiceUnavailableError(ApiError):
     status_code = 503
     code = "service_unavailable"
@@ -94,7 +107,9 @@ def register_error_handlers(app: Flask) -> None:
     def handle_api_error(exc: ApiError):  # type: ignore[no-untyped-def]
         if exc.status_code >= 500:
             logger.error("api_error", extra={"code": exc.code, "status": exc.status_code})
-        return error_response(exc.code, exc.message, status=exc.status_code, details=exc.details)
+        return error_response(
+            exc.code, exc.message, status=exc.status_code, details=exc.details, headers=exc.headers
+        )
 
     @app.errorhandler(HTTPException)
     def handle_http_exception(exc: HTTPException):  # type: ignore[no-untyped-def]

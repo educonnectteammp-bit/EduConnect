@@ -4,5 +4,15 @@ flask-cors==6.0.5
 psycopg[binary]==3.3.9
 psycopg-pool==3.3.3
 python-dotenv==1.2.4
+# Supabase Auth: JWT verification (HS256 secret or JWKS with ES256/RS256), GoTrue REST
+# calls from the backend only, and login/reset rate limiting.
+PyJWT[crypto]==2.15.1
+httpx==0.29.0
+limits==5.8.0
+# Student import from Excel (.xlsx); defusedxml hardens openpyxl's XML parsing.
+openpyxl==3.1.5
+defusedxml==0.7.1
+# Time zone database for institution settings (Windows has none built in).
+tzdata==2026.6
 # Production WSGI server (Render). Not used on Windows dev machines.
 gunicorn==23.0.0; sys_platform != "win32"

@@ -1,45 +1,292 @@
+import type { CurrentUser, StudentDetail } from '@educonnect/api-client';
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { apiAnswers, mockApi, renderRoute } from './test/render';
+import { session } from './lib/api';
+import {
+  apiAnswers,
+  fail,
+  healthy,
+  mockApi,
+  ok,
+  renderRoute,
+  requestsMade,
+  startSignedIn,
+  tokens,
+  users,
+} from './test/render';
+import { dashboard, emptyInbox, neha, rohan } from './test/fixtures';
 
-describe('parent & student portal', () => {
-  it('shows that EduConnect is online when every check passes', async () => {
-    mockApi({ '/api/v1/health': apiAnswers.healthy, '/api/v1/health/ready': apiAnswers.ready });
-    renderRoute('/');
+const me = (user: CurrentUser) => () => ok(user);
 
-    expect(
-      screen.getByRole('heading', { name: 'Stay informed about your college journey' }),
-    ).toBeInTheDocument();
-    expect(await screen.findByText('EduConnect is online')).toBeInTheDocument();
-  });
+const record: StudentDetail = {
+  id: 'student-1',
+  enrollment_no: '2501001',
+  full_name: 'Neha Patil',
+  date_of_birth: '2009-05-14',
+  gender: 'female',
+  email: 'neha@educonnect.test',
+  phone: null,
+  address: null,
+  status: 'active',
+  admission_year: 2025,
+  institution_id: 'inst-a',
+  course: { id: 'course-1', name: 'Diploma in Computer Engineering', code: 'CO-DIP' },
+  has_portal_access: true,
+  enrollments: [
+    {
+      id: 'enr-1',
+      roll_no: 1,
+      status: 'active',
+      enrolled_on: '2026-06-15',
+      division_id: 'div-1',
+      division_name: 'A',
+      semester_number: 3,
+      semester_name: 'Semester 3',
+      academic_year: '2026-27',
+    },
+  ],
+  guardians: [
+    {
+      id: 'par-1',
+      full_name: 'Sunil Patil',
+      phone: '+919800000001',
+      email: 'sunil@educonnect.test',
+      relationship: 'father',
+      is_primary: true,
+      receives_notifications: true,
+    },
+  ],
+};
 
-  it('points to the status page when a dependency is down', async () => {
+describe('portal sign-in', () => {
+  it('asks visitors to sign in and signs in to the portal app', async () => {
     mockApi({
-      '/api/v1/health': apiAnswers.healthy,
-      '/api/v1/health/ready': apiAnswers.notConfigured,
+      ...healthy,
+      'POST /api/v1/auth/login': ({ body }) => {
+        expect(body).toMatchObject({ app: 'portal' });
+        return ok({ ...tokens, user: users.parent });
+      },
+      '/api/v1/portal/dashboard': () => ok(dashboard([neha])),
+      '/api/v1/me/notifications': emptyInbox,
     });
     renderRoute('/');
 
-    const link = await screen.findByRole('link', { name: /Some services are unavailable/ });
-    expect(link).toHaveAttribute('href', '/status');
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Email'), 'parent@college.edu');
+    await userEvent.type(screen.getByLabelText('Password'), 'Correct-pass1');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('heading', { name: 'Hello, Sunil' })).toBeInTheDocument();
+    expect(session.get()).not.toBeNull();
   });
 
-  it('shows a friendly error when the server cannot be reached', async () => {
-    mockApi({});
+  it('shows the API message when a staff account tries the portal', async () => {
+    mockApi({
+      'POST /api/v1/auth/login': () =>
+        fail(403, 'wrong_app', 'Staff accounts sign in through the EduConnect staff app.'),
+    });
+    renderRoute('/login');
+    await userEvent.type(screen.getByLabelText('Email'), 'teacher@college.edu');
+    await userEvent.type(screen.getByLabelText('Password'), 'Correct-pass1');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Staff accounts sign in through the EduConnect staff app.',
+    );
+  });
+});
+
+describe('parents', () => {
+  it('see every linked child, switch between them and open a record', async () => {
+    startSignedIn();
+    const fetch = mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/dashboard': ({ url }) =>
+        ok(dashboard([neha, rohan], url.searchParams.get('student_id') === 'stu-3' ? rohan : neha)),
+      '/api/v1/students/stu-1': () => ok({ ...record, id: 'stu-1' }),
+    });
     renderRoute('/');
-    expect(await screen.findByRole('alert')).toHaveTextContent("We can't reach EduConnect");
+
+    const switcher = await screen.findByRole('radiogroup', { name: 'Showing information for' });
+    const choices = within(switcher).getAllByRole('radio');
+    expect(choices.map((c) => c.textContent)).toEqual(['Neha Patil', 'Rohan Patil']);
+    expect(choices[0]).toHaveAttribute('aria-checked', 'true');
+    expect(await screen.findByRole('heading', { name: 'Neha Patil' })).toBeInTheDocument();
+
+    await userEvent.click(choices[1]!);
+    expect(await screen.findByRole('heading', { name: 'Rohan Patil' })).toBeInTheDocument();
+    expect(requestsMade(fetch)).toContain('GET /api/v1/portal/dashboard?student_id=stu-3');
+
+    await userEvent.click(within(switcher).getByRole('radio', { name: 'Neha Patil' }));
+    const link = await screen.findByRole('link', { name: 'View record: Neha Patil' });
+    expect(link).toHaveAttribute('href', '/students/stu-1');
+    await userEvent.click(link);
+    expect(
+      await screen.findByRole('heading', { name: 'Parents and guardians' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/\+919800000001/)).toBeInTheDocument();
+  });
+
+  it('see shortage, overdue fee and deadline indicators', async () => {
+    startSignedIn();
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/dashboard': () => ok(dashboard([neha])),
+    });
+    renderRoute('/');
+    const attention = await screen.findByRole('region', { name: 'Needs attention' });
+    expect(within(attention).getByText('Attendance shortage')).toBeInTheDocument();
+    expect(within(attention).getByText(/Subjects: DSU/)).toBeInTheDocument();
+    expect(within(attention).getByText('Fees overdue')).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: 'Overall attendance' })).toHaveAttribute(
+      'aria-valuenow',
+      '75',
+    );
+    expect(
+      screen.getByRole('meter', { name: 'Data Structures Using C attendance' }),
+    ).toHaveAttribute('aria-valuetext', expect.stringContaining('Below the required attendance'));
+    expect(screen.getByRole('heading', { name: 'Upcoming deadlines' })).toBeInTheDocument();
+    // No switcher for a single child.
+    expect(screen.queryByRole('radiogroup', { name: 'Showing information for' })).toBeNull();
+  });
+
+  it('get a not-found page for a student who is not theirs', async () => {
+    startSignedIn();
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/students/stu-9': () => fail(404, 'not_found', 'Student not found.'),
+    });
+    renderRoute('/students/stu-9');
+    expect(await screen.findByRole('heading', { name: 'Student not found' })).toBeInTheDocument();
+  });
+
+  it('are told when a student in the address is not theirs', async () => {
+    startSignedIn();
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/dashboard': ({ url }) =>
+        url.searchParams.get('student_id')
+          ? fail(404, 'not_found', 'Student not found.')
+          : ok(dashboard([neha])),
+    });
+    renderRoute('/?student=stu-9');
+    expect(
+      await screen.findByText('This student is not linked to your account'),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show my dashboard' }));
+    expect(await screen.findByRole('heading', { name: 'Neha Patil' })).toBeInTheDocument();
+  });
+
+  it('are told when no student is linked yet', async () => {
+    startSignedIn();
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/dashboard': () => ok(dashboard([], null)),
+    });
+    renderRoute('/');
+    expect(await screen.findByText('No students linked to your account')).toBeInTheDocument();
+  });
+});
+
+describe('students', () => {
+  it('see their own dashboard without a student switcher', async () => {
+    startSignedIn();
+    const self = { ...neha, id: 'student-1', relationship: null, is_primary: null };
+    const fetch = mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.student),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/dashboard': () => ok(dashboard([self], self, 'STUDENT')),
+    });
+    renderRoute('/');
+
+    const link = await screen.findByRole('link', { name: 'View my record: Neha Patil' });
+    expect(link).toHaveAttribute('href', '/students/student-1');
+    expect(screen.getByText('Division A · Semester 3 · Roll 1')).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(requestsMade(fetch)).not.toContain('GET /api/v1/parent/children');
+  });
+});
+
+describe('access and status', () => {
+  it('does not show the portal to staff accounts', async () => {
+    startSignedIn();
+    mockApi({ ...healthy, '/api/v1/me': me(users.teacher) });
+    renderRoute('/');
+    expect(
+      await screen.findByRole('heading', { name: "You don't have access to this page" }),
+    ).toBeInTheDocument();
+  });
+
+  it('only links to screens that exist', async () => {
+    startSignedIn();
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.student),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/dashboard': () => ok(dashboard([], null, 'STUDENT')),
+    });
+    renderRoute('/');
+    const nav = (await screen.findAllByRole('navigation', { name: 'Main' }))[0]!;
+    const links = () =>
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href'));
+    expect(links()).toEqual(['/', '/attendance', '/results', '/fees', '/inbox']);
+    await userEvent.click(within(nav).getByRole('button', { name: /More/ }));
+    expect(links()).toEqual([
+      '/',
+      '/attendance',
+      '/results',
+      '/fees',
+      '/inbox',
+      '/forms',
+      '/notices',
+      '/documents',
+      '/queries',
+      '/profile',
+      '/messages',
+      '/account',
+      '/status',
+    ]);
   });
 
   it('lists live checks on the status page', async () => {
-    mockApi({ '/api/v1/health': apiAnswers.healthy, '/api/v1/health/ready': apiAnswers.ready });
+    startSignedIn();
+    mockApi({ ...healthy, '/api/v1/me': me(users.parent) });
     renderRoute('/status');
     const list = await screen.findByRole('list');
     expect(await within(list).findAllByText('Operational')).toHaveLength(3);
   });
 
-  it('renders a 404 page for unknown URLs', () => {
-    mockApi({});
+  it('points to the status page when a dependency is down', async () => {
+    startSignedIn();
+    mockApi({
+      '/api/v1/health': apiAnswers.healthy,
+      '/api/v1/health/ready': apiAnswers.notConfigured,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/dashboard': () => ok(dashboard([], null)),
+    });
+    renderRoute('/');
+    const link = await screen.findByRole('link', { name: /Some services are unavailable/ });
+    expect(link).toHaveAttribute('href', '/status');
+  });
+
+  it('renders a 404 page for unknown URLs', async () => {
+    startSignedIn();
+    mockApi({ ...healthy, '/api/v1/me': me(users.parent) });
     renderRoute('/nope');
-    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
   });
 });

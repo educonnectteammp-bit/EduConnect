@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@educonnect/api-client": "*",
+    "@educonnect/screens": "*",
     "@educonnect/ui": "*"
   }
 }

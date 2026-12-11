@@ -13,6 +13,9 @@ from flask_cors import CORS
 from config import Settings
 from middleware.request_context import REQUEST_ID_HEADER
 
+# Super administrators choose which institution an admin request acts on.
+INSTITUTION_HEADER = "X-Institution-ID"
+
 
 def init_cors(app: Flask, settings: Settings) -> None:
     CORS(
@@ -21,8 +24,13 @@ def init_cors(app: Flask, settings: Settings) -> None:
             rf"{settings.api_prefix}/*": {
                 "origins": list(settings.cors_origins),
                 "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-                "allow_headers": ["Authorization", "Content-Type", REQUEST_ID_HEADER],
-                "expose_headers": [REQUEST_ID_HEADER],
+                "allow_headers": [
+                    "Authorization",
+                    "Content-Type",
+                    REQUEST_ID_HEADER,
+                    INSTITUTION_HEADER,
+                ],
+                "expose_headers": [REQUEST_ID_HEADER, "Content-Disposition"],
                 "supports_credentials": False,
                 "max_age": 600,
             }

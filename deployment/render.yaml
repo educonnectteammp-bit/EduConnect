@@ -1,0 +1,133 @@
+# Render Blueprint for the EduConnect API.
+# In Render: New > Blueprint > pick this repository > set "Blueprint file path"
+# to deployment/render.yaml. Secrets marked sync: false are entered in the
+# Render dashboard and are never stored in git.
+services:
+  - type: web
+    name: educonnect-api
+    runtime: python
+    rootDir: backend
+    # The free plan sleeps after ~15 minutes idle; scheduled reminders (later
+    # phases) need a paid instance. See docs/analysis/09-risk-ambiguity-register.md R-01.
+    plan: starter
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    # Applies pending SQL migrations before the new version receives traffic.
+    preDeployCommand: python -m database.migrate up
+    startCommand: gunicorn "app:create_app()" --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: LOG_FORMAT
+        value: json
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DB_SSLMODE
+        value: require
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      # Only for projects still on the legacy HS256 JWT secret; otherwise leave unset.
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: STAFF_APP_URL
+        sync: false
+      - key: PORTAL_APP_URL
+        sync: false
+      - key: TRUSTED_PROXY_COUNT
+        value: '1'
+      # Per-process limits with 2 gunicorn workers; switch to a Redis URI to share them.
+      - key: RATELIMIT_STORAGE_URI
+        value: memory://
+      # Notifications (Phase 8). Each provider is used once its credentials are set
+      # (otherwise that channel is disabled). The API receives the webhooks and syncs
+      # WhatsApp template approvals; only the worker sends messages.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: BREVO_SENDER_NAME
+        sync: false
+      - key: BREVO_WEBHOOK_SECRET
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_BUSINESS_ACCOUNT_ID
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+
+  # Background notification worker (ADR-035): plans and sends email and WhatsApp
+  # messages with retries. Needs the same database and provider settings as the API.
+  - type: worker
+    name: educonnect-notification-worker
+    runtime: python
+    rootDir: backend
+    plan: starter
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m tasks.notification_worker
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: LOG_FORMAT
+        value: json
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DB_SSLMODE
+        value: require
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: STAFF_APP_URL
+        sync: false
+      - key: PORTAL_APP_URL
+        sync: false
+      # Notifications (Phase 8). Each provider is used once its credentials are set
+      # (otherwise that channel is disabled). The API receives the webhooks and syncs
+      # WhatsApp template approvals; only the worker sends messages.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: BREVO_SENDER_NAME
+        sync: false
+      - key: BREVO_WEBHOOK_SECRET
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_BUSINESS_ACCOUNT_ID
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false

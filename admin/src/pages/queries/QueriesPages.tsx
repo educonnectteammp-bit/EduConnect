@@ -1,0 +1,673 @@
+import {
+  ApiClientError,
+  type QueryCategory,
+  type QueryStatus,
+  type StaffQueryQuery,
+} from '@educonnect/api-client';
+import { useAuth } from '@educonnect/api-client/react';
+import { formatDateTime, roleLabel, titleCase } from '@educonnect/screens';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  CheckboxField,
+  DescriptionList,
+  EmptyState,
+  Pagination,
+  SelectField,
+  Table,
+  Td,
+  TextAreaField,
+  TextField,
+  Th,
+  Tr,
+  useToast,
+  type Tone,
+} from '@educonnect/ui';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CircleCheck, MessageSquare, Search } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router';
+import { AdminHeader, QueryBlock } from '../../components/ListParts';
+import { problemText } from '../../lib/admin';
+
+const STATUS: Record<QueryStatus, { label: string; tone: Tone }> = {
+  open: { label: 'New', tone: 'info' },
+  in_progress: { label: 'In progress', tone: 'warning' },
+  resolved: { label: 'Answered', tone: 'success' },
+  closed: { label: 'Closed', tone: 'neutral' },
+};
+const keys = {
+  all: ['staff-queries'] as const,
+  list: (q: StaffQueryQuery) => ['staff-queries', 'list', q] as const,
+  one: (id: string) => ['staff-queries', 'one', id] as const,
+  options: ['staff-queries', 'options'] as const,
+  contacts: (status: string) => ['contact-requests', status] as const,
+};
+
+/** Administrators: the college's queue. Teachers: queries assigned to them. */
+export function QueriesPage() {
+  const { api, hasRole } = useAuth();
+  const admin = hasRole('SUPER_ADMIN', 'COLLEGE_ADMIN');
+  const [status, setStatus] = useState<StaffQueryQuery['status'] | ''>('active');
+  const [assigned, setAssigned] = useState<StaffQueryQuery['assigned'] | ''>('');
+  const [category, setCategory] = useState<QueryCategory | ''>('');
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const filters: StaffQueryQuery = {
+    status: status || undefined,
+    assigned: admin ? assigned || undefined : undefined,
+    category: category || undefined,
+    q: q || undefined,
+    page,
+    page_size: 25,
+  };
+  const list = useQuery({
+    queryKey: keys.list(filters),
+    queryFn: ({ signal }) => api.staffQueries.list(filters, signal),
+    placeholderData: keepPreviousData,
+  });
+  const options = useQuery({
+    queryKey: keys.options,
+    queryFn: ({ signal }) => api.staffQueries.options(signal),
+    enabled: admin,
+  });
+  const counts = list.data?.counts;
+
+  return (
+    <>
+      <AdminHeader
+        crumbs={[{ label: 'Queries' }]}
+        title={admin ? 'Queries from families' : 'Queries assigned to me'}
+        description={
+          admin
+            ? 'Questions, complaints and suggestions sent from the parent and student portal. Answer them, or assign one to a teacher.'
+            : 'Questions the college office asked you to answer. Your reply goes to the parent or student who asked.'
+        }
+      />
+      {counts ? (
+        <div className="mb-4 flex flex-wrap gap-2 text-sm">
+          <Badge tone="info">{counts.open} new</Badge>
+          <Badge tone="warning">{counts.in_progress} in progress</Badge>
+          {admin ? <Badge tone="danger">{counts.unassigned} not assigned</Badge> : null}
+        </div>
+      ) : null}
+      <Card>
+        <CardBody className="grid gap-3 border-b border-line sm:grid-cols-2 lg:grid-cols-4">
+          <form
+            className="flex items-end gap-2 sm:col-span-2 lg:col-span-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setQ(search.trim());
+              setPage(1);
+            }}
+          >
+            <TextField
+              label="Search"
+              placeholder="Subject, sender or student"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <Button type="submit" variant="secondary" aria-label="Search queries">
+              <Search className="size-4" aria-hidden />
+            </Button>
+          </form>
+          <SelectField
+            label="Status"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value as StaffQueryQuery['status']);
+              setPage(1);
+            }}
+            options={[
+              { value: 'active', label: 'Needs an answer' },
+              { value: '', label: 'All' },
+              { value: 'open', label: 'New' },
+              { value: 'in_progress', label: 'In progress' },
+              { value: 'resolved', label: 'Answered' },
+              { value: 'closed', label: 'Closed' },
+            ]}
+          />
+          {admin ? (
+            <SelectField
+              label="Assigned"
+              value={assigned}
+              onChange={(e) => {
+                setAssigned(e.target.value as StaffQueryQuery['assigned']);
+                setPage(1);
+              }}
+              options={[
+                { value: '', label: 'Anyone' },
+                { value: 'unassigned', label: 'Not assigned' },
+                { value: 'assigned', label: 'Assigned to a teacher' },
+                { value: 'me', label: 'Assigned to me' },
+              ]}
+            />
+          ) : null}
+          <SelectField
+            label="Topic"
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value as QueryCategory);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'All topics' },
+              ...(options.data?.categories ?? []).map((c) => ({ value: c.value, label: c.label })),
+            ]}
+          />
+        </CardBody>
+        <QueryBlock query={list} label="queries">
+          {(data) =>
+            data.items.length === 0 ? (
+              <EmptyState
+                icon={<CircleCheck className="size-5" aria-hidden />}
+                title="No queries here"
+                description={
+                  status === 'active'
+                    ? 'Every query has been answered.'
+                    : 'No query matches these filters.'
+                }
+              />
+            ) : (
+              <>
+                <Table caption="Queries">
+                  <thead>
+                    <tr>
+                      <Th>Query</Th>
+                      <Th>From</Th>
+                      <Th>Status</Th>
+                      {admin ? <Th>Assigned to</Th> : null}
+                      <Th>Received</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.items.map((row) => (
+                      <Tr key={row.id}>
+                        <Td>
+                          <Link
+                            to={`/queries/${row.id}`}
+                            className="font-medium text-ink hover:underline"
+                          >
+                            {row.subject}
+                          </Link>
+                          <p className="text-xs text-ink-muted">
+                            {row.category_label}
+                            {row.priority === 'high' ? ' · high priority' : ''}
+                          </p>
+                        </Td>
+                        <Td>
+                          {row.submitted_by_name}
+                          <p className="text-xs text-ink-muted">
+                            {roleLabel(row.submitted_by_role as never)}
+                            {row.student_name
+                              ? ` · ${row.relationship ? `${titleCase(row.relationship)} of ` : ''}${row.student_name}`
+                              : ''}
+                          </p>
+                        </Td>
+                        <Td>
+                          <Badge tone={STATUS[row.status].tone} dot>
+                            {STATUS[row.status].label}
+                          </Badge>
+                        </Td>
+                        {admin ? <Td>{row.assigned_to_name ?? '–'}</Td> : null}
+                        <Td className="whitespace-nowrap">{formatDateTime(row.created_at)}</Td>
+                      </Tr>
+                    ))}
+                  </tbody>
+                </Table>
+                <Pagination
+                  page={data.page}
+                  pageSize={data.page_size}
+                  total={data.total}
+                  onPageChange={setPage}
+                />
+              </>
+            )
+          }
+        </QueryBlock>
+      </Card>
+    </>
+  );
+}
+
+function errorsOf(error: unknown): Record<string, string[]> {
+  return error instanceof ApiClientError && error.details
+    ? (error.details as Record<string, string[]>)
+    : {};
+}
+
+/** One query: the message, who sent it, assignment (admins) and the reply. */
+export function QueryDetailPage() {
+  const { queryId = '' } = useParams();
+  const { api, hasRole } = useAuth();
+  const admin = hasRole('SUPER_ADMIN', 'COLLEGE_ADMIN');
+  const client = useQueryClient();
+  const toast = useToast();
+  const detail = useQuery({
+    queryKey: keys.one(queryId),
+    queryFn: ({ signal }) => api.staffQueries.get(queryId, signal),
+  });
+  const options = useQuery({
+    queryKey: keys.options,
+    queryFn: ({ signal }) => api.staffQueries.options(signal),
+    enabled: admin,
+  });
+  const [teacher, setTeacher] = useState<string | null>(null);
+  const [priority, setPriority] = useState<string | null>(null);
+  const [reply, setReply] = useState<string | null>(null);
+  const [resolve, setResolve] = useState(true);
+
+  const done = (title: string) => (data: unknown) => {
+    client.setQueryData(keys.one(queryId), data);
+    void client.invalidateQueries({ queryKey: keys.all });
+    toast.success(title);
+  };
+  const assign = useMutation({
+    mutationFn: () =>
+      api.staffQueries.assign(queryId, {
+        assigned_to: (teacher ?? detail.data?.assigned_to ?? '') || null,
+        priority: priority ?? detail.data?.priority,
+      }),
+    onSuccess: done('Assignment saved'),
+    onError: (e) => toast.error('Could not assign', problemText(e)),
+  });
+  const respond = useMutation({
+    mutationFn: () =>
+      api.staffQueries.respond(queryId, {
+        response: reply ?? detail.data?.response ?? '',
+        resolve,
+      }),
+    onSuccess: (data) => {
+      setReply(null);
+      done('Reply sent')(data);
+    },
+  });
+  const setStatus = useMutation({
+    mutationFn: (status: 'open' | 'in_progress' | 'closed') =>
+      api.staffQueries.setStatus(queryId, status),
+    onSuccess: done('Status changed'),
+    onError: (e) => toast.error('Could not change the status', problemText(e)),
+  });
+
+  return (
+    <QueryBlock query={detail} label="query">
+      {(q) => {
+        const replyErrors = errorsOf(respond.error);
+        return (
+          <>
+            <AdminHeader
+              crumbs={[{ label: 'Queries', to: '/queries' }, { label: q.subject }]}
+              title={q.subject}
+              description={`${q.category_label} · received ${formatDateTime(q.created_at)}`}
+              actions={
+                <Badge tone={STATUS[q.status].tone} dot>
+                  {STATUS[q.status].label}
+                </Badge>
+              }
+            />
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="space-y-4 lg:col-span-2">
+                <Card>
+                  <CardHeader title="Message" />
+                  <CardBody>
+                    <p className="text-sm whitespace-pre-line text-ink">{q.message}</p>
+                  </CardBody>
+                </Card>
+                <Card>
+                  <CardHeader
+                    title="Reply"
+                    description={
+                      q.responded_at
+                        ? `Last reply by ${q.responded_by_name ?? 'staff'} · ${formatDateTime(q.responded_at)}`
+                        : 'The sender sees the reply in the portal and gets an in-app notice.'
+                    }
+                  />
+                  <CardBody>
+                    {q.can_respond ? (
+                      <form
+                        className="space-y-3"
+                        noValidate
+                        onSubmit={(e: FormEvent) => {
+                          e.preventDefault();
+                          respond.mutate();
+                        }}
+                      >
+                        {respond.isError && !Object.keys(replyErrors).length ? (
+                          <Alert tone="danger">{problemText(respond.error)}</Alert>
+                        ) : null}
+                        <TextAreaField
+                          label="Reply to the sender"
+                          rows={6}
+                          maxLength={5000}
+                          value={reply ?? q.response ?? ''}
+                          onChange={(e) => setReply(e.target.value)}
+                          error={replyErrors.response}
+                        />
+                        <CheckboxField
+                          label="Mark as answered"
+                          checked={resolve}
+                          onChange={(e) => setResolve(e.target.checked)}
+                        />
+                        <Button type="submit" disabled={respond.isPending}>
+                          {q.response ? 'Update reply' : 'Send reply'}
+                        </Button>
+                      </form>
+                    ) : q.response ? (
+                      <p className="text-sm whitespace-pre-line text-ink">{q.response}</p>
+                    ) : (
+                      <p className="text-sm text-ink-muted">
+                        {q.status === 'closed' ? 'Closed without a reply.' : 'No reply yet.'}
+                      </p>
+                    )}
+                  </CardBody>
+                </Card>
+              </div>
+              <div className="space-y-4">
+                <Card>
+                  <CardHeader title="From" />
+                  <CardBody>
+                    <DescriptionList
+                      items={[
+                        {
+                          label: 'Sender',
+                          value: `${q.submitted_by_name} (${roleLabel(q.submitted_by_role as never)})`,
+                        },
+                        {
+                          label: 'About',
+                          value: q.student_name
+                            ? `${q.student_name} · ${q.enrollment_no}${q.relationship ? ` (${titleCase(q.relationship).toLowerCase()})` : ''}`
+                            : 'General question',
+                        },
+                      ]}
+                    />
+                    {q.guardians?.length ? (
+                      <>
+                        <h3 className="mt-4 mb-2 text-xs font-medium text-ink-muted">
+                          Guardians on record
+                        </h3>
+                        <ul className="space-y-1 text-sm">
+                          {q.guardians.map((g) => (
+                            <li key={`${g.full_name}-${g.phone}`}>
+                              {g.full_name}{' '}
+                              <span className="text-ink-muted">
+                                ({titleCase(g.relationship).toLowerCase()}) · {g.phone}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : null}
+                  </CardBody>
+                </Card>
+                {admin ? (
+                  <Card>
+                    <CardHeader title="Assignment" />
+                    <CardBody className="space-y-3">
+                      <SelectField
+                        label="Teacher who answers"
+                        value={teacher ?? q.assigned_to ?? ''}
+                        onChange={(e) => setTeacher(e.target.value)}
+                        disabled={q.status === 'closed'}
+                        options={[
+                          { value: '', label: 'The office (not assigned)' },
+                          ...(options.data?.teachers ?? []).map((t) => ({
+                            value: t.profile_id,
+                            label: `${t.full_name} (${t.employee_no})`,
+                          })),
+                        ]}
+                      />
+                      <SelectField
+                        label="Priority"
+                        value={priority ?? q.priority}
+                        onChange={(e) => setPriority(e.target.value)}
+                        disabled={q.status === 'closed'}
+                        options={[
+                          { value: 'low', label: 'Low' },
+                          { value: 'normal', label: 'Normal' },
+                          { value: 'high', label: 'High' },
+                        ]}
+                      />
+                      <Button
+                        variant="secondary"
+                        disabled={assign.isPending || q.status === 'closed'}
+                        onClick={() => assign.mutate()}
+                      >
+                        Save assignment
+                      </Button>
+                      {q.assigned_at ? (
+                        <p className="text-xs text-ink-muted">
+                          Assigned {formatDateTime(q.assigned_at)}
+                        </p>
+                      ) : null}
+                      <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                        {q.status === 'closed' ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setStatus.mutate('open')}
+                          >
+                            Reopen
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setStatus.mutate('closed')}
+                          >
+                            Close query
+                          </Button>
+                        )}
+                      </div>
+                    </CardBody>
+                  </Card>
+                ) : null}
+              </div>
+            </div>
+          </>
+        );
+      }}
+    </QueryBlock>
+  );
+}
+
+/** Guardians' email change requests: the office approves or rejects each one. */
+export function ContactRequestsPage() {
+  const { api } = useAuth();
+  const client = useQueryClient();
+  const toast = useToast();
+  const [status, setStatus] = useState('pending');
+  const [page, setPage] = useState(1);
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const list = useQuery({
+    queryKey: [...keys.contacts(status), page],
+    queryFn: ({ signal }) =>
+      api.contactRequests.list({ status: status || undefined, page, page_size: 25 }, signal),
+    placeholderData: keepPreviousData,
+  });
+  const refresh = () => void client.invalidateQueries({ queryKey: ['contact-requests'] });
+  const approve = useMutation({
+    mutationFn: (id: string) => api.contactRequests.approve(id),
+    onSuccess: () => {
+      toast.success('Email changed', 'The guardian signs in with the new email from now on.');
+      refresh();
+    },
+    onError: (e) => toast.error('Could not approve', problemText(e)),
+  });
+  const reject = useMutation({
+    mutationFn: () => api.contactRequests.reject(rejecting ?? '', note),
+    onSuccess: () => {
+      toast.success('Request rejected');
+      setRejecting(null);
+      setNote('');
+      refresh();
+    },
+  });
+  const rejectErrors = errorsOf(reject.error);
+
+  return (
+    <>
+      <AdminHeader
+        crumbs={[{ label: 'Parents', to: '/parents' }, { label: 'Email change requests' }]}
+        title="Email change requests"
+        description="Guardians change their phone numbers in the portal themselves. An email is also their sign-in, so the office confirms the new address with the guardian before approving."
+      />
+      <div className="mb-4 max-w-xs">
+        <SelectField
+          label="Show"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(1);
+          }}
+          options={[
+            { value: 'pending', label: 'Waiting for a decision' },
+            { value: 'approved', label: 'Approved' },
+            { value: 'rejected', label: 'Rejected' },
+            { value: 'cancelled', label: 'Withdrawn' },
+            { value: '', label: 'All' },
+          ]}
+        />
+      </div>
+      <Card>
+        <QueryBlock query={list} label="requests">
+          {(data) =>
+            data.items.length === 0 ? (
+              <EmptyState
+                icon={<MessageSquare className="size-5" aria-hidden />}
+                title="No requests"
+                description={
+                  status === 'pending' ? 'No email change is waiting.' : 'Nothing to show.'
+                }
+              />
+            ) : (
+              <>
+                <Table caption="Email change requests">
+                  <thead>
+                    <tr>
+                      <Th>Guardian</Th>
+                      <Th>Change</Th>
+                      <Th>Requested</Th>
+                      <Th>Decision</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.items.map((r) => (
+                      <Tr key={r.id}>
+                        <Td>
+                          <Link
+                            to={`/parents/${r.parent_id}`}
+                            className="font-medium text-ink hover:underline"
+                          >
+                            {r.parent_name}
+                          </Link>
+                          <p className="text-xs text-ink-muted">
+                            {r.phone}
+                            {r.children ? ` · parent of ${r.children}` : ''}
+                          </p>
+                        </Td>
+                        <Td>
+                          <span className="text-ink-muted line-through">
+                            {r.old_value ?? 'none'}
+                          </span>
+                          <br />
+                          <span className="font-medium">{r.new_value}</span>
+                          {r.note ? <p className="text-xs text-ink-muted">“{r.note}”</p> : null}
+                        </Td>
+                        <Td className="whitespace-nowrap">{formatDateTime(r.created_at)}</Td>
+                        <Td>
+                          {r.status === 'pending' ? (
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                size="sm"
+                                disabled={approve.isPending}
+                                onClick={() => approve.mutate(r.id)}
+                              >
+                                Approve
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => {
+                                  setRejecting(r.id);
+                                  reject.reset();
+                                }}
+                              >
+                                Reject
+                              </Button>
+                            </div>
+                          ) : (
+                            <>
+                              <Badge
+                                tone={
+                                  r.status === 'approved'
+                                    ? 'success'
+                                    : r.status === 'rejected'
+                                      ? 'danger'
+                                      : 'neutral'
+                                }
+                              >
+                                {r.status === 'cancelled' ? 'Withdrawn' : titleCase(r.status)}
+                              </Badge>
+                              <p className="text-xs text-ink-muted">
+                                {r.decided_by_name ? `${r.decided_by_name} · ` : ''}
+                                {r.decided_at ? formatDateTime(r.decided_at) : ''}
+                                {r.decision_note ? ` · ${r.decision_note}` : ''}
+                              </p>
+                            </>
+                          )}
+                          {rejecting === r.id ? (
+                            <form
+                              className="mt-3 space-y-2"
+                              noValidate
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                reject.mutate();
+                              }}
+                            >
+                              <TextField
+                                label="Reason (shown to the guardian)"
+                                value={note}
+                                maxLength={500}
+                                onChange={(e) => setNote(e.target.value)}
+                                error={rejectErrors.note}
+                              />
+                              <div className="flex gap-2">
+                                <Button size="sm" type="submit" disabled={reject.isPending}>
+                                  Reject request
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  type="button"
+                                  onClick={() => setRejecting(null)}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </form>
+                          ) : null}
+                        </Td>
+                      </Tr>
+                    ))}
+                  </tbody>
+                </Table>
+                <Pagination
+                  page={data.page}
+                  pageSize={data.page_size}
+                  total={data.total}
+                  onPageChange={setPage}
+                />
+              </>
+            )
+          }
+        </QueryBlock>
+      </Card>
+    </>
+  );
+}

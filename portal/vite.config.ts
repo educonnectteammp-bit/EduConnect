@@ -17,7 +17,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss()],
     server: { port: 5174, strictPort: true },
     preview: { port: 4174, strictPort: true },
-    build: { sourcemap: true },
+    build: { sourcemap: 'hidden' },
     test: {
       environment: 'jsdom',
       globals: true,

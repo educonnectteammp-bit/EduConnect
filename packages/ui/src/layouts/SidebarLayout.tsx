@@ -8,23 +8,29 @@ import type { LayoutProps, NavItem } from './types';
 function SidebarNav({ items }: { items: NavItem[] }) {
   return (
     <nav aria-label="Main" className="flex flex-col gap-0.5 p-3">
-      {items.map(({ to, label, icon: Icon, end }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          className={({ isActive }) =>
-            cx(
-              'flex h-10 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors',
-              isActive
-                ? 'bg-brand-50 text-brand-800'
-                : 'text-ink-muted hover:bg-subtle hover:text-ink',
-            )
-          }
-        >
-          {Icon ? <Icon className="size-4 shrink-0" aria-hidden /> : null}
-          {label}
-        </NavLink>
+      {items.map(({ to, label, icon: Icon, end, section }, index) => (
+        <div key={to} className="contents">
+          {section && section !== items[index - 1]?.section ? (
+            <p className="mt-4 mb-1 px-3 text-xs font-semibold tracking-wide text-ink-faint uppercase first:mt-0">
+              {section}
+            </p>
+          ) : null}
+          <NavLink
+            to={to}
+            end={end}
+            className={({ isActive }) =>
+              cx(
+                'flex h-10 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors',
+                isActive
+                  ? 'bg-brand-50 text-brand-800'
+                  : 'text-ink-muted hover:bg-subtle hover:text-ink',
+              )
+            }
+          >
+            {Icon ? <Icon className="size-4 shrink-0" aria-hidden /> : null}
+            {label}
+          </NavLink>
+        </div>
       ))}
     </nav>
   );
@@ -34,7 +40,13 @@ function SidebarNav({ items }: { items: NavItem[] }) {
  * Dense workspace layout for staff: fixed sidebar on desktop, a top bar with a
  * slide-in menu below the lg breakpoint. Renders the matched child route.
  */
-export function SidebarLayout({ brand, navItems, headerActions, footer }: LayoutProps) {
+export function SidebarLayout({
+  brand,
+  navItems,
+  headerActions,
+  headerContent,
+  footer,
+}: LayoutProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
 
@@ -65,11 +77,18 @@ export function SidebarLayout({ brand, navItems, headerActions, footer }: Layout
         <div className="flex-1 overflow-y-auto">
           <SidebarNav items={navItems} />
         </div>
-        {footer ? <div className="border-t border-line p-4 text-xs text-ink-faint">{footer}</div> : null}
+        {footer ? (
+          <div className="border-t border-line p-4 text-xs text-ink-faint">{footer}</div>
+        ) : null}
       </aside>
 
       {menuOpen ? (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+        <div
+          className="fixed inset-0 z-40 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu"
+        >
           <button
             type="button"
             aria-label="Close menu"
@@ -88,7 +107,9 @@ export function SidebarLayout({ brand, navItems, headerActions, footer }: Layout
                 <X className="size-5" aria-hidden />
               </button>
             </div>
-            <SidebarNav items={navItems} />
+            <div className="flex-1 overflow-y-auto">
+              <SidebarNav items={navItems} />
+            </div>
           </div>
         </div>
       ) : null}
@@ -103,10 +124,12 @@ export function SidebarLayout({ brand, navItems, headerActions, footer }: Layout
         >
           <Menu className="size-5" aria-hidden />
         </button>
-        <div className="lg:hidden">
+        {/* With a search box in the bar, the brand gives way to it on phones. */}
+        <div className={cx('shrink-0 lg:hidden', headerContent ? 'hidden sm:block' : undefined)}>
           <Brand name={brand.name} />
         </div>
-        <div className="ml-auto flex items-center gap-2">{headerActions}</div>
+        <div className="flex min-w-0 flex-1 items-center">{headerContent}</div>
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">{headerActions}</div>
       </header>
 
       <main id="main" className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:py-8">

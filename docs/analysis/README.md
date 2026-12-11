@@ -3,17 +3,17 @@
 **Status:** Analysis complete, awaiting approval. No code has been written.
 **Inputs:** the synopsis PDF (all 39 pages, including Fig 6.1.1 architecture, Fig 6.2.1 DFD‑0, Fig 6.3.1 DFD‑1) and the TrustTrip AI README (architecture reference).
 
-| # | Deliverable | File |
-|---|---|---|
-| 1 | Software Requirements Specification (SRS), incl. business rules, triggers, NFRs, synopsis inconsistencies | [01-SRS.md](01-SRS.md) |
-| 2 | Feature inventory (EC‑F001…F115), functional checklist, non‑functional checklist | [02-feature-inventory-and-checklists.md](02-feature-inventory-and-checklists.md) |
-| 3 | Roles, data scopes, role‑permission matrix, enforcement design | [03-roles-and-permissions.md](03-roles-and-permissions.md) |
-| 4 | Database entity relationship plan (tables, ER diagram, constraints, RLS) | [04-database-er-plan.md](04-database-er-plan.md) |
-| 5 | Notification workflow (pipeline, trigger catalogue, delivery rules, scheduler) | [05-notification-workflow.md](05-notification-workflow.md) |
-| 6 | Security, privacy, reliability and scalability plan | [06-security-plan.md](06-security-plan.md) |
-| 7 | Proposed architecture, module dependency matrix, TrustTrip comparison, API module plan | [07-architecture-modules-api.md](07-architecture-modules-api.md) |
-| 8 | Testing strategy, development roadmap, implementation checklist | [08-testing-roadmap-checklist.md](08-testing-roadmap-checklist.md) |
-| 9 | Risk and ambiguity register | [09-risk-ambiguity-register.md](09-risk-ambiguity-register.md) |
+| #   | Deliverable                                                                                               | File                                                                             |
+| --- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| 1   | Software Requirements Specification (SRS), incl. business rules, triggers, NFRs, synopsis inconsistencies | [01-SRS.md](01-SRS.md)                                                           |
+| 2   | Feature inventory (EC‑F001…F115), functional checklist, non‑functional checklist                          | [02-feature-inventory-and-checklists.md](02-feature-inventory-and-checklists.md) |
+| 3   | Roles, data scopes, role‑permission matrix, enforcement design                                            | [03-roles-and-permissions.md](03-roles-and-permissions.md)                       |
+| 4   | Database entity relationship plan (tables, ER diagram, constraints, RLS)                                  | [04-database-er-plan.md](04-database-er-plan.md)                                 |
+| 5   | Notification workflow (pipeline, trigger catalogue, delivery rules, scheduler)                            | [05-notification-workflow.md](05-notification-workflow.md)                       |
+| 6   | Security, privacy, reliability and scalability plan                                                       | [06-security-plan.md](06-security-plan.md)                                       |
+| 7   | Proposed architecture, module dependency matrix, TrustTrip comparison, API module plan                    | [07-architecture-modules-api.md](07-architecture-modules-api.md)                 |
+| 8   | Testing strategy, development roadmap, implementation checklist                                           | [08-testing-roadmap-checklist.md](08-testing-roadmap-checklist.md)               |
+| 9   | Risk and ambiguity register                                                                               | [09-risk-ambiguity-register.md](09-risk-ambiguity-register.md)                   |
 
 ## Key findings in one page
 

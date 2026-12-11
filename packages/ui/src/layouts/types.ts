@@ -6,6 +6,15 @@ export interface NavItem {
   icon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   /** Match the path exactly (use for "/" so it isn't active everywhere). */
   end?: boolean;
+  /** Group heading shown above the first item of each section (sidebar only). */
+  section?: string;
+  /**
+   * Top navigation only: when any item is primary, the bar shows the primary items
+   * and a "More" menu with the rest (phones and tablets get room to tap).
+   */
+  primary?: boolean;
+  /** A small count shown beside the label (unread messages...). */
+  badge?: number;
 }
 
 export interface BrandProps {
@@ -20,5 +29,7 @@ export interface LayoutProps {
   navItems: NavItem[];
   /** Right side of the top bar (user menu, environment badge…). */
   headerActions?: ReactNode;
+  /** Left/centre of the top bar after the menu button (e.g. global search). */
+  headerContent?: ReactNode;
   footer?: ReactNode;
 }
