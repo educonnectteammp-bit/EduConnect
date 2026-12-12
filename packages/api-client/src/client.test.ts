@@ -165,3 +165,39 @@ describe('admin requests', () => {
     expect(inbox.unread).toBe(3);
   });
 });
+
+describe('request time limits', () => {
+  /** A fetch that answers after `ms`, or fails when the client aborts it. */
+  function slowFetch(ms: number) {
+    return vi.fn().mockImplementation(
+      (_url: string, init: { signal: AbortSignal }) =>
+        new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () => resolve(jsonResponse({ success: true, data: { id: 'ex-1' }, request_id: 'r' })),
+            ms,
+          );
+          init.signal.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(init.signal.reason);
+          });
+        }),
+    );
+  }
+
+  it('lets publishing results take longer than an ordinary request (F-1)', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createApiClient({ baseUrl: 'http://api.test', fetchImpl: slowFetch(20_000) });
+      const ordinary = api.get('/anything').catch((e: unknown) => e);
+      const publish = api.exams.admin.publish('ex-1');
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      const failed = await ordinary;
+      expect(failed).toBeInstanceOf(ApiClientError);
+      expect((failed as ApiClientError).code).toBe('timeout');
+      await expect(publish).resolves.toEqual({ id: 'ex-1' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

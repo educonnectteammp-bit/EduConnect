@@ -678,7 +678,11 @@ export function createApiClient(options: ApiClientOptions) {
       results: (id: string, signal?: AbortSignal) =>
         request<ResultPreview>(`/admin/exams/${enc(id)}/results`, { signal }),
       publish: (id: string) =>
-        request<ExaminationDetail>(`/admin/exams/${enc(id)}/publish`, { method: 'POST', body: {} }),
+        request<ExaminationDetail>(`/admin/exams/${enc(id)}/publish`, {
+          method: 'POST',
+          body: {},
+          timeoutMs: LONG_ACTION_TIMEOUT_MS,
+        }),
       publications: (id: string, signal?: AbortSignal) =>
         request<PublicationDetail[]>(`/admin/exams/${enc(id)}/publications`, { signal }),
       types: {
@@ -972,6 +976,7 @@ export function createApiClient(options: ApiClientOptions) {
         request<ImportReport>('/admin/imports/students/preview', {
           method: 'POST',
           body: uploadForm(file, fileName),
+          timeoutMs: LONG_ACTION_TIMEOUT_MS,
         }),
       commit: (
         file: File | Blob,
@@ -985,6 +990,7 @@ export function createApiClient(options: ApiClientOptions) {
             mode,
             confirm_warnings: confirmWarnings ? 'true' : 'false',
           }),
+          timeoutMs: LONG_ACTION_TIMEOUT_MS,
         }),
     },
 
@@ -1034,6 +1040,13 @@ export function createApiClient(options: ApiClientOptions) {
 
   /** Uploads get a minute: a 10 MB file on a slow college connection takes a while. */
   const UPLOAD_TIMEOUT_MS = 60_000;
+  /**
+   * Actions that write one row per student (publishing results, importing students)
+   * get a minute too: the 15 s default is for ordinary requests, and the server's own
+   * limit is 60 s. Shorter, a slow publish was reported as "Could not reach the
+   * EduConnect server" although it succeeded (TESTING_REPORT F-1).
+   */
+  const LONG_ACTION_TIMEOUT_MS = 60_000;
 
   /**
    * Forms (Phase 7). Staff build, publish and review forms; students and parents fill

@@ -155,9 +155,12 @@ def _store_reports(
     publication_id: str,
     students: list[dict[str, Any]],
 ) -> None:
-    for student in students:
-        result: calc.StudentResult = student["result"]
-        conn.execute(
+    # One pipelined batch (executemany), not a round trip per student: the database
+    # can be ~70 ms away from the API, and publishing used to take 12 s (F-1).
+    if not students:
+        return
+    with conn.cursor() as cur:
+        cur.executemany(
             """
             insert into public.academic_reports
                 (institution_id, student_id, semester_id, examination_id, report_type, summary,
@@ -175,20 +178,23 @@ def _store_reports(
                           generated_at = excluded.generated_at,
                           published_at = excluded.published_at
             """,
-            (
-                institution,
-                student["student_id"],
-                exam["semester_id"],
-                exam["id"],
-                Jsonb(_snapshot(exam, student)),
-                result.percentage,
-                result.grade,
-                result.result,
-                result.total_obtained,
-                result.total_max,
-                publication_id,
-                user.profile_id,
-            ),
+            [
+                (
+                    institution,
+                    student["student_id"],
+                    exam["semester_id"],
+                    exam["id"],
+                    Jsonb(_snapshot(exam, student)),
+                    student["result"].percentage,
+                    student["result"].grade,
+                    student["result"].result,
+                    student["result"].total_obtained,
+                    student["result"].total_max,
+                    publication_id,
+                    user.profile_id,
+                )
+                for student in students
+            ],
         )
 
 
@@ -279,22 +285,15 @@ def _notify(
         "select name from public.institutions where id = %s", (institution,)
     ).fetchone()
     college = college_row[0] if college_row else "your college"
-    created = 0
+    if not recipients:
+        return 0
+    params = []
     for recipient in recipients:
         student = recipient["student"]
         result: calc.StudentResult = student["result"]
         title, body = _message(action, recipient, exam, college)
         key = f"exam_result:{exam['id']}:{version}:{student['student_id']}:{recipient['key']}"
-        row = conn.execute(
-            """
-            insert into public.notifications
-                (institution_id, template_code, category, priority, title, body, data,
-                 source_type, source_id, dedupe_key, status, created_by)
-            values (%s, %s, 'exam', 'normal', %s, %s, %s, 'result_publication', %s, %s,
-                    'pending', %s)
-            on conflict (dedupe_key) do nothing
-            returning id
-            """,
+        params.append(
             (
                 institution,
                 f"exam_result_{action}",
@@ -317,26 +316,50 @@ def _notify(
                 publication_id,
                 key,
                 user.profile_id,
-            ),
-        ).fetchone()
-        if row is None:  # pragma: no cover - keys are unique per version
-            continue
-        conn.execute(
+            )
+        )
+    # Two pipelined batches instead of two round trips per recipient (F-1).
+    with conn.cursor() as cur:
+        cur.executemany(
             """
-            insert into public.notification_recipients
-                (institution_id, notification_id, profile_id, parent_id, student_id)
-            values (%s, %s, %s, %s, %s)
+            insert into public.notifications
+                (institution_id, template_code, category, priority, title, body, data,
+                 source_type, source_id, dedupe_key, status, created_by)
+            values (%s, %s, 'exam', 'normal', %s, %s, %s, 'result_publication', %s, %s,
+                    'pending', %s)
+            on conflict (dedupe_key) do nothing
+            returning id
             """,
+            params,
+            returning=True,
+        )
+        ids: list[Any] = []
+        while True:  # one result set per recipient, empty when the key already existed
+            row = cur.fetchone()
+            ids.append(row[0] if row else None)
+            if not cur.nextset():
+                break
+        links = [
             (
                 institution,
-                row[0],
+                notification_id,
                 recipient["profile_id"],
                 recipient["parent_id"],
-                student["student_id"],
-            ),
-        )
-        created += 1
-    return created
+                recipient["student"]["student_id"],
+            )
+            for recipient, notification_id in zip(recipients, ids, strict=True)
+            if notification_id is not None
+        ]
+        if links:
+            cur.executemany(
+                """
+                insert into public.notification_recipients
+                    (institution_id, notification_id, profile_id, parent_id, student_id)
+                values (%s, %s, %s, %s, %s)
+                """,
+                links,
+            )
+    return len(links)
 
 
 def _publication(

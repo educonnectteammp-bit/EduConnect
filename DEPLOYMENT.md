@@ -3,9 +3,9 @@
 | Part | Host | Plan | Address |
 | --- | --- | --- | --- |
 | Database, Auth, Storage | Supabase project `edunet`, Mumbai | Free | `https://ezooxvmtvlxkottkqcqn.supabase.co` (backend only) |
-| Backend API (Flask + gunicorn) | Render web service `educonnect-api`, Singapore | Free | _API_URL_ |
-| Staff dashboard (`admin/`) | Vercel project `educonnect-admin` | Hobby | _ADMIN_URL_ |
-| Parent/student portal (`portal/`) | Vercel project `educonnect-portal` | Hobby | _PORTAL_URL_ |
+| Backend API (Flask + gunicorn) | Render web service `educonnect-api`, Singapore | Free | https://educonnect-api-k5fw.onrender.com |
+| Staff dashboard (`admin/`) | Vercel project `educonnect-admin` | Hobby | https://educonnect-admin-two.vercel.app |
+| Parent/student portal (`portal/`) | Vercel project `educonnect-portal` | Hobby | https://educonnect-portal-vert.vercel.app |
 | Email | Brevo | Free | sender: _SENDER_ |
 | WhatsApp | Meta WhatsApp Cloud API (test number) | Free tier | _WHATSAPP_ |
 | Android app | Expo EAS build | Free | _APK_ |
@@ -27,7 +27,10 @@ Environment, Vercel settings, EAS credentials), never committed.
 
 ## Backend on Render (free plan)
 
-1. Push the repository to GitHub (`main`). Render builds from GitHub.
+1. Push the repository to GitHub (`main`). Render builds from GitHub. The live
+   service was created from the public repository URL without connecting a GitHub
+   account, so it does **not** deploy on push: after pushing, open the service and use
+   **Manual Deploy → Deploy latest commit** (or connect GitHub to enable auto-deploy).
 2. Render → **New → Blueprint** → connect the repository → Blueprint file
    `deployment/render.yaml` → it proposes one free web service `educonnect-api`.
 3. Fill the `sync: false` values (secrets pasted by the owner):
@@ -63,8 +66,11 @@ workers.
 For each of `admin` and `portal`:
 
 1. Vercel → **Add New → Project** → import the GitHub repository.
-2. **Root Directory**: `admin` (or `portal`). Framework: Vite. Vercel installs the npm
-   workspace from the repository root, so the shared `packages/` build too.
+2. **Root Directory**: `admin` (or `portal`). Framework: Vite (set by `vercel.json`).
+   Under **Build and Output Settings** override **Install Command** with
+   `cd .. && npm ci`: the app depends on the npm workspace at the repository root
+   (`packages/`, TypeScript, Vite). Without it the build fails with
+   `tsc: command not found`.
 3. Environment variable `VITE_API_BASE_URL` = the Render URL (no trailing slash), for
    Production and Preview.
 4. Deploy. `vercel.json` in each folder rewrites every path to `index.html` (SPA
