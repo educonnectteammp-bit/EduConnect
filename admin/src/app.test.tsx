@@ -156,6 +156,8 @@ describe('role-based screens', () => {
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     expect(navLinks()).toEqual([
       '/',
+      '/analytics',
+      '/reports',
       '/attendance',
       '/attendance/records',
       '/attendance/reports',

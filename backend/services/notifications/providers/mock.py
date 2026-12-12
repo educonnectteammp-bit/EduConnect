@@ -13,6 +13,9 @@ delivery lifecycle can be tested without real accounts:
                                 8888      Meta unavailable (code 2), every time
                                 anything else is accepted
 
+    Push token contains          Unregistered  DeviceNotRegistered, permanent
+                                 Down          Expo unavailable (503), every time
+
 Accepted messages get ids like "mock-email-<uuid>" / "wamid.MOCK<hex>"; tests then post
 webhooks for those ids to simulate delivery, reads, bounces and failures.
 """
@@ -21,13 +24,16 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from typing import Any
 
 from services.notifications.providers.base import (
     EmailMessage,
+    PushMessage,
     RemoteTemplate,
     SendResult,
     WhatsAppMessage,
 )
+from services.notifications.providers.expo import interpret
 
 
 @dataclass
@@ -143,3 +149,38 @@ class MockWhatsAppProvider:
                 )
             )
         return out
+
+
+@dataclass
+class MockPushProvider:
+    """Push without Expo. A token containing "Unregistered" is reported
+    DeviceNotRegistered; one containing "Down" makes the service unavailable (503)."""
+
+    name: str = "mock"
+    sent: list[PushMessage] = field(default_factory=list)
+
+    def send_push(self, message: PushMessage) -> SendResult:
+        if any("Down" in t for t in message.tokens):
+            return SendResult(
+                "retry",
+                http_status=503,
+                error_code="http_503",
+                error_message="Expo push service unavailable (mock)",
+                infrastructure=True,
+            )
+        tickets: list[dict[str, Any]] = []
+        for token in message.tokens:
+            if "Unregistered" in token:
+                tickets.append(
+                    {
+                        "status": "error",
+                        "message": f'"{token}" is not a registered push notification recipient',
+                        "details": {"error": "DeviceNotRegistered"},
+                    }
+                )
+            else:
+                tickets.append({"status": "ok", "id": f"mock-push-{uuid.uuid4()}"})
+        result = interpret(message, 200, {"data": tickets}, 1)
+        if result.outcome == "accepted":
+            self.sent.append(message)
+        return result

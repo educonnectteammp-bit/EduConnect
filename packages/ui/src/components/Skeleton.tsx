@@ -37,3 +37,28 @@ export function TableSkeleton({
     </div>
   );
 }
+
+/**
+ * Page or section loading state (Phase 12): a few card-shaped placeholders with the
+ * same accessible "status" name a spinner had, so screen readers still hear it.
+ */
+export function ContentSkeleton({
+  label = 'Loading',
+  blocks = 3,
+  className,
+}: {
+  label?: string;
+  blocks?: number;
+  className?: string;
+}) {
+  return (
+    <div role="status" aria-label={label} className={cx('flex flex-col gap-4 py-2', className)}>
+      {Array.from({ length: blocks }, (_, i) => (
+        <div key={i} className="rounded-card border border-line bg-surface p-4 shadow-card">
+          <Skeleton className="mb-3 h-4 w-1/3" />
+          <SkeletonText lines={i === 0 ? 3 : 2} />
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -8,10 +8,10 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ContentSkeleton,
   DescriptionList,
   EmptyState,
   PageHeader,
-  Spinner,
   StatusPage,
   Table,
   Td,
@@ -45,11 +45,7 @@ export function StudentRecordPage({ studentId, backTo, actions }: StudentRecordP
   });
 
   if (student.isPending) {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <Spinner label="Loading student record" />
-      </div>
-    );
+    return <ContentSkeleton label="Loading student record" />;
   }
 
   if (student.isError) {

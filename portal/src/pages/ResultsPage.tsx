@@ -18,15 +18,15 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ContentSkeleton,
+  cx,
   EmptyState,
   PageHeader,
-  Spinner,
   StatCard,
   Table,
   Td,
   Th,
   Tr,
-  cx,
 } from '@educonnect/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -49,11 +49,7 @@ const retry = (count: number, error: unknown) =>
   !(error instanceof ApiClientError && [403, 404].includes(error.status)) && count < 2;
 
 function Loading({ label }: { label: string }) {
-  return (
-    <div className="flex justify-center py-8">
-      <Spinner label={label} />
-    </div>
-  );
+  return <ContentSkeleton label={label} />;
 }
 
 function LoadError({ error, refetch, title }: { error: unknown; refetch(): void; title: string }) {

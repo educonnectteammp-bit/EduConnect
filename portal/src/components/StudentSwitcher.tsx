@@ -22,7 +22,7 @@ export function StudentSwitcher({
   return (
     <div role="radiogroup" aria-label={label} className="mb-6">
       <p className="mb-2 text-xs font-medium tracking-wide text-ink-faint uppercase">{label}</p>
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="relative flex gap-2 overflow-x-auto pb-1">
         {students.map((s) => {
           const active = s.id === selected;
           return (
@@ -43,7 +43,7 @@ export function StudentSwitcher({
                 aria-hidden
                 className={cx(
                   'flex size-6 items-center justify-center rounded-full',
-                  active ? 'bg-brand-600 text-white' : 'bg-subtle text-ink-muted',
+                  active ? 'bg-primary text-on-primary' : 'bg-subtle text-ink-muted',
                 )}
               >
                 <UserRound className="size-3.5" />

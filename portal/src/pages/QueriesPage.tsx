@@ -15,14 +15,14 @@ import {
   CardBody,
   CardHeader,
   ConfirmDialog,
+  ContentSkeleton,
   EmptyState,
   PageHeader,
   SelectField,
-  Spinner,
   TextAreaField,
   TextField,
-  useToast,
   type Tone,
+  useToast,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, MessageSquare } from 'lucide-react';
@@ -40,11 +40,7 @@ const QUERY_STATUS: Record<QueryStatus, { label: string; tone: Tone }> = {
 };
 
 function Loading({ label }: { label: string }) {
-  return (
-    <div className="flex justify-center py-8">
-      <Spinner label={label} />
-    </div>
-  );
+  return <ContentSkeleton label={label} />;
 }
 
 /** Own queries, newest open ones first. */
@@ -62,7 +58,7 @@ export function QueriesPage() {
         actions={
           <Link
             to="/queries/new"
-            className="inline-flex h-10 items-center rounded-control bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
+            className="inline-flex h-10 items-center rounded-control bg-primary px-4 text-sm font-medium text-on-primary hover:bg-primary-hover"
           >
             Ask a question
           </Link>
@@ -246,6 +242,21 @@ function Detail({ q }: { q: PortalQuery }) {
   const client = useQueryClient();
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
+  const history = q.history ?? [];
+  // Older answers (before Phase 10) have no history: fall back to the latest reply.
+  const replies = history.some((e) => e.kind === 'reply')
+    ? history.filter((e) => e.kind === 'reply')
+    : q.response && q.responded_at
+      ? [
+          {
+            id: 'latest',
+            body: q.response,
+            actor_name: q.responded_by_name,
+            created_at: q.responded_at,
+          },
+        ]
+      : [];
+  const changes = history.filter((e) => ['status', 'closed', 'reopened'].includes(e.kind));
   const close = useMutation({
     mutationFn: () => api.portal.queries.close(q.id),
     onSuccess: (updated) => {
@@ -282,21 +293,39 @@ function Detail({ q }: { q: PortalQuery }) {
         </Card>
         <Card>
           <CardHeader
-            title="Reply from the college"
-            description={
-              q.responded_at
-                ? `${q.responded_by_name ?? 'College office'} · ${formatDateTime(q.responded_at)}`
-                : undefined
-            }
+            title={replies.length > 1 ? 'Replies from the college' : 'Reply from the college'}
           />
           <CardBody>
-            {q.response ? (
-              <p className="text-sm whitespace-pre-line text-ink">{q.response}</p>
+            {replies.length ? (
+              <ol className="space-y-4" aria-label="Replies">
+                {replies.map((r) => (
+                  <li key={r.id} className="border-l-2 border-line pl-3">
+                    <p className="text-xs text-ink-muted">
+                      {r.actor_name ?? 'College office'} · {formatDateTime(r.created_at)}
+                    </p>
+                    <p className="mt-1 text-sm whitespace-pre-line text-ink">{r.body}</p>
+                  </li>
+                ))}
+              </ol>
             ) : (
               <p className="text-sm text-ink-muted">
                 No reply yet. You will see a message in your inbox when the college answers.
               </p>
             )}
+            {changes.length ? (
+              <ul className="mt-4 space-y-1 border-t border-line pt-3 text-xs text-ink-muted">
+                {changes.map((c) => (
+                  <li key={c.id}>
+                    {c.kind === 'closed'
+                      ? 'Closed'
+                      : c.kind === 'reopened'
+                        ? 'Reopened'
+                        : `Now: ${QUERY_STATUS[c.to_status ?? q.status].label}`}{' '}
+                    · {formatDateTime(c.created_at)}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </CardBody>
         </Card>
         {q.status !== 'closed' ? (

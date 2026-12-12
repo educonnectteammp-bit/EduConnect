@@ -34,6 +34,7 @@ from __future__ import annotations
 from flask import Blueprint, request
 
 from middleware.auth import current_user, require_auth
+from middleware.rate_limit import rate_limit_user
 from services import form_portal_service, form_service
 from services.permissions import PORTAL_ROLES, STAFF_ROLES, Permission
 from utils.errors import ValidationError
@@ -220,6 +221,7 @@ def portal_detail(assignment_id: str):  # type: ignore[no-untyped-def]
 
 @portal_bp.post("/<assignment_id>/submit")
 @require_auth(Permission.FORMS_SUBMIT, roles=PORTAL_ROLES)
+@rate_limit_user("20 per minute;300 per day", "form-submit")
 def portal_submit(assignment_id: str):  # type: ignore[no-untyped-def]
     return success_response(
         form_portal_service.submit(current_user(), uuid_param(assignment_id)), status=201

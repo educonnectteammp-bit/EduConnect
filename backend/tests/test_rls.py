@@ -547,3 +547,36 @@ def test_user_sees_only_own_sessions(conn: psycopg.Connection, ids: Any) -> None
     with as_user(conn, ids["teacher1"]):
         owners = visible(conn, "user_sessions", "profile_id")
         assert owners == {ids["teacher1"]}
+
+
+def test_query_history_hides_staff_notes_from_the_sender(
+    conn: psycopg.Connection, ids: Any
+) -> None:
+    """Phase 11: the history table added in 0020 follows the same rule as the API."""
+    query = conn.execute(
+        "insert into public.feedback_queries (institution_id, submitted_by, category, "
+        "subject, message) values (%s, %s, 'fee', 'Receipt', 'Where is it?') returning id",
+        (ids["inst_a"], ids["parent1"]),
+    ).fetchone()[0]
+    for kind, body, assigned in (
+        ("submitted", "Where is it?", None),
+        ("assigned", None, ids["teacher1"]),
+        ("note", "Check the ledger.", None),
+        ("reply", "Sent today.", None),
+    ):
+        conn.execute(
+            "insert into public.feedback_query_events (institution_id, query_id, kind, body, "
+            "assigned_to) values (%s, %s, %s, %s, %s)",
+            (ids["inst_a"], query, kind, body, assigned),
+        )
+    conn.commit()
+    with as_user(conn, ids["parent1"]):
+        assert visible(conn, "feedback_query_events", "kind") == {"submitted", "reply"}
+    with as_user(conn, ids["parent2"]):
+        assert visible(conn, "feedback_query_events") == set()
+    with as_user(conn, ids["admin.a"]):
+        assert len(visible(conn, "feedback_query_events")) == 4
+    with as_user(conn, ids["admin.b"]):
+        assert visible(conn, "feedback_query_events") == set()
+    with as_user(conn, ids["parent1"]), pytest.raises(errors.InsufficientPrivilege):
+        conn.execute("update public.feedback_query_events set body = 'x'")

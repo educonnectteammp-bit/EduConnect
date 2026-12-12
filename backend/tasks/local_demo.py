@@ -6,7 +6,10 @@ portal without a Supabase project. Every start creates a new database, so data
 entered in one run is gone after a restart.
 
     python -m tasks.local_demo [--port 5056] [--server postgresql://postgres@127.0.0.1:53603/postgres]
-                               [--no-worker]
+                               [--no-worker] [--staff-url URL] [--portal-url URL]
+
+The end-to-end tests (e2e/) start it on other ports with --staff-url and --portal-url,
+so they never clash with a demo already running on 5173 and 5174.
 
 The notification worker runs in the background with the mock email and WhatsApp
 providers, so the notification dashboard fills as you work; nothing is sent anywhere.
@@ -49,6 +52,16 @@ def main() -> None:
         action="store_true",
         help="do not run the notification worker (mock email and WhatsApp) in the background",
     )
+    parser.add_argument(
+        "--staff-url",
+        default="http://localhost:5173",
+        help="address of the staff app (allowed origin and reset links)",
+    )
+    parser.add_argument(
+        "--portal-url",
+        default="http://localhost:5174",
+        help="address of the portal (allowed origin and reset links)",
+    )
     args = parser.parse_args()
     if os.environ.get("APP_ENV", "").lower() == "production":
         raise SystemExit("tasks.local_demo is for development only.")
@@ -60,9 +73,9 @@ def main() -> None:
             "APP_ENV": "development",
             "DATABASE_URL": url,
             "DB_SSLMODE": "disable",
-            "CORS_ORIGINS": "http://localhost:5173,http://localhost:5174",
-            "STAFF_APP_URL": "http://localhost:5173",
-            "PORTAL_APP_URL": "http://localhost:5174",
+            "CORS_ORIGINS": f"{args.staff_url},{args.portal_url}",
+            "STAFF_APP_URL": args.staff_url,
+            "PORTAL_APP_URL": args.portal_url,
             "LOG_LEVEL": "INFO",
             # Webhook secrets only, so provider callbacks can be tried locally; the
             # providers stay the mock ones (no real email or WhatsApp is sent).

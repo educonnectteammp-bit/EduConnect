@@ -13,12 +13,14 @@ import {
   TextField,
   Th,
   Tr,
+  useToast,
 } from '@educonnect/ui';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ScrollText } from 'lucide-react';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { FileDown, FileSpreadsheet, ScrollText } from 'lucide-react';
 import { useState } from 'react';
 import { AdminHeader, ListToolbar, PagedBody } from '../../components/ListParts';
-import { fieldErrorsOf, useListState } from '../../lib/admin';
+import { fieldErrorsOf, problemText, useListState } from '../../lib/admin';
+import { saveFile } from '../../lib/attendance';
 
 const OUTCOME_TONES = { success: 'success', denied: 'warning', failure: 'danger' } as const;
 
@@ -40,6 +42,16 @@ export function AuditLogPage() {
     placeholderData: keepPreviousData,
   });
   const dateErrors = fieldErrorsOf(entries.error);
+  const toast = useToast();
+  // The same filters as the screen; the first 5000 entries. The download is audited.
+  const exportFile = useMutation({
+    mutationFn: (format: 'csv' | 'pdf') => {
+      const { page: _page, page_size: _size, ...filters } = query;
+      return api.admin.auditLogs.download(filters, format);
+    },
+    onSuccess: ({ blob, fileName }, format) => saveFile(blob, fileName ?? `audit-log.${format}`),
+    onError: (e) => toast.error('The audit log could not be downloaded', problemText(e)),
+  });
 
   return (
     <>
@@ -47,6 +59,30 @@ export function AuditLogPage() {
         crumbs={[{ label: 'System' }, { label: 'Audit log' }]}
         title="Audit log"
         description="Who changed what and when. Entries cannot be edited or deleted."
+        actions={
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={<FileSpreadsheet className="size-4" aria-hidden />}
+              loading={exportFile.isPending && exportFile.variables === 'csv'}
+              disabled={exportFile.isPending}
+              onClick={() => exportFile.mutate('csv')}
+            >
+              Download CSV
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={<FileDown className="size-4" aria-hidden />}
+              loading={exportFile.isPending && exportFile.variables === 'pdf'}
+              disabled={exportFile.isPending}
+              onClick={() => exportFile.mutate('pdf')}
+            >
+              Download PDF
+            </Button>
+          </div>
+        }
       />
       <Card>
         <ListToolbar

@@ -6,11 +6,11 @@ import {
   Breadcrumbs,
   Button,
   Card,
+  ContentSkeleton,
+  cx,
   EmptyState,
   PageHeader,
   Pagination,
-  Spinner,
-  cx,
   useToast,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -122,9 +122,7 @@ export function InboxPage() {
       </div>
 
       {inbox.isPending ? (
-        <div className="flex justify-center py-8">
-          <Spinner label="Loading messages" />
-        </div>
+        <ContentSkeleton label="Loading messages" />
       ) : inbox.isError ? (
         <Alert
           tone="danger"

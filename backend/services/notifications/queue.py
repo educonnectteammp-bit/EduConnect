@@ -246,6 +246,8 @@ def relevance(conn: psycopg.Connection, delivery: dict[str, Any], now: datetime)
     )
     if contact is None:
         return "no_contact"
+    if delivery["channel"] == "push":  # devices are checked by the worker at send time
+        return None
     current = contact.email if delivery["channel"] == "email" else contact.whatsapp
     if current != delivery["destination"]:
         return "contact_changed"
@@ -264,8 +266,8 @@ def cancel(conn: psycopg.Connection, delivery: dict[str, Any], reason: str) -> N
 
 def flag_contact(conn: psycopg.Connection, delivery: dict[str, Any], reason: str) -> None:
     """Stop using a guardian's email or WhatsApp number until the office corrects it."""
-    if not delivery.get("parent_id"):
-        return
+    if not delivery.get("parent_id") or delivery["channel"] == "push":
+        return  # push tokens are revoked by the worker instead
     column = "email" if delivery["channel"] == "email" else "whatsapp"
     conn.execute(
         f"update public.parents set {column}_failed_at = now(), "  # noqa: S608

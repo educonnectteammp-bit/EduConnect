@@ -1,6 +1,7 @@
 import {
   ApiClientError,
   type QueryCategory,
+  type QueryEvent,
   type QueryStatus,
   type StaffQueryQuery,
 } from '@educonnect/api-client';
@@ -257,7 +258,7 @@ export function QueryDetailPage() {
     queryFn: ({ signal }) => api.staffQueries.options(signal),
     enabled: admin,
   });
-  const [teacher, setTeacher] = useState<string | null>(null);
+  const [assignee, setAssignee] = useState<string | null>(null);
   const [priority, setPriority] = useState<string | null>(null);
   const [reply, setReply] = useState<string | null>(null);
   const [resolve, setResolve] = useState(true);
@@ -270,18 +271,22 @@ export function QueryDetailPage() {
   const assign = useMutation({
     mutationFn: () =>
       api.staffQueries.assign(queryId, {
-        assigned_to: (teacher ?? detail.data?.assigned_to ?? '') || null,
+        assigned_to: (assignee ?? detail.data?.assigned_to ?? '') || null,
         priority: priority ?? detail.data?.priority,
       }),
     onSuccess: done('Assignment saved'),
     onError: (e) => toast.error('Could not assign', problemText(e)),
   });
+  const [note, setNote] = useState('');
+  const addNote = useMutation({
+    mutationFn: () => api.staffQueries.addNote(queryId, note),
+    onSuccess: (data) => {
+      setNote('');
+      done('Note added')(data);
+    },
+  });
   const respond = useMutation({
-    mutationFn: () =>
-      api.staffQueries.respond(queryId, {
-        response: reply ?? detail.data?.response ?? '',
-        resolve,
-      }),
+    mutationFn: () => api.staffQueries.respond(queryId, { response: reply ?? '', resolve }),
     onSuccess: (data) => {
       setReply(null);
       done('Reply sent')(data);
@@ -298,6 +303,7 @@ export function QueryDetailPage() {
     <QueryBlock query={detail} label="query">
       {(q) => {
         const replyErrors = errorsOf(respond.error);
+        const noteErrors = errorsOf(addNote.error);
         return (
           <>
             <AdminHeader
@@ -320,12 +326,17 @@ export function QueryDetailPage() {
                 </Card>
                 <Card>
                   <CardHeader
+                    title="History"
+                    description="Every reply, note and change, oldest first. Internal notes and assignments are never shown to the sender."
+                  />
+                  <CardBody>
+                    <QueryTimeline events={q.history ?? []} />
+                  </CardBody>
+                </Card>
+                <Card>
+                  <CardHeader
                     title="Reply"
-                    description={
-                      q.responded_at
-                        ? `Last reply by ${q.responded_by_name ?? 'staff'} · ${formatDateTime(q.responded_at)}`
-                        : 'The sender sees the reply in the portal and gets an in-app notice.'
-                    }
+                    description="The sender sees every reply in the portal and gets an in-app notice."
                   />
                   <CardBody>
                     {q.can_respond ? (
@@ -344,7 +355,7 @@ export function QueryDetailPage() {
                           label="Reply to the sender"
                           rows={6}
                           maxLength={5000}
-                          value={reply ?? q.response ?? ''}
+                          value={reply ?? ''}
                           onChange={(e) => setReply(e.target.value)}
                           error={replyErrors.response}
                         />
@@ -354,18 +365,51 @@ export function QueryDetailPage() {
                           onChange={(e) => setResolve(e.target.checked)}
                         />
                         <Button type="submit" disabled={respond.isPending}>
-                          {q.response ? 'Update reply' : 'Send reply'}
+                          {q.response ? 'Send another reply' : 'Send reply'}
                         </Button>
                       </form>
-                    ) : q.response ? (
-                      <p className="text-sm whitespace-pre-line text-ink">{q.response}</p>
                     ) : (
                       <p className="text-sm text-ink-muted">
-                        {q.status === 'closed' ? 'Closed without a reply.' : 'No reply yet.'}
+                        {q.status === 'closed'
+                          ? 'This query is closed. Reopen it to reply.'
+                          : 'Only the assigned teacher or the office can reply.'}
                       </p>
                     )}
                   </CardBody>
                 </Card>
+                {q.can_respond ? (
+                  <Card>
+                    <CardHeader
+                      title="Internal note"
+                      description="For staff only: the sender never sees notes."
+                    />
+                    <CardBody>
+                      <form
+                        className="space-y-3"
+                        noValidate
+                        onSubmit={(e: FormEvent) => {
+                          e.preventDefault();
+                          addNote.mutate();
+                        }}
+                      >
+                        {addNote.isError && !Object.keys(noteErrors).length ? (
+                          <Alert tone="danger">{problemText(addNote.error)}</Alert>
+                        ) : null}
+                        <TextAreaField
+                          label="Note for staff"
+                          rows={3}
+                          maxLength={5000}
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          error={noteErrors.note}
+                        />
+                        <Button type="submit" variant="secondary" disabled={addNote.isPending}>
+                          Add note
+                        </Button>
+                      </form>
+                    </CardBody>
+                  </Card>
+                ) : null}
               </div>
               <div className="space-y-4">
                 <Card>
@@ -409,15 +453,15 @@ export function QueryDetailPage() {
                     <CardHeader title="Assignment" />
                     <CardBody className="space-y-3">
                       <SelectField
-                        label="Teacher who answers"
-                        value={teacher ?? q.assigned_to ?? ''}
-                        onChange={(e) => setTeacher(e.target.value)}
+                        label="Answered by"
+                        value={assignee ?? q.assigned_to ?? ''}
+                        onChange={(e) => setAssignee(e.target.value)}
                         disabled={q.status === 'closed'}
                         options={[
                           { value: '', label: 'The office (not assigned)' },
-                          ...(options.data?.teachers ?? []).map((t) => ({
-                            value: t.profile_id,
-                            label: `${t.full_name} (${t.employee_no})`,
+                          ...(options.data?.assignees ?? []).map((a) => ({
+                            value: a.profile_id,
+                            label: `${a.full_name} (${a.role === 'TEACHER' ? `teacher${a.employee_no ? ` ${a.employee_no}` : ''}` : 'administrator'})`,
                           })),
                         ]}
                       />
@@ -472,6 +516,48 @@ export function QueryDetailPage() {
         );
       }}
     </QueryBlock>
+  );
+}
+
+const EVENT_TEXT: Record<QueryEvent['kind'], string> = {
+  submitted: 'Query received',
+  reply: 'Reply sent',
+  note: 'Internal note',
+  assigned: 'Assigned',
+  unassigned: 'Returned to the office',
+  status: 'Status changed',
+  closed: 'Closed',
+  reopened: 'Reopened',
+};
+
+/** The query's history for staff, oldest first. */
+function QueryTimeline({ events }: { events: QueryEvent[] }) {
+  if (!events.length) return <p className="text-sm text-ink-muted">Nothing yet.</p>;
+  return (
+    <ol className="space-y-3" aria-label="Query history">
+      {events.map((e) => (
+        <li
+          key={e.id}
+          className={
+            e.kind === 'note'
+              ? 'rounded-md border border-line bg-warning-soft p-3'
+              : e.kind === 'reply' || e.kind === 'submitted'
+                ? 'rounded-md border border-line p-3'
+                : 'px-3 text-xs text-ink-muted'
+          }
+        >
+          <p className="text-xs text-ink-muted">
+            <span className="font-medium text-ink">{EVENT_TEXT[e.kind]}</span>
+            {e.kind === 'assigned' && e.assigned_to_name ? ` to ${e.assigned_to_name}` : ''}
+            {e.kind === 'status' && e.to_status ? ` to ${STATUS[e.to_status].label}` : ''}
+            {e.actor_name ? ` · ${e.actor_name}` : ''} · {formatDateTime(e.created_at)}
+          </p>
+          {e.body && e.kind !== 'submitted' ? (
+            <p className="mt-1 text-sm whitespace-pre-line text-ink">{e.body}</p>
+          ) : null}
+        </li>
+      ))}
+    </ol>
   );
 }
 

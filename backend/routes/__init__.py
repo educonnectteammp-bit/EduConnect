@@ -27,6 +27,7 @@ from routes import (
     notifications,
     people,
     portal,
+    reports,
 )
 
 API_BLUEPRINT = "api_v1"
@@ -59,5 +60,7 @@ def register_blueprints(app: Flask, settings: Settings) -> None:
     api_v1.register_blueprint(portal.bp)
     api_v1.register_blueprint(portal.staff_bp)
     api_v1.register_blueprint(portal.admin_bp)
+    api_v1.register_blueprint(reports.bp)
+    api_v1.register_blueprint(reports.analytics_bp)
     app.register_blueprint(api_v1)
     enforce_declared_access(app, API_BLUEPRINT)

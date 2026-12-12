@@ -206,7 +206,9 @@ function Dashboard({ data }: { data: NotificationStats }) {
   const d = data.deliveries;
   const problems = providerProblems(data.providers);
   const stale = data.queue.oldest_due_seconds > STALE_QUEUE_SECONDS;
-  const activeDays = data.daily.filter((day) => day.email.total + day.whatsapp.total > 0);
+  const activeDays = data.daily.filter(
+    (day) => day.email.total + day.whatsapp.total + day.push.total > 0,
+  );
   const logLink = (status: string) =>
     `/notifications/log?status=${status}&from=${data.range.from}&to=${data.range.to}`;
   return (
@@ -282,12 +284,12 @@ function Dashboard({ data }: { data: NotificationStats }) {
       <Card>
         <CardHeader
           title="By channel"
-          description="In-app notices are always shown in the portal and are not counted here."
+          description="In-app notices are always shown in the portal and are not counted here. Mobile push repeats them on phones signed in to the EduConnect app."
         />
         <CountsTable
           caption="Messages by channel"
           first="Channel"
-          rows={(['email', 'whatsapp'] as const).map((c) => ({
+          rows={(['email', 'whatsapp', 'push'] as const).map((c) => ({
             key: c,
             label: CHANNEL_LABEL[c],
             counts: data.by_channel[c],
@@ -332,6 +334,8 @@ function Dashboard({ data }: { data: NotificationStats }) {
                 <Th className="text-right">WhatsApp sent</Th>
                 <Th className="text-right">WhatsApp delivered</Th>
                 <Th className="text-right">WhatsApp failed</Th>
+                <Th className="text-right">Push sent</Th>
+                <Th className="text-right">Push failed</Th>
               </tr>
             </thead>
             <tbody>
@@ -351,6 +355,8 @@ function Dashboard({ data }: { data: NotificationStats }) {
                   <Td className="text-right tabular-nums">{day.whatsapp.sent}</Td>
                   <Td className="text-right tabular-nums">{day.whatsapp.delivered}</Td>
                   <Td className="text-right tabular-nums">{day.whatsapp.failed}</Td>
+                  <Td className="text-right tabular-nums">{day.push.sent}</Td>
+                  <Td className="text-right tabular-nums">{day.push.failed}</Td>
                 </Tr>
               ))}
             </tbody>
@@ -441,6 +447,22 @@ export function ProvidersCard({ providers }: { providers: NotificationStats['pro
               { label: 'Webhook verify token', value: yes(providers.whatsapp.verify_token_set) },
             ]}
           />
+        </div>
+        <div>
+          <h3 className="text-sm font-semibold text-ink">Mobile push</h3>
+          <DescriptionList
+            items={[
+              {
+                label: 'Provider',
+                value: PROVIDER_LABEL[providers.push.provider] ?? providers.push.provider,
+              },
+              { label: 'Expo access token', value: yes(providers.push.access_token_set) },
+            ]}
+          />
+          <p className="mt-2 text-xs text-ink-muted">
+            Android phones also need the Firebase key uploaded to the Expo project. Until the mobile
+            app is built with an Expo project ID, it shows push as not set up.
+          </p>
         </div>
       </CardBody>
     </Card>
@@ -547,10 +569,11 @@ export function DeliveryLogPage() {
           />
           <SelectField
             label="Channel"
-            placeholder="Both"
+            placeholder="Any channel"
             options={[
               { value: 'email', label: 'Email' },
               { value: 'whatsapp', label: 'WhatsApp' },
+              { value: 'push', label: 'Mobile push' },
             ]}
             value={filters.channel}
             onChange={(e) => list.setFilter('channel', e.target.value)}

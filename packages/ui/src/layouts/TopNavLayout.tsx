@@ -10,7 +10,7 @@ function Count({ value, className }: { value?: number; className?: string }) {
   return (
     <span
       className={cx(
-        'inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] leading-5 font-semibold text-white',
+        'inline-flex min-w-5 items-center justify-center rounded-full bg-danger-solid px-1.5 text-[11px] leading-5 font-semibold text-white',
         className,
       )}
     >
@@ -67,7 +67,7 @@ function MoreMenu({ items, placement }: { items: NavItem[]; placement: 'header' 
         className={cx(
           placement === 'header'
             ? 'flex h-10 items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors'
-            : 'flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium',
+            : 'flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium tracking-tight sm:text-xs',
           placement === 'header' &&
             (active || open
               ? 'bg-brand-50 text-brand-800'
@@ -136,7 +136,7 @@ export function TopNavLayout({ brand, navItems, headerActions, footer }: LayoutP
   const more = grouped ? navItems.filter((i) => !i.primary) : [];
 
   return (
-    <div className="flex min-h-dvh flex-col pb-16 md:pb-0">
+    <div className="flex min-h-dvh flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:bg-surface focus:px-3 focus:py-2"
@@ -174,7 +174,7 @@ export function TopNavLayout({ brand, navItems, headerActions, footer }: LayoutP
 
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {primary.map(({ to, label, icon: Icon, end, badge }) => (
           <NavLink
@@ -183,7 +183,7 @@ export function TopNavLayout({ brand, navItems, headerActions, footer }: LayoutP
             end={end}
             className={({ isActive }) =>
               cx(
-                'flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium',
+                'flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium tracking-tight sm:text-xs',
                 isActive ? 'text-brand-700' : 'text-ink-muted',
               )
             }

@@ -620,4 +620,5 @@ REASONS: dict[str, str] = {
     "no_longer_needed": "No longer needed when it was due (paid, submitted or closed)",
     "announcement_withdrawn": "The announcement was archived, expired or withdrawn",
     "manual_cancel": "Cancelled by an administrator",
+    "no_device": "The person signed out of the mobile app on every device",
 }

@@ -592,9 +592,11 @@ function StatusPicker({
 }) {
   const group = useId();
   const tone: Record<AttendanceStatus, string> = {
-    present: 'peer-checked:bg-success peer-checked:text-white peer-checked:border-success',
-    absent: 'peer-checked:bg-danger peer-checked:text-white peer-checked:border-danger',
-    approved_leave: 'peer-checked:bg-info peer-checked:text-white peer-checked:border-info',
+    present:
+      'peer-checked:bg-success-solid peer-checked:text-white peer-checked:border-success-solid',
+    absent: 'peer-checked:bg-danger-solid peer-checked:text-white peer-checked:border-danger-solid',
+    approved_leave:
+      'peer-checked:bg-info-solid peer-checked:text-white peer-checked:border-info-solid',
   };
   return (
     <div role="radiogroup" aria-label={`Attendance for ${name}`} className="inline-flex gap-1">

@@ -14,7 +14,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.provider=v8 --coverage.include=src/** --coverage.exclude=src/test/** --coverage.exclude=**/*.test.* --coverage.reporter=text-summary --coverage.reporter=json-summary --coverage.reporter=html"
   },
   "peerDependencies": {
     "lucide-react": "*",

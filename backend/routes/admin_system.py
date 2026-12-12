@@ -102,6 +102,12 @@ def audit_logs():  # type: ignore[no-untyped-def]
         errors.add("to", "Must be on or after the start date.")
     errors.raise_if_any()
     actor = request.args.get("actor_id")
+    fmt = (request.args.get("format") or "json").lower()
+    if fmt not in ("json", "csv", "pdf"):
+        raise ValidationError(details={"format": ["Use json, csv or pdf."]})
+    if fmt != "json":
+        # Export (Phase 10): the first 5000 entries matching the same filters.
+        page, page_size = 1, 5000
     rows, meta = admin_misc_service.list_audit_logs(
         current_user(),
         action=(request.args.get("action") or "").strip()[:100] or None,
@@ -114,6 +120,8 @@ def audit_logs():  # type: ignore[no-untyped-def]
         page=page,
         page_size=page_size,
     )
+    if fmt != "json":
+        return admin_misc_service.export_audit_logs(current_user(), rows, meta, fmt, dict(args))
     return success_response(rows, meta=meta)
 
 

@@ -37,6 +37,62 @@ from services.auth.provider import AuthProvider, UserAlreadyExistsError
 
 DEFAULT_DOMAIN = "educonnect.test"
 
+# Fifty fictional students for staging demos (``--extra-students``): student name,
+# gender, guardian name, relationship. Invented names; any match with a real person
+# is coincidental. They have no login; guardians get educonnect.test addresses.
+EXTRA_STUDENTS: tuple[tuple[str, str, str, str], ...] = (
+    ("Aarav Patil", "male", "Sanjay Patil", "father"),
+    ("Ananya Kulkarni", "female", "Meena Kulkarni", "mother"),
+    ("Vihaan Deshmukh", "male", "Rajesh Deshmukh", "father"),
+    ("Isha Joshi", "female", "Prakash Joshi", "father"),
+    ("Arjun Pawar", "male", "Sunita Pawar", "mother"),
+    ("Sakshi Jadhav", "female", "Ramesh Jadhav", "father"),
+    ("Aditya Shinde", "male", "Vijay Shinde", "father"),
+    ("Pooja Chavan", "female", "Lata Chavan", "mother"),
+    ("Rohan More", "male", "Ashok More", "father"),
+    ("Sneha Gaikwad", "female", "Dilip Gaikwad", "father"),
+    ("Omkar Kale", "male", "Shobha Kale", "mother"),
+    ("Tanvi Mane", "female", "Santosh Mane", "father"),
+    ("Siddharth Bhosale", "male", "Anil Bhosale", "father"),
+    ("Pranali Salunkhe", "female", "Vandana Salunkhe", "mother"),
+    ("Yash Kadam", "male", "Mahesh Kadam", "father"),
+    ("Rutuja Nikam", "female", "Sharad Nikam", "father"),
+    ("Kunal Thorat", "male", "Manisha Thorat", "mother"),
+    ("Shravani Sawant", "female", "Uday Sawant", "father"),
+    ("Pratik Lokhande", "male", "Balasaheb Lokhande", "father"),
+    ("Aishwarya Mohite", "female", "Kavita Mohite", "mother"),
+    ("Harsh Sharma", "male", "Rakesh Sharma", "father"),
+    ("Priya Verma", "female", "Neelam Verma", "mother"),
+    ("Rahul Gupta", "male", "Sunil Gupta", "father"),
+    ("Neha Singh", "female", "Ajay Singh", "father"),
+    ("Karan Mehta", "male", "Hemal Mehta", "mother"),
+    ("Riya Shah", "female", "Jignesh Shah", "father"),
+    ("Aniket Naik", "male", "Gopal Naik", "father"),
+    ("Divya Nair", "female", "Lakshmi Nair", "mother"),
+    ("Varun Iyer", "male", "Srinivasan Iyer", "father"),
+    ("Kavya Reddy", "female", "Venkat Reddy", "father"),
+    ("Abhishek Rao", "male", "Padma Rao", "mother"),
+    ("Shruti Hegde", "female", "Ganesh Hegde", "father"),
+    ("Nikhil Kamble", "male", "Suresh Kamble", "father"),
+    ("Mrunal Waghmare", "female", "Sangita Waghmare", "mother"),
+    ("Saurabh Mali", "male", "Dattatray Mali", "father"),
+    ("Komal Khot", "female", "Prabhakar Khot", "father"),
+    ("Akash Chougule", "male", "Rekha Chougule", "mother"),
+    ("Vaishnavi Magdum", "female", "Shivaji Magdum", "father"),
+    ("Tejas Ingale", "male", "Nandkumar Ingale", "father"),
+    ("Gauri Patankar", "female", "Smita Patankar", "mother"),
+    ("Mohammed Shaikh", "male", "Rafiq Shaikh", "father"),
+    ("Ayesha Mulla", "female", "Shabana Mulla", "mother"),
+    ("Harpreet Kaur", "female", "Gurdeep Singh", "father"),
+    ("Joel D'Souza", "male", "Maria D'Souza", "mother"),
+    ("Arnav Banerjee", "male", "Subhash Banerjee", "father"),
+    ("Ishita Das", "female", "Rina Das", "mother"),
+    ("Manav Bhatt", "male", "Kiran Bhatt", "father"),
+    ("Simran Malhotra", "female", "Vikram Malhotra", "father"),
+    ("Chaitanya Sutar", "male", "Jyoti Sutar", "mother"),
+    ("Nandini Pujari", "female", "Mohan Pujari", "father"),
+)
+
 
 class SeedError(RuntimeError):
     pass
@@ -872,6 +928,134 @@ def seed_activity(conn: psycopg.Connection, result: SeedResult) -> None:
     recipient(admin_note, profile=admin_profile, parent=None)
 
 
+def seed_extra_students(
+    conn: psycopg.Connection, result: SeedResult, count: int, domain: str = DEFAULT_DOMAIN
+) -> int:
+    """Add up to 50 students to Semester 3 of institution A, each with one guardian.
+
+    Alternate students go to CO3-A (roll 3 upwards) and CO3-B (roll 2 upwards). When
+    the activity data exists, CO3-A students also get marks in its DSU sessions (most
+    attend well, two fall short) and everyone gets the Semester 3 tuition fee. No login
+    accounts are created. Idempotent: enrollment numbers 2501101-2501150 are reused.
+    """
+    if not 0 <= count <= len(EXTRA_STUDENTS):
+        raise SeedError(f"--extra-students must be between 0 and {len(EXTRA_STUDENTS)}.")
+    ids = result.ids
+    a, admin_profile = ids["inst_a"], ids["admin.a"]
+    t1_profile, today = ids["teacher1"], datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    sessions = conn.execute(
+        "select id from public.attendance_sessions where division_id = %s and subject_id = %s "
+        "order by session_date, period_no",
+        (ids["a.co3a"], ids["a.dsu"]),
+    ).fetchall()
+    fee_structure = conn.execute(
+        "select id from public.fee_structures where institution_id = %s and name = %s",
+        (a, "Semester 3 tuition fee"),
+    ).fetchone()
+    co3a_students: list[str] = []
+    for index, (name, gender, guardian, relationship) in enumerate(EXTRA_STUDENTS[:count]):
+        enrollment_no = str(2501101 + index)
+        student_id = _id(
+            conn,
+            """
+            insert into public.students (institution_id, course_id, enrollment_no, full_name,
+                                         gender, admission_year)
+            values (%(i)s, %(course)s, %(no)s, %(name)s, %(gender)s, 2025)
+            on conflict (institution_id, enrollment_no)
+            do update set full_name = excluded.full_name, gender = excluded.gender
+            returning id
+            """,
+            {
+                "i": a,
+                "course": ids["a.course"],
+                "no": enrollment_no,
+                "name": name,
+                "gender": gender,
+            },
+        )
+        in_a = index % 2 == 0
+        division, roll_no = (
+            (ids["a.co3a"], 3 + index // 2) if in_a else (ids["a.co3b"], 2 + index // 2)
+        )
+        conn.execute(
+            """
+            insert into public.student_enrollments
+                (institution_id, student_id, semester_id, division_id, roll_no)
+            values (%s, %s, %s, %s, %s)
+            on conflict (student_id, semester_id)
+            do update set division_id = excluded.division_id, roll_no = excluded.roll_no
+            """,
+            (a, student_id, ids["a.sem3"], division, roll_no),
+        )
+        # Fictional numbers in the same block as the other seed guardians; no WhatsApp
+        # number is stored, and the staging notification providers are mocks.
+        parent_id = _id(
+            conn,
+            """
+            insert into public.parents (institution_id, full_name, email, phone)
+            values (%(i)s, %(name)s, %(email)s, %(phone)s)
+            on conflict (institution_id, lower(email))
+                where email is not null and deleted_at is null
+            do update set full_name = excluded.full_name
+            returning id
+            """,
+            {
+                "i": a,
+                "name": guardian,
+                "email": f"guardian.{enrollment_no}@{domain}",
+                "phone": f"+91980001{index:04d}",
+            },
+        )
+        conn.execute(
+            """
+            insert into public.student_parents
+                (institution_id, student_id, parent_id, relationship, is_primary)
+            values (%s, %s, %s, %s, true)
+            on conflict (student_id, parent_id) do update set relationship = excluded.relationship
+            """,
+            (a, student_id, parent_id, relationship),
+        )
+        if fee_structure is not None:
+            conn.execute(
+                """
+                insert into public.student_fees
+                    (institution_id, student_id, fee_structure_id, academic_year_id,
+                     semester_number, name, category, amount_due, due_date, assigned_by)
+                values (%s, %s, %s, %s, 3, 'Semester 3 tuition fee', 'tuition', 15000,
+                        %s::date + 5, %s)
+                on conflict (student_id, fee_structure_id) do nothing
+                """,
+                (a, student_id, fee_structure[0], ids["a.year"], today, admin_profile),
+            )
+        if in_a:
+            co3a_students.append(student_id)
+            short = index in (4, 10)  # two students fall below the 75% threshold
+            for day, (session_id,) in enumerate(sessions):
+                absent = day % 2 == 1 if short else (index * 7 + day) % 11 == 0
+                conn.execute(
+                    """
+                    insert into public.attendance_records
+                        (institution_id, session_id, student_id, status, marked_by)
+                    values (%s, %s, %s, %s, %s)
+                    on conflict (session_id, student_id) do nothing
+                    """,
+                    (a, session_id, student_id, "absent" if absent else "present", t1_profile),
+                )
+        ids[f"extra{index + 1}.student"] = student_id
+    if sessions and co3a_students:
+        attendance_alerts.evaluate(
+            conn,
+            institution_id=a,
+            semester_id=ids["a.sem3"],
+            student_ids=co3a_students,
+            subject_ids=None,
+            source_session_id=None,
+            actor_profile_id=None,
+            today=today,
+        )
+    return count
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Load EduConnect development seed data.")
     parser.add_argument("--domain", default=os.environ.get("SEED_EMAIL_DOMAIN", DEFAULT_DOMAIN))
@@ -879,6 +1063,13 @@ def main(argv: list[str] | None = None) -> int:
         "--no-activity",
         action="store_true",
         help="Skip the sample attendance, fees, exam, form and notification records.",
+    )
+    parser.add_argument(
+        "--extra-students",
+        type=int,
+        default=0,
+        metavar="N",
+        help=f"Also add N (0-{len(EXTRA_STUDENTS)}) fictional students without logins.",
     )
     args = parser.parse_args(argv)
 
@@ -910,6 +1101,7 @@ def main(argv: list[str] | None = None) -> int:
             result = seed(conn, provider, password, args.domain)
             if not args.no_activity:
                 seed_activity(conn, result)
+            extra = seed_extra_students(conn, result, args.extra_students, args.domain)
     except SeedError as exc:
         print(f"Seed failed: {exc}", file=sys.stderr)
         return 1
@@ -917,6 +1109,8 @@ def main(argv: list[str] | None = None) -> int:
     print("Seeded development data. Login accounts (password = SEED_USER_PASSWORD):")
     for handle, email, role in result.accounts:
         print(f"  {role:<14} {email}  ({handle})")
+    if extra:
+        print(f"Added {extra} extra students (no logins) to Semester 3, CO3-A and CO3-B.")
     return 0
 
 

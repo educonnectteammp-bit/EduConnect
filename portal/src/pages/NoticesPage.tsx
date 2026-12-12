@@ -20,11 +20,11 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ContentSkeleton,
   EmptyState,
   Modal,
   PageHeader,
   SelectField,
-  Spinner,
   TextField,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -34,11 +34,7 @@ import { Link, useParams } from 'react-router';
 import { api } from '../lib/api';
 
 function Loading({ label }: { label: string }) {
-  return (
-    <div className="flex justify-center py-8">
-      <Spinner label={label} />
-    </div>
-  );
+  return <ContentSkeleton label={label} />;
 }
 
 /** The person's messages from EduConnect (form notices, reminders, announcements). */

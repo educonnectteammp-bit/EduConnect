@@ -50,7 +50,11 @@ export const STATUS_FILTERS = [
   { value: 'cancelled', label: 'Cancelled (no longer relevant)' },
 ];
 
-export const CHANNEL_LABEL: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp' };
+export const CHANNEL_LABEL: Record<string, string> = {
+  email: 'Email',
+  whatsapp: 'WhatsApp',
+  push: 'Mobile push',
+};
 
 export const RECIPIENT_LABEL: Record<string, string> = {
   guardian: 'Parent',
@@ -75,6 +79,7 @@ export const PROVIDER_LABEL: Record<string, string> = {
   brevo: 'Brevo',
   meta: 'Meta WhatsApp Cloud API',
   meta_whatsapp: 'Meta WhatsApp Cloud API',
+  expo: 'Expo push service',
   mock: 'Test provider (no real messages)',
   disabled: 'Not configured',
 };

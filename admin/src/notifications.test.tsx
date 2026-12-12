@@ -59,6 +59,7 @@ const PROVIDERS: ProviderInfo = {
     app_secret_set: false,
     verify_token_set: false,
   },
+  push: { provider: 'mock', access_token_set: false },
 };
 
 function stats(overrides: Partial<NotificationStats> = {}): NotificationStats {
@@ -75,14 +76,14 @@ function stats(overrides: Partial<NotificationStats> = {}): NotificationStats {
     range: { from: '2026-11-09', to: '2026-12-08' },
     notifications: { total: 10, awaiting_planning: 0, reached_nobody: 0 },
     deliveries: email,
-    by_channel: { email, whatsapp: counts() },
+    by_channel: { email, whatsapp: counts(), push: counts({ total: 3, sent: 3 }) },
     by_trigger: [{ trigger: 'attendance_shortage', label: 'Attendance shortage', ...email }],
     skip_reasons: [
       { channel: 'whatsapp', reason: 'no_consent', label: 'No WhatsApp consent', count: 4 },
     ],
     daily: [
-      { date: '2026-12-07', email: counts(), whatsapp: counts() },
-      { date: '2026-12-08', email, whatsapp: counts() },
+      { date: '2026-12-07', email: counts(), whatsapp: counts(), push: counts() },
+      { date: '2026-12-08', email, whatsapp: counts(), push: counts() },
     ],
     queue: { oldest_due_seconds: 0 },
     contact_issues: 0,

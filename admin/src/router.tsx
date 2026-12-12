@@ -57,6 +57,13 @@ const TeachersPage = lazyPage(() =>
   import('./pages/admin/TeachersPages').then((m) => m.TeachersPage),
 );
 
+const AnalyticsPage = lazyPage(() =>
+  import('./pages/reports/AnalyticsPage').then((m) => m.AnalyticsPage),
+);
+const ReportsPage = lazyPage(() =>
+  import('./pages/reports/ReportsPages').then((m) => m.ReportsPage),
+);
+const ReportPage = lazyPage(() => import('./pages/reports/ReportsPages').then((m) => m.ReportPage));
 const QueriesPage = lazyPage(() =>
   import('./pages/queries/QueriesPages').then((m) => m.QueriesPage),
 );
@@ -333,6 +340,20 @@ export const routes: RouteObject[] = [
               </RequireAuth>
             ),
             children: [
+              {
+                // Central reports and analytics (Phase 10, administrators only).
+                path: 'analytics',
+                element: <RequireAuth permissions={['reports.read']} />,
+                children: [{ index: true, element: <AnalyticsPage /> }],
+              },
+              {
+                path: 'reports',
+                element: <RequireAuth permissions={['reports.read']} />,
+                children: [
+                  { index: true, element: <ReportsPage /> },
+                  { path: ':reportKey', element: <ReportPage /> },
+                ],
+              },
               {
                 path: 'teachers',
                 element: <RequireAuth permissions={['teachers.read']} />,

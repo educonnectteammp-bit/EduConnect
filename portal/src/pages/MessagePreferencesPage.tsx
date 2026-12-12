@@ -9,10 +9,10 @@ import {
   CardBody,
   CardHeader,
   CheckboxField,
+  ContentSkeleton,
   ErrorState,
   Modal,
   PageHeader,
-  Spinner,
   useToast,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -46,9 +46,7 @@ export function MessagePreferencesPage() {
         description="Choose which messages the college sends you by email and WhatsApp. Notices in this portal are always shown."
       />
       {prefs.isPending ? (
-        <div className="flex justify-center py-8">
-          <Spinner label="Loading your settings" />
-        </div>
+        <ContentSkeleton label="Loading your settings" />
       ) : prefs.isError ? (
         <ErrorState
           title="Your settings could not be loaded"

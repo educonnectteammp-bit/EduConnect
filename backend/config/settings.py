@@ -112,6 +112,12 @@ class Settings:
     whatsapp_verify_token: str | None = None
     whatsapp_api_url: str = "https://graph.facebook.com"
     whatsapp_api_version: str = "v27.0"
+    # Expo push for the mobile app (ADR-053): "expo" (needs no secret; an access token
+    # is optional and only required if "enhanced push security" is on for the Expo
+    # project), "mock" (development and tests) or "disabled".
+    notify_push_provider: str = "mock"
+    expo_access_token: str | None = None
+    expo_push_url: str = "https://exp.host/--/api/v2/push/send"
     # Queue processing (services/notifications/worker.py).
     notify_max_attempts: int = 5
     notify_batch_size: int = 50
@@ -120,6 +126,7 @@ class Settings:
     notify_http_timeout_seconds: int = 15
     notify_email_rate_per_second: int = 10
     notify_whatsapp_rate_per_second: int = 20
+    notify_push_rate_per_second: int = 50
     extra: Mapping[str, str] = field(default_factory=dict)
 
     @property
@@ -228,6 +235,8 @@ class Settings:
             errors.append("NOTIFY_EMAIL_PROVIDER must be 'brevo', 'mock' or 'disabled'")
         if self.notify_whatsapp_provider not in ("meta", "mock", "disabled"):
             errors.append("NOTIFY_WHATSAPP_PROVIDER must be 'meta', 'mock' or 'disabled'")
+        if self.notify_push_provider not in ("expo", "mock", "disabled"):
+            errors.append("NOTIFY_PUSH_PROVIDER must be 'expo', 'mock' or 'disabled'")
         if self.notify_email_provider == "brevo":
             if not self.brevo_api_key:
                 errors.append("NOTIFY_EMAIL_PROVIDER=brevo needs BREVO_API_KEY")
@@ -256,6 +265,7 @@ class Settings:
         for name, url in (
             ("BREVO_API_URL", self.brevo_api_url),
             ("WHATSAPP_API_URL", self.whatsapp_api_url),
+            ("EXPO_PUSH_URL", self.expo_push_url),
         ):
             parsed = urlparse(url)
             if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -266,6 +276,7 @@ class Settings:
             for name, value in (
                 ("NOTIFY_EMAIL_PROVIDER", self.notify_email_provider),
                 ("NOTIFY_WHATSAPP_PROVIDER", self.notify_whatsapp_provider),
+                ("NOTIFY_PUSH_PROVIDER", self.notify_push_provider),
             ):
                 if value == "mock":
                     errors.append(f"{name}=mock is for development and tests only")
@@ -274,6 +285,7 @@ class Settings:
             for name, url in (
                 ("BREVO_API_URL", self.brevo_api_url),
                 ("WHATSAPP_API_URL", self.whatsapp_api_url),
+                ("EXPO_PUSH_URL", self.expo_push_url),
             ):
                 if not url.startswith("https://"):
                     errors.append(f"{name} must use https in production")
@@ -396,6 +408,11 @@ def load_settings(
         whatsapp_verify_token=get("WHATSAPP_VERIFY_TOKEN"),
         whatsapp_api_url=(get("WHATSAPP_API_URL") or "https://graph.facebook.com").rstrip("/"),
         whatsapp_api_version=get("WHATSAPP_API_VERSION") or "v27.0",
+        notify_push_provider=(
+            get("NOTIFY_PUSH_PROVIDER") or ("expo" if app_env == "production" else "mock")
+        ).lower(),
+        expo_access_token=get("EXPO_ACCESS_TOKEN"),
+        expo_push_url=get("EXPO_PUSH_URL") or "https://exp.host/--/api/v2/push/send",
         notify_max_attempts=_to_int(
             "NOTIFY_MAX_ATTEMPTS", get("NOTIFY_MAX_ATTEMPTS"), 5, minimum=1
         ),
@@ -414,6 +431,9 @@ def load_settings(
         ),
         notify_whatsapp_rate_per_second=_to_int(
             "NOTIFY_WHATSAPP_RATE_PER_SECOND", get("NOTIFY_WHATSAPP_RATE_PER_SECOND"), 20, minimum=1
+        ),
+        notify_push_rate_per_second=_to_int(
+            "NOTIFY_PUSH_RATE_PER_SECOND", get("NOTIFY_PUSH_RATE_PER_SECOND"), 50, minimum=1
         ),
     ).validate()
 

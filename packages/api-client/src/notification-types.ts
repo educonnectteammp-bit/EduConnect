@@ -5,7 +5,8 @@
  * whether each one is set.
  */
 
-export type DeliveryChannel = 'email' | 'whatsapp';
+/** Push (Phase 12) mirrors the in-app inbox to the mobile app; it has no per-trigger settings. */
+export type DeliveryChannel = 'email' | 'whatsapp' | 'push';
 
 /**
  * Per-channel delivery state. "accepted" means the provider took the message;
@@ -61,6 +62,10 @@ export interface ProviderInfo {
     app_secret_set: boolean;
     verify_token_set: boolean;
   };
+  push: {
+    provider: 'expo' | 'mock' | 'disabled' | string;
+    access_token_set: boolean;
+  };
 }
 
 export interface NotificationStats {
@@ -70,7 +75,7 @@ export interface NotificationStats {
   by_channel: Record<DeliveryChannel, DeliveryCounts>;
   by_trigger: ({ trigger: string; label: string } & DeliveryCounts)[];
   skip_reasons: { channel: DeliveryChannel; reason: string | null; label: string; count: number }[];
-  daily: { date: string; email: DeliveryCounts; whatsapp: DeliveryCounts }[];
+  daily: { date: string; email: DeliveryCounts; whatsapp: DeliveryCounts; push: DeliveryCounts }[];
   queue: { oldest_due_seconds: number };
   contact_issues: number;
   providers: ProviderInfo;
@@ -350,4 +355,30 @@ export interface PreferencesInput {
   whatsapp_consent?: boolean;
   /** Admin only, when recording consent. */
   consent_source?: 'admission_form' | 'admin';
+}
+
+/** A phone signed in to the EduConnect mobile app with push on (Phase 12, ADR-053). */
+export interface PushDevice {
+  id: string;
+  platform: 'android' | 'ios';
+  device_name: string | null;
+  app_version: string | null;
+  created_at: string;
+  last_registered_at: string;
+  /** The device making this request. */
+  this_device?: boolean;
+}
+
+export interface PushDeviceList {
+  devices: PushDevice[];
+  /** False when the server has push switched off (NOTIFY_PUSH_PROVIDER=disabled). */
+  push_enabled: boolean;
+}
+
+export interface PushDeviceInput {
+  /** ExponentPushToken[...] from expo-notifications. */
+  token: string;
+  platform: 'android' | 'ios';
+  device_name?: string | null;
+  app_version?: string | null;
 }

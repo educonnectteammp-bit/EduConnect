@@ -35,7 +35,9 @@ ADMIN_ROLES = frozenset({Role.SUPER_ADMIN, Role.COLLEGE_ADMIN})
 APP_ROLES: dict[str, frozenset[Role]] = {
     "staff": STAFF_ROLES,
     "portal": PORTAL_ROLES,
-    "mobile": STAFF_ROLES | PORTAL_ROLES,
+    # Phase 12 (ADR-052): the Expo app serves families and teachers; administrators
+    # keep the full staff dashboard on the web.
+    "mobile": PORTAL_ROLES | {Role.TEACHER},
 }
 
 

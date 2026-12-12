@@ -15,6 +15,11 @@ plans each new notification once (planned_at), in a short transaction, by:
 and writing a notification_deliveries row per channel: `pending` with the rendered
 message, or `skipped` with the reason. The idempotency key (notification + channel) and
 the unique (notification_id, channel) make planning safe to repeat.
+
+Push (Phase 12, ADR-053) mirrors the in-app inbox rather than the college's channel
+settings: a person with an account and at least one signed-in mobile device gets one
+`push` delivery with the in-app title and text, held for quiet hours like the others.
+Nobody without a device gets a push row (it is not a skipped channel).
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from config import Settings
+from services import push_devices
 from services.fee_calc import institution_zone
 from services.institution_service import load_settings
 from services.notifications import recipients, rules, templates, variables
@@ -232,6 +238,17 @@ def plan_notification(
                 send_at=send_at,
                 result=result,
             )
+        _plan_push(
+            conn,
+            notification=notification,
+            recipient=recipient,
+            contact=contact,
+            code=code,
+            app=app,
+            providers=providers,
+            send_at=send_at,
+            result=result,
+        )
     conn.execute(
         "update public.notifications set planned_at = %s, trigger_code = %s where id = %s",
         (now, trigger.code, notification["id"]),
@@ -341,6 +358,68 @@ def _plan_channel(
             )
         result.deliveries += 1
     _insert(conn, row)
+
+
+PUSH_DESTINATION = "mobile app"
+
+
+def _plan_push(
+    conn: psycopg.Connection,
+    *,
+    notification: dict[str, Any],
+    recipient: dict[str, Any],
+    contact: recipients.Contact,
+    code: TemplateCode,
+    app: Settings,
+    providers: Providers,
+    send_at: datetime,
+    result: PlanResult,
+) -> None:
+    provider = providers.push
+    profile_id = recipient.get("profile_id")
+    if provider is None or not profile_id or not push_devices.active_tokens(conn, profile_id):
+        return
+    title = (notification["title"] or "EduConnect")[:120]
+    body = (notification["body"] or "")[:600]
+    _insert(
+        conn,
+        {
+            "institution_id": notification["institution_id"],
+            "notification_id": notification["id"],
+            "recipient_id": recipient["id"],
+            "channel": "push",
+            "trigger_code": TRIGGERS[code.trigger].code,
+            "template_code": code.code,
+            "event_type": notification["source_type"],
+            "event_id": notification["source_id"],
+            "student_id": contact.student_id,
+            "parent_id": contact.parent_id,
+            "profile_id": profile_id,
+            "recipient_kind": contact.kind,
+            "recipient_name": contact.name,
+            "destination": PUSH_DESTINATION,
+            "subject": title,
+            "body": body,
+            "content": Jsonb(
+                {
+                    "title": title,
+                    "body": body,
+                    "data": {
+                        "notification_id": notification["id"],
+                        "recipient_id": recipient["id"],
+                        "category": notification["category"],
+                    },
+                }
+            ),
+            "priority": notification["priority"],
+            "status": "pending",
+            "next_attempt_at": send_at,
+            "provider": provider.name,
+            "max_attempts": app.notify_max_attempts,
+            "idempotency_key": f"notification:{notification['id']}:push",
+        },
+    )
+    result.deliveries += 1
 
 
 def plan_pending(

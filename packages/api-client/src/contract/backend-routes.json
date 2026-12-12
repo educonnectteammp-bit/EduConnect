@@ -1,0 +1,954 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/academics/<resource>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/academics/<resource>"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/academics/<resource>/<row_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/academics/<resource>/<row_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/academics/<resource>/<row_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/academics/options"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/assignments"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/assignments"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/assignments/<assignment_id>/end"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/audit-logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/audit-logs/facets"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/contact-requests"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/contact-requests/<request_id>/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/contact-requests/<request_id>/reject"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/dashboard"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/exams"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/exams"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/exams/<exam_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/exams/<exam_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/exams/<exam_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/exams/<exam_id>/cancel"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/exams/<exam_id>/papers"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/exams/<exam_id>/papers/add-all"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/exams/<exam_id>/publications"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/exams/<exam_id>/publish"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/exams/<exam_id>/results"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/exams/<exam_id>/schedule"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/exams/grading-presets"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/exams/grading-schemes"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/exams/grading-schemes"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/exams/grading-schemes/<scheme_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/exams/grading-schemes/<scheme_id>"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/exams/papers/<paper_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/exams/papers/<paper_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/exams/types"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/exams/types"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/exams/types/<type_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/adjustments/<adjustment_id>/reverse"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/fees/payments"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/payments/<payment_id>/bounce"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/payments/<payment_id>/clear"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/payments/<payment_id>/reverse"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/fees/reports/collections"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/fees/reports/defaulters"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/fees/reports/outstanding"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/fees/reports/structures"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/run-daily"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/fees/structures"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/structures"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/fees/structures/<structure_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/fees/structures/<structure_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/fees/structures/<structure_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/structures/<structure_id>/assign"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/structures/<structure_id>/assignment-preview"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/fees/student-fees"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/student-fees"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/fees/student-fees/<fee_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/fees/student-fees/<fee_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/student-fees/<fee_id>/adjustments"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/student-fees/<fee_id>/cancel"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/fees/student-fees/<fee_id>/payments"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/imports/students/commit"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/imports/students/preview"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/imports/students/template"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/institution"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/institution"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/institution/settings"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/institutions"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/institutions"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/notifications/contact-issues"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/notifications/deliveries"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/notifications/deliveries/<delivery_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/notifications/deliveries/<delivery_id>/retry"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/notifications/deliveries/retry"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/notifications/parents/<parent_id>/preferences"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/notifications/parents/<parent_id>/preferences"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/notifications/report"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/notifications/settings"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/notifications/settings"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/notifications/stats"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/notifications/templates"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/notifications/templates/<code>/<channel>"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/notifications/templates/<code>/email"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/notifications/templates/<code>/whatsapp"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/notifications/templates/preview"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/notifications/templates/whatsapp/sync"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/parents"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/parents"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/parents/<parent_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/parents/<parent_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/parents/<parent_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/parents/<parent_id>/portal-access"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/reminders/run"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reminders/runs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/roles"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/search"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/students"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/students/<student_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/students/<student_id>/enrollments"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/students/<student_id>/enrollments/<enrollment_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/students/<student_id>/guardians"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/students/<student_id>/guardians/<parent_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/students/<student_id>/guardians/<parent_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/students/<student_id>/history"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/students/<student_id>/portal-access"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/students/<student_id>/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/teachers"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/teachers"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/teachers/<teacher_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/teachers/<teacher_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/teachers/<teacher_id>/invite"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/users"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/users/<profile_id>/permissions"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/users/<profile_id>/permissions"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/users/<user_id>/activate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/users/<user_id>/deactivate"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/analytics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/announcements/<announcement_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements/<announcement_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/announcements/<announcement_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/<announcement_id>/archive"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/<announcement_id>/attachments"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/announcements/<announcement_id>/attachments/<attachment_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/<announcement_id>/publish"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/<announcement_id>/schedule"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/<announcement_id>/unschedule"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements/attachments/<attachment_id>/file"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements/events"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements/feed"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements/feed/<announcement_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements/options"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attendance/options"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attendance/reports/daily"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attendance/reports/monthly"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attendance/reports/students/<student_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attendance/reports/subject"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attendance/sessions"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/attendance/sessions"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attendance/sessions/<session_id>"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/attendance/sessions/<session_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/attendance/sessions/<session_id>/cancel"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attendance/sheet"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/attendance/shortages"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/login"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/logout"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/password/change"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/password/forgot"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/password/reset"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/refresh"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/sessions"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/auth/sessions/<session_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/divisions/<division_id>/students"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/documents"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/documents/<document_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/documents/<document_id>/access-log"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/documents/<document_id>/file"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/documents/<document_id>/verify"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/documents/students/<student_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/documents/students/<student_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/exams/mark-sheets"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/exams/papers/<paper_id>/divisions/<division_id>/marks"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/exams/papers/<paper_id>/divisions/<division_id>/marks"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/exams/papers/<paper_id>/divisions/<division_id>/marks/history"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/exams/papers/<paper_id>/divisions/<division_id>/marks/reopen"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/exams/papers/<paper_id>/divisions/<division_id>/marks/submit"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/exams/reports/options"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/exams/reports/progress/<student_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/exams/reports/result-sheet"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/exams/reports/subject"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/fees/overview"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/fees/payments/<payment_id>/receipt"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/fees/students/<student_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/forms"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/forms"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/forms/<form_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/forms/<form_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/forms/<form_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/forms/<form_id>/archive"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/forms/<form_id>/assignments"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/forms/<form_id>/close"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/forms/<form_id>/publish"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/forms/<form_id>/remind"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/forms/<form_id>/reopen"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/forms/<form_id>/report"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/forms/<form_id>/sync"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/forms/assignments/<assignment_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/forms/assignments/<assignment_id>/reopen"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/forms/assignments/<assignment_id>/review"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/forms/options"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/health"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/health/ready"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/institutions"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/notification-preferences"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/notification-preferences"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/notifications"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/notifications/<recipient_id>/read"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/notifications/read-all"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/me/push-devices"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/push-devices"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/push-devices"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/parent/children"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portal/dashboard"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portal/forms"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portal/forms/<assignment_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/portal/forms/<assignment_id>/submit"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portal/profile"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/portal/profile"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/portal/profile/email-request"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/portal/profile/email-request"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portal/queries"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/portal/queries"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portal/queries/<query_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/portal/queries/<query_id>/close"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portal/students"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/reports"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/reports/<key>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/reports/options"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/results/overview"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/results/students/<student_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/results/students/<student_id>/exams/<exam_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/results/students/<student_id>/progress"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/staff/queries"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/staff/queries/<query_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/staff/queries/<query_id>/assign"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/staff/queries/<query_id>/notes"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/staff/queries/<query_id>/respond"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/staff/queries/<query_id>/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/staff/queries/options"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/students"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/students/<student_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teacher/assignments"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/teacher/dashboard"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/webhooks/brevo"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/webhooks/whatsapp"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/webhooks/whatsapp"
+  }
+]

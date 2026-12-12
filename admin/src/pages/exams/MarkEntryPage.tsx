@@ -388,7 +388,7 @@ function SheetView({ sheet }: { sheet: MarkSheet }) {
                   const dirty = !same(d, original[s.student_id] ?? draftOf(s));
                   const errs = rowErrors[s.student_id];
                   return (
-                    <Tr key={s.student_id} className={cx(dirty && 'bg-warning-50')}>
+                    <Tr key={s.student_id} className={cx(dirty && 'bg-warning-soft')}>
                       <Td className="tabular-nums">{s.roll_no}</Td>
                       <Td>
                         <span className="font-medium text-ink">{s.full_name}</span>

@@ -59,6 +59,22 @@ const ADMINS: Role[] = ['SUPER_ADMIN', 'COLLEGE_ADMIN'];
 const staffNav: StaffNavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, section: 'Overview' },
   {
+    to: '/analytics',
+    label: 'Analytics',
+    icon: ChartColumn,
+    roles: ADMINS,
+    permission: 'reports.read',
+    section: 'Overview',
+  },
+  {
+    to: '/reports',
+    label: 'Reports',
+    icon: FileChartColumn,
+    roles: ADMINS,
+    permission: 'reports.read',
+    section: 'Overview',
+  },
+  {
     to: '/classes',
     label: 'My classes',
     icon: GraduationCap,

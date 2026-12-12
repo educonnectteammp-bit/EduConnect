@@ -8,9 +8,9 @@ import {
   CardBody,
   CardHeader,
   ConfirmDialog,
+  ContentSkeleton,
   DescriptionList,
   PageHeader,
-  Spinner,
   TextField,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -204,8 +204,8 @@ function SessionsCard({ className }: { className?: string }) {
         }
       />
       {sessions.isPending ? (
-        <CardBody className="flex justify-center">
-          <Spinner label="Loading devices" />
+        <CardBody>
+          <ContentSkeleton label="Loading devices" blocks={1} />
         </CardBody>
       ) : sessions.isError ? (
         <CardBody>

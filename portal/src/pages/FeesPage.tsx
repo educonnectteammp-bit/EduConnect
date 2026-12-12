@@ -20,9 +20,9 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ContentSkeleton,
   EmptyState,
   PageHeader,
-  Spinner,
   StatCard,
   Table,
   Td,
@@ -45,11 +45,7 @@ import { api } from '../lib/api';
 const overviewKey = ['fees', 'portal'] as const;
 
 function Loading({ label }: { label: string }) {
-  return (
-    <div className="flex justify-center py-8">
-      <Spinner label={label} />
-    </div>
-  );
+  return <ContentSkeleton label={label} />;
 }
 
 function LoadError({ error, retry, title }: { error: unknown; retry(): void; title: string }) {

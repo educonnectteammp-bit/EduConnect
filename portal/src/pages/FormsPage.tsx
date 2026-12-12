@@ -24,10 +24,10 @@ import {
   CardBody,
   CardHeader,
   CheckboxField,
+  ContentSkeleton,
   EmptyState,
   PageHeader,
   SelectField,
-  Spinner,
   StatCard,
   TextAreaField,
   TextField,
@@ -49,11 +49,7 @@ const retry = (count: number, error: unknown) =>
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
 
 function Loading({ label }: { label: string }) {
-  return (
-    <div className="flex justify-center py-8">
-      <Spinner label={label} />
-    </div>
-  );
+  return <ContentSkeleton label={label} />;
 }
 
 function LoadError({ error, refetch, title }: { error: unknown; refetch(): void; title: string }) {

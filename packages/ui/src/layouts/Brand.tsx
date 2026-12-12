@@ -5,7 +5,7 @@ export function Brand({ name, caption }: BrandProps) {
     <span className="flex items-center gap-2.5">
       <span
         aria-hidden
-        className="flex size-8 items-center justify-center rounded-control bg-brand-700 text-sm font-bold text-gold-300"
+        className="flex size-8 items-center justify-center rounded-control bg-primary text-sm font-bold text-gold-300"
       >
         {name.charAt(0)}
       </span>

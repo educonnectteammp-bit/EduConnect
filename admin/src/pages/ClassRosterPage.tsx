@@ -7,9 +7,9 @@ import {
   Button,
   buttonStyles,
   Card,
+  ContentSkeleton,
   EmptyState,
   PageHeader,
-  Spinner,
   StatusPage,
   Table,
   Td,
@@ -29,11 +29,7 @@ export function ClassRosterPage() {
   });
 
   if (roster.isPending) {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <Spinner label="Loading class" />
-      </div>
-    );
+    return <ContentSkeleton label="Loading class" />;
   }
   if (roster.isError) {
     if (roster.error instanceof ApiClientError && roster.error.status === 404) {

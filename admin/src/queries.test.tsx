@@ -1,6 +1,7 @@
 import type {
   ContactChangeRow,
   CurrentUser,
+  QueryEvent,
   StaffQuery,
   StaffQueryDetail,
 } from '@educonnect/api-client';
@@ -58,9 +59,40 @@ const detail = (overrides: Partial<StaffQueryDetail> = {}): StaffQueryDetail => 
   ...overrides,
 });
 
+const event = (
+  id: string,
+  kind: QueryEvent['kind'],
+  extra: Partial<QueryEvent> = {},
+): QueryEvent => ({
+  id,
+  kind,
+  body: null,
+  from_status: null,
+  to_status: null,
+  created_at: '2026-12-10T09:00:00Z',
+  actor_name: 'Sunil Patil',
+  actor_role: 'PARENT',
+  assigned_to: null,
+  assigned_to_name: null,
+  ...extra,
+});
+
 const options = () =>
   ok({
-    teachers: [{ profile_id: 'teacher-p1', full_name: 'Ravi Deshmukh', employee_no: 'T-001' }],
+    assignees: [
+      {
+        profile_id: 'teacher-p1',
+        full_name: 'Ravi Deshmukh',
+        role: 'TEACHER',
+        employee_no: 'T-001',
+      },
+      {
+        profile_id: 'admin-p1',
+        full_name: 'Asha Kulkarni',
+        role: 'COLLEGE_ADMIN',
+        employee_no: null,
+      },
+    ],
     categories: [{ value: 'attendance', label: 'Attendance' }],
     statuses: ['open', 'in_progress', 'resolved', 'closed'],
     priorities: ['low', 'normal', 'high'],
@@ -100,10 +132,11 @@ describe('queries', () => {
     );
   });
 
-  it('lets an administrator assign a query to a teacher and reply', async () => {
+  it('lets an administrator assign, note and reply, keeping the history', async () => {
     startSignedIn();
     const sent: Record<string, unknown> = {};
-    let current = detail();
+    const history = [event('e1', 'submitted', { body: 'Neha was unwell last week.' })];
+    let current = detail({ history: [...history] });
     mockApi({
       ...healthy,
       '/api/v1/me': me(users.collegeAdmin),
@@ -112,17 +145,39 @@ describe('queries', () => {
       'GET /api/v1/staff/queries': () => ok([], { page: 1, page_size: 25, total: 0 }),
       'POST /api/v1/staff/queries/q-1/assign': ({ body }) => {
         sent.assign = body;
+        history.push(
+          event('e2', 'assigned', {
+            actor_name: 'Asha Kulkarni',
+            assigned_to: 'teacher-p1',
+            assigned_to_name: 'Ravi Deshmukh',
+          }),
+        );
         current = detail({
           status: 'in_progress',
           assigned_to: 'teacher-p1',
           assigned_to_name: 'Ravi Deshmukh',
           assigned_at: '2026-12-11T09:00:00Z',
+          history: [...history],
         });
+        return ok(current);
+      },
+      'POST /api/v1/staff/queries/q-1/notes': ({ body }) => {
+        sent.note = body;
+        history.push(
+          event('e3', 'note', { actor_name: 'Asha Kulkarni', body: 'Call the father.' }),
+        );
+        current = { ...current, history: [...history] };
         return ok(current);
       },
       'POST /api/v1/staff/queries/q-1/respond': ({ body }) => {
         sent.respond = body;
-        current = { ...current, status: 'resolved', response: 'Leave noted.' };
+        history.push(event('e4', 'reply', { actor_name: 'Asha Kulkarni', body: 'Leave noted.' }));
+        current = {
+          ...current,
+          status: 'resolved',
+          response: 'Leave noted.',
+          history: [...history],
+        };
         return ok(current);
       },
     });
@@ -130,16 +185,32 @@ describe('queries', () => {
 
     expect(await screen.findByText('Neha was unwell last week.')).toBeInTheDocument();
     expect(screen.getByText(/\+919800000001/)).toBeInTheDocument();
-    await screen.findByRole('option', { name: 'Ravi Deshmukh (T-001)' });
-    await userEvent.selectOptions(screen.getByLabelText('Teacher who answers'), 'teacher-p1');
+    // Teachers and administrators can both be chosen.
+    await screen.findByRole('option', { name: 'Ravi Deshmukh (teacher T-001)' });
+    expect(
+      screen.getByRole('option', { name: 'Asha Kulkarni (administrator)' }),
+    ).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Answered by'), 'teacher-p1');
     await userEvent.click(screen.getByRole('button', { name: 'Save assignment' }));
     expect(await screen.findByText('In progress')).toBeInTheDocument();
     expect(sent.assign).toEqual({ assigned_to: 'teacher-p1', priority: 'normal' });
+    const timeline = screen.getByRole('list', { name: 'Query history' });
+    expect(within(timeline).getByText(/to Ravi Deshmukh/)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Note for staff'), 'Call the father.');
+    await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(await within(timeline).findByText('Call the father.')).toBeInTheDocument();
+    expect(within(timeline).getByText('Internal note')).toBeInTheDocument();
+    expect(sent.note).toEqual({ note: 'Call the father.' });
 
     await userEvent.type(screen.getByLabelText('Reply to the sender'), 'Leave noted.');
     await userEvent.click(screen.getByRole('button', { name: 'Send reply' }));
     expect(await screen.findByText('Answered')).toBeInTheDocument();
     expect(sent.respond).toEqual({ response: 'Leave noted.', resolve: true });
+    expect(await within(timeline).findByText('Leave noted.')).toBeInTheDocument();
+    // The reply box is empty again, ready for another reply.
+    expect(screen.getByLabelText('Reply to the sender')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Send another reply' })).toBeInTheDocument();
   });
 
   it('shows teachers only their assigned queries, without assignment controls', async () => {

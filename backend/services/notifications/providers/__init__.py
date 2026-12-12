@@ -1,4 +1,5 @@
-"""Delivery providers: Brevo email, Meta WhatsApp Cloud API, mocks (ADR-035).
+"""Delivery providers: Brevo email, Meta WhatsApp Cloud API, Expo push, mocks (ADR-035,
+ADR-053).
 
 build_providers() picks them from the server settings: the real provider when it is
 configured (NOTIFY_EMAIL_PROVIDER=brevo / NOTIFY_WHATSAPP_PROVIDER=meta, with their
@@ -16,20 +17,29 @@ from services.notifications.providers.base import (
     EmailMessage,
     EmailProvider,
     ProviderError,
+    PushMessage,
+    PushProvider,
     RemoteTemplate,
     SendResult,
     WhatsAppMessage,
     WhatsAppProvider,
 )
 from services.notifications.providers.brevo import BrevoEmailProvider
+from services.notifications.providers.expo import ExpoPushProvider
 from services.notifications.providers.meta import MetaWhatsAppProvider
-from services.notifications.providers.mock import MockEmailProvider, MockWhatsAppProvider
+from services.notifications.providers.mock import (
+    MockEmailProvider,
+    MockPushProvider,
+    MockWhatsAppProvider,
+)
 
 __all__ = [
     "EmailMessage",
     "EmailProvider",
     "ProviderError",
     "Providers",
+    "PushMessage",
+    "PushProvider",
     "RemoteTemplate",
     "SendResult",
     "WhatsAppMessage",
@@ -43,12 +53,15 @@ __all__ = [
 class Providers:
     email: Any = None  # EmailProvider | None
     whatsapp: Any = None  # WhatsAppProvider | None
+    push: Any = None  # PushProvider | None
 
     def for_channel(self, channel: str) -> Any:
+        if channel == "push":
+            return self.push
         return self.email if channel == "email" else self.whatsapp
 
     def close(self) -> None:
-        for provider in (self.email, self.whatsapp):
+        for provider in (self.email, self.whatsapp, self.push):
             close = getattr(provider, "close", None)
             if close is not None:
                 close()
@@ -79,7 +92,16 @@ def build_providers(settings: Settings) -> Providers:
         )
     elif settings.notify_whatsapp_provider == "mock":
         whatsapp = MockWhatsAppProvider()
-    return Providers(email, whatsapp)
+    push: Any = None
+    if settings.notify_push_provider == "expo":
+        push = ExpoPushProvider(
+            url=settings.expo_push_url,
+            access_token=settings.expo_access_token,
+            timeout=settings.notify_http_timeout_seconds,
+        )
+    elif settings.notify_push_provider == "mock":
+        push = MockPushProvider()
+    return Providers(email, whatsapp, push)
 
 
 def _mask(value: str | None, keep: int = 4) -> str | None:
@@ -109,5 +131,9 @@ def describe(settings: Settings) -> dict[str, Any]:
             "access_token_set": bool(settings.whatsapp_access_token),
             "app_secret_set": bool(settings.whatsapp_app_secret),
             "verify_token_set": bool(settings.whatsapp_verify_token),
+        },
+        "push": {
+            "provider": settings.notify_push_provider,
+            "access_token_set": bool(settings.expo_access_token),
         },
     }

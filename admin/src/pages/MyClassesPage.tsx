@@ -7,9 +7,9 @@ import {
   Button,
   Card,
   CardHeader,
+  ContentSkeleton,
   EmptyState,
   PageHeader,
-  Spinner,
 } from '@educonnect/ui';
 import { useQuery } from '@tanstack/react-query';
 import { GraduationCap } from 'lucide-react';
@@ -91,11 +91,7 @@ function AssignmentList({ assignments }: { assignments: TeacherAssignment[] }) {
 function AssignmentsBody() {
   const assignments = useAssignments();
   if (assignments.isPending) {
-    return (
-      <div className="flex justify-center p-8">
-        <Spinner label="Loading your classes" />
-      </div>
-    );
+    return <ContentSkeleton label="Loading your classes" />;
   }
   if (assignments.isError) {
     return (

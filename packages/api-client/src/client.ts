@@ -14,6 +14,14 @@ import type {
   StaffQueryQuery,
 } from './portal-types';
 import type {
+  Analytics,
+  AnalyticsFilters,
+  ReportDefinition,
+  ReportFilters,
+  ReportOptions,
+  ReportResult,
+} from './report-types';
+import type {
   CommunicationPreferences,
   ContactIssue,
   DeliveryDetail,
@@ -25,6 +33,9 @@ import type {
   NotificationStats,
   PreferencesInput,
   PreviewInput,
+  PushDevice,
+  PushDeviceInput,
+  PushDeviceList,
   RetryResult,
   TemplateCatalogue,
   TemplatePreview,
@@ -261,6 +272,14 @@ function toQuery(params: Query = {}): string {
   return text ? `?${text}` : '';
 }
 
+/** DOMException is missing in React Native (the mobile app shares this client). */
+function timeoutError(): Error {
+  if (typeof DOMException === 'function') return new DOMException('Timeout', 'TimeoutError');
+  const error = new Error('Timeout');
+  error.name = 'TimeoutError';
+  return error;
+}
+
 export function createApiClient(options: ApiClientOptions) {
   const baseUrl = options.baseUrl.replace(/\/+$/, '');
   const timeoutMs = options.timeoutMs ?? 15_000;
@@ -284,10 +303,7 @@ export function createApiClient(options: ApiClientOptions) {
     if (institutionId) headers['X-Institution-ID'] = institutionId;
 
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(new DOMException('Timeout', 'TimeoutError')),
-      init.timeoutMs ?? timeoutMs,
-    );
+    const timer = setTimeout(() => controller.abort(timeoutError()), init.timeoutMs ?? timeoutMs);
     const abortFromCaller = () => controller.abort(init.signal?.reason);
     init.signal?.addEventListener('abort', abortFromCaller, { once: true });
 
@@ -305,7 +321,7 @@ export function createApiClient(options: ApiClientOptions) {
       });
     } catch (cause) {
       if (init.signal?.aborted) throw cause;
-      const timedOut = cause instanceof DOMException && cause.name === 'TimeoutError';
+      const timedOut = cause instanceof Error && cause.name === 'TimeoutError';
       throw new ApiClientError(
         timedOut
           ? 'The server took too long to respond.'
@@ -990,6 +1006,29 @@ export function createApiClient(options: ApiClientOptions) {
         request<{ actions: string[]; entity_types: string[] }>('/admin/audit-logs/facets', {
           signal,
         }),
+      /** CSV or PDF of the entries matching the filters (the export is audited). */
+      download: (query: ListQuery, format: 'csv' | 'pdf', signal?: AbortSignal) =>
+        download(`/admin/audit-logs${toQuery({ ...query, format })}`, signal),
+    },
+
+    /** The 14 central reports (Phase 10). Administrators only. */
+    reports: {
+      catalogue: (signal?: AbortSignal) => request<ReportDefinition[]>('/reports', { signal }),
+      options: (signal?: AbortSignal) => request<ReportOptions>('/reports/options', { signal }),
+      run: (key: string, filters: ReportFilters, signal?: AbortSignal) =>
+        request<ReportResult>(`/reports/${enc(key)}${toQuery({ ...filters })}`, { signal }),
+      /** CSV or PDF of the same report (the download is audited). */
+      download: (
+        key: string,
+        filters: ReportFilters,
+        format: 'csv' | 'pdf',
+        signal?: AbortSignal,
+      ) => download(`/reports/${enc(key)}${toQuery({ ...filters, format })}`, signal),
+    },
+
+    analytics: {
+      get: (filters: AnalyticsFilters = {}, signal?: AbortSignal) =>
+        request<Analytics>(`/analytics${toQuery({ ...filters })}`, { signal }),
     },
   };
 
@@ -1228,6 +1267,21 @@ export function createApiClient(options: ApiClientOptions) {
       request<CommunicationPreferences>('/me/notification-preferences', { signal }),
     updatePreferences: (body: Omit<PreferencesInput, 'consent_source'>) =>
       request<CommunicationPreferences>('/me/notification-preferences', { method: 'PUT', body }),
+
+    /** Mobile push (Phase 12): this person's phones with push on; tokens never come back. */
+    pushDevices: (signal?: AbortSignal) => request<PushDeviceList>('/me/push-devices', { signal }),
+    /** Mobile app sessions only; repeat it at every app start (it updates the same row). */
+    registerPushDevice: (body: PushDeviceInput) =>
+      request<{ device: PushDevice; push_enabled: boolean }>('/me/push-devices', {
+        method: 'POST',
+        body,
+      }),
+    /** Idempotent: removing an unknown or already removed token is not an error. */
+    removePushDevice: (token: string, reason?: 'signed_out') =>
+      request<{ removed: boolean }>('/me/push-devices', {
+        method: 'DELETE',
+        body: { token, ...(reason ? { reason } : {}) },
+      }),
   };
 
   /**
@@ -1478,6 +1532,12 @@ export function createApiClient(options: ApiClientOptions) {
         request<StaffQueryDetail>(`/staff/queries/${enc(id)}/assign`, { method: 'POST', body }),
       respond: (id: string, body: { response: string; resolve: boolean }) =>
         request<StaffQueryDetail>(`/staff/queries/${enc(id)}/respond`, { method: 'POST', body }),
+      /** An internal note: staff only, never shown to the family. */
+      addNote: (id: string, note: string) =>
+        request<StaffQueryDetail>(`/staff/queries/${enc(id)}/notes`, {
+          method: 'POST',
+          body: { note },
+        }),
       setStatus: (id: string, status: Exclude<QueryStatus, 'resolved'>) =>
         request<StaffQueryDetail>(`/staff/queries/${enc(id)}/status`, {
           method: 'POST',

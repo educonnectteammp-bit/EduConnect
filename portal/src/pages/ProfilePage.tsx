@@ -8,9 +8,9 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ContentSkeleton,
   DescriptionList,
   PageHeader,
-  Spinner,
   TextAreaField,
   TextField,
   useToast,
@@ -260,9 +260,7 @@ export function ProfilePage() {
         description="What the college has on record for you. Ask the college office to correct anything you cannot change here."
       />
       {profile.isPending ? (
-        <div className="flex justify-center py-8">
-          <Spinner label="Loading your details" />
-        </div>
+        <ContentSkeleton label="Loading your details" />
       ) : profile.isError ? (
         <Alert
           tone="danger"

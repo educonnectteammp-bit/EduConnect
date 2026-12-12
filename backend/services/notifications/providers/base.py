@@ -35,6 +35,8 @@ class SendResult:
     contact_invalid: bool = False
     infrastructure: bool = False
     duration_ms: int | None = None
+    # Push only: device tokens the push service says are no longer registered.
+    invalid_tokens: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,18 @@ class WhatsAppMessage:
     template: str
     language: str
     parameters: tuple[str, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
+class PushMessage:
+    """One notification for every registered device of one person (ADR-053)."""
+
+    delivery_id: str
+    tokens: tuple[str, ...]
+    title: str
+    body: str
+    data: dict[str, Any] = field(default_factory=dict)
+    urgent: bool = False
 
 
 @dataclass(frozen=True)
@@ -79,6 +93,12 @@ class WhatsAppProvider(Protocol):
     def send_whatsapp(self, message: WhatsAppMessage) -> SendResult: ...
 
     def list_templates(self) -> list[RemoteTemplate]: ...
+
+
+class PushProvider(Protocol):
+    name: str
+
+    def send_push(self, message: PushMessage) -> SendResult: ...
 
 
 class ProviderError(RuntimeError):

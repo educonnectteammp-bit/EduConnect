@@ -28,10 +28,10 @@
   --color-surface: #ffffff;
   --color-subtle: #f1efec;
   --color-line: #e4e1dc;
-  --color-line-strong: #cfcac3;
+  --color-line-strong: #8c847e;
   --color-ink: #1c1917;
   --color-ink-muted: #57534e;
-  --color-ink-faint: #78716c;
+  --color-ink-faint: #6d6661;
 
   --color-success: #15803d;
   --color-success-soft: #dcfce7;
@@ -41,6 +41,15 @@
   --color-danger-soft: #fee2e2;
   --color-info: #1d4ed8;
   --color-info-soft: #dbeafe;
+
+  --color-success-solid: #15803d;
+  --color-warning-solid: #b45309;
+  --color-danger-solid: #b91c1c;
+  --color-info-solid: #1d4ed8;
+  --color-primary: #75281f;
+  --color-primary-hover: #5e2019;
+  --color-primary-active: #461811;
+  --color-on-primary: #ffffff;
 
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue',
@@ -83,4 +92,97 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/*
+ * Dark theme (Phase 12, ADR-051). Values mirror darkColors in src/tokens.ts.
+ * Applied when the device prefers dark and the user has not chosen light, or when
+ * the user chose dark (data-theme on <html>, set by src/theme.ts).
+ */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --color-brand-50: #2c1714;
+    --color-brand-100: #3a1d19;
+    --color-brand-200: #5c2c25;
+    --color-brand-300: #8a4238;
+    --color-brand-400: #c4675e;
+    --color-brand-500: #d98a80;
+    --color-brand-600: #eaa79e;
+    --color-brand-700: #f0bab2;
+    --color-brand-800: #f6d3cd;
+    --color-brand-900: #fbe7e4;
+    --color-gold-100: #3a300f;
+    --color-gold-300: #f6d66b;
+    --color-gold-500: #e3b83a;
+    --color-gold-700: #f0cf6b;
+    --color-canvas: #121010;
+    --color-surface: #1c1918;
+    --color-subtle: #262220;
+    --color-line: #36302d;
+    --color-line-strong: #7a716b;
+    --color-ink: #f5f2ef;
+    --color-ink-muted: #c9c1ba;
+    --color-ink-faint: #a89f98;
+    --color-success: #5cd08a;
+    --color-success-soft: #12301f;
+    --color-warning: #f0b357;
+    --color-warning-soft: #33250f;
+    --color-danger: #f58b8b;
+    --color-danger-soft: #3a1717;
+    --color-info: #8ab4ff;
+    --color-info-soft: #14223d;
+    --color-success-solid: #15803d;
+    --color-warning-solid: #b45309;
+    --color-danger-solid: #b91c1c;
+    --color-info-solid: #1d4ed8;
+    --color-primary: #8e3229;
+    --color-primary-hover: #a8443a;
+    --color-primary-active: #75281f;
+    --color-on-primary: #ffffff;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-brand-50: #2c1714;
+  --color-brand-100: #3a1d19;
+  --color-brand-200: #5c2c25;
+  --color-brand-300: #8a4238;
+  --color-brand-400: #c4675e;
+  --color-brand-500: #d98a80;
+  --color-brand-600: #eaa79e;
+  --color-brand-700: #f0bab2;
+  --color-brand-800: #f6d3cd;
+  --color-brand-900: #fbe7e4;
+  --color-gold-100: #3a300f;
+  --color-gold-300: #f6d66b;
+  --color-gold-500: #e3b83a;
+  --color-gold-700: #f0cf6b;
+  --color-canvas: #121010;
+  --color-surface: #1c1918;
+  --color-subtle: #262220;
+  --color-line: #36302d;
+  --color-line-strong: #7a716b;
+  --color-ink: #f5f2ef;
+  --color-ink-muted: #c9c1ba;
+  --color-ink-faint: #a89f98;
+  --color-success: #5cd08a;
+  --color-success-soft: #12301f;
+  --color-warning: #f0b357;
+  --color-warning-soft: #33250f;
+  --color-danger: #f58b8b;
+  --color-danger-soft: #3a1717;
+  --color-info: #8ab4ff;
+  --color-info-soft: #14223d;
+  --color-success-solid: #15803d;
+  --color-warning-solid: #b45309;
+  --color-danger-solid: #b91c1c;
+  --color-info-solid: #1d4ed8;
+  --color-primary: #8e3229;
+  --color-primary-hover: #a8443a;
+  --color-primary-active: #75281f;
+  --color-on-primary: #ffffff;
 }

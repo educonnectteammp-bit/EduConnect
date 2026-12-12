@@ -305,6 +305,73 @@ describe('questions', () => {
     expect(screen.queryByRole('button', { name: 'My question is answered' })).toBeNull();
   });
 
+  it('shows every reply in order and the status changes', async () => {
+    startSignedIn();
+    const at = (minute: number) => `2026-12-11T08:${String(minute).padStart(2, '0')}:00Z`;
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      'GET /api/v1/portal/queries': () => ok({ queries: [], categories }),
+      'GET /api/v1/portal/queries/q-1': () =>
+        ok(
+          query({
+            status: 'open',
+            response: 'Received, thanks.',
+            responded_at: at(30),
+            responded_by_name: 'Ravi Deshmukh',
+            history: [
+              {
+                id: 'e1',
+                kind: 'submitted',
+                body: 'Neha was unwell.',
+                from_status: null,
+                to_status: 'open',
+                created_at: at(0),
+                actor_name: 'Sunil Patil',
+              },
+              {
+                id: 'e2',
+                kind: 'reply',
+                body: 'Please send a certificate.',
+                from_status: 'open',
+                to_status: null,
+                created_at: at(10),
+                actor_name: 'Ravi Deshmukh',
+              },
+              {
+                id: 'e3',
+                kind: 'reply',
+                body: 'Received, thanks.',
+                from_status: 'open',
+                to_status: 'resolved',
+                created_at: at(30),
+                actor_name: 'Ravi Deshmukh',
+              },
+              {
+                id: 'e4',
+                kind: 'reopened',
+                body: null,
+                from_status: 'closed',
+                to_status: 'open',
+                created_at: at(40),
+                actor_name: null,
+              },
+            ],
+          }),
+        ),
+    });
+    renderRoute('/queries/q-1');
+
+    const replies = await screen.findByRole('list', { name: 'Replies' });
+    const items = within(replies).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent('Please send a certificate.');
+    expect(items[1]).toHaveTextContent('Received, thanks.');
+    expect(screen.getByRole('heading', { name: 'Replies from the college' })).toBeInTheDocument();
+    expect(screen.getByText(/^Reopened/)).toBeInTheDocument();
+  });
+
   it('answers not found for a question from another account', async () => {
     startSignedIn();
     mockApi({

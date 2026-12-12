@@ -58,7 +58,7 @@ export function Modal({
         if (!busy) onClose();
       }}
       className={cx(
-        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-card border border-line bg-surface p-0 text-ink shadow-overlay backdrop:bg-ink/40',
+        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-card border border-line bg-surface p-0 text-ink shadow-overlay backdrop:bg-black/50',
         widths[size],
       )}
     >

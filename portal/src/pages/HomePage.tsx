@@ -115,7 +115,7 @@ function ProfileCard({ student, own }: { student: PortalStudent; own: boolean })
         <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700">
           <UserRound className="size-6" aria-hidden />
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[12rem] flex-1">
           <h2 className="text-lg font-semibold text-ink">{student.full_name}</h2>
           <p className="text-sm text-ink-muted">
             {student.course_name} · Enrollment no. {student.enrollment_no}

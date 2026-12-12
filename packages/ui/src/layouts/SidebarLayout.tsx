@@ -92,7 +92,7 @@ export function SidebarLayout({
           <button
             type="button"
             aria-label="Close menu"
-            className="absolute inset-0 bg-ink/30"
+            className="absolute inset-0 bg-black/40"
             onClick={() => setMenuOpen(false)}
           />
           <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-surface shadow-overlay">

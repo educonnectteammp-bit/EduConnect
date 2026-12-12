@@ -13,11 +13,11 @@ import {
   Button,
   Card,
   ConfirmDialog,
+  ContentSkeleton,
   EmptyState,
   PageHeader,
   Pagination,
   SelectField,
-  Spinner,
   Table,
   Td,
   TextField,
@@ -177,9 +177,7 @@ export function UsersPage() {
         </div>
 
         {users.isPending ? (
-          <div className="flex justify-center p-10">
-            <Spinner label="Loading users" />
-          </div>
+          <ContentSkeleton label="Loading users" />
         ) : users.isError ? (
           <div className="p-4">
             <Alert

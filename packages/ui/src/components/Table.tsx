@@ -4,7 +4,9 @@ import { cx } from '../utils/cx';
 import { Button } from './Button';
 
 /**
- * Data table that scrolls horizontally inside its container on small screens.
+ * Data table that scrolls horizontally inside its container on small screens. The
+ * wrapper is positioned (so visually hidden cells stay inside it) and has inline-size
+ * containment (so a wide table cannot widen grid or flex parents and the page).
  * `fit` drops the minimum width, for tables whose cells already reflow on phones.
  */
 export function Table({
@@ -19,7 +21,7 @@ export function Table({
   children: ReactNode;
 }) {
   return (
-    <div className={cx('w-full overflow-x-auto', className)}>
+    <div className={cx('relative w-full overflow-x-auto [contain:inline-size]', className)}>
       <table
         className={cx(
           'w-full border-collapse text-left text-sm',

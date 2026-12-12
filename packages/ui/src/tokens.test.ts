@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { colors, radii, shadows } from './tokens';
+import { colors, darkColors, radii, shadows } from './tokens';
 
 const themeCss = readFileSync(
   fileURLToPath(new URL('./styles/theme.css', import.meta.url)),
@@ -21,6 +21,23 @@ describe('design tokens', () => {
     for (const [name, value] of flatten('--color', colors)) {
       expect(themeCss, name).toContain(`${name}: ${value};`);
     }
+  });
+
+  it('both dark blocks declare every dark colour with the same value', () => {
+    const system = themeCss.split('@media (prefers-color-scheme: dark)')[1]?.split('}')[0] ?? '';
+    const chosen = themeCss.split(":root[data-theme='dark'] {")[1]?.split('}')[0] ?? '';
+    for (const [name, value] of flatten('--color', darkColors)) {
+      expect(system, `system ${name}`).toContain(`${name}: ${value};`);
+      expect(chosen, `chosen ${name}`).toContain(`${name}: ${value};`);
+    }
+  });
+
+  it('the dark theme names exactly the light theme colours', () => {
+    const names = (c: object) =>
+      flatten('--color', c)
+        .map(([n]) => n)
+        .sort();
+    expect(names(darkColors)).toEqual(names(colors));
   });
 
   it('theme.css declares the radii and shadows from tokens.ts', () => {

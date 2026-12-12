@@ -9,7 +9,8 @@ from __future__ import annotations
 from flask import Blueprint, current_app, request
 
 from middleware.auth import current_user, require_auth
-from services import admin_misc_service, auth_service
+from middleware.rate_limit import rate_limit_user
+from services import admin_misc_service, auth_service, push_devices
 from services.notifications import preferences
 from services.permissions import Permission
 from utils.responses import success_response
@@ -74,3 +75,29 @@ def my_notification_preferences():  # type: ignore[no-untyped-def]
 @require_auth(Permission.NOTIFICATIONS_READ)
 def update_my_notification_preferences():  # type: ignore[no-untyped-def]
     return success_response(preferences.update_my_preferences(current_user(), json_body()))
+
+
+# ------------------------------------------------------------ mobile push devices
+# GET    /me/push-devices   this person's devices with push on (no tokens)
+# POST   /me/push-devices   {token, platform, device_name?, app_version?}  mobile sessions only
+# DELETE /me/push-devices   {token, reason?: "signed_out"}   idempotent
+
+
+@bp.get("/push-devices")
+@require_auth()
+def my_push_devices():  # type: ignore[no-untyped-def]
+    return success_response(push_devices.list_devices(current_user()))
+
+
+@bp.post("/push-devices")
+@require_auth()
+@rate_limit_user("10 per minute;60 per day", scope="push-register")
+def register_push_device():  # type: ignore[no-untyped-def]
+    return success_response(push_devices.register(current_user(), json_body()), status=201)
+
+
+@bp.delete("/push-devices")
+@require_auth()
+@rate_limit_user("20 per minute", scope="push-remove")
+def remove_push_device():  # type: ignore[no-untyped-def]
+    return success_response(push_devices.unregister(current_user(), json_body()))

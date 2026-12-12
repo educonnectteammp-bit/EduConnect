@@ -240,6 +240,26 @@ export interface PortalQuery {
   student_name: string | null;
   enrollment_no: string | null;
   relationship: string | null;
+  /** Every reply and status change in order (Phase 10). Only on a single query. */
+  history?: QueryEvent[];
+}
+
+export type QueryEventKind =
+  'submitted' | 'reply' | 'note' | 'assigned' | 'unassigned' | 'status' | 'closed' | 'reopened';
+
+/** One entry of a query's history. Families never receive notes or assignments. */
+export interface QueryEvent {
+  id: string;
+  kind: QueryEventKind;
+  body: string | null;
+  from_status: QueryStatus | null;
+  to_status: QueryStatus | null;
+  created_at: string;
+  actor_name: string | null;
+  /** Staff only. */
+  actor_role?: string | null;
+  assigned_to?: string | null;
+  assigned_to_name?: string | null;
 }
 
 export interface PortalQueries {
@@ -269,7 +289,13 @@ export interface StaffQueryDetail extends StaffQuery {
 }
 
 export interface StaffQueryOptions {
-  teachers: { profile_id: string; full_name: string; employee_no: string }[];
+  /** Active teachers and administrators of the college who can answer a query. */
+  assignees: {
+    profile_id: string;
+    full_name: string;
+    role: 'TEACHER' | 'COLLEGE_ADMIN';
+    employee_no: string | null;
+  }[];
   categories: { value: QueryCategory; label: string }[];
   statuses: QueryStatus[];
   priorities: QueryPriority[];

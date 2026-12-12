@@ -18,7 +18,7 @@ export const CheckboxField = forwardRef<HTMLInputElement, CheckboxFieldProps>(
           id={inputId}
           type="checkbox"
           aria-describedby={hint ? `${inputId}-hint` : undefined}
-          className="mt-0.5 size-4 shrink-0 rounded border-line-strong accent-brand-700"
+          className="mt-0.5 size-4 shrink-0 rounded border-line-strong accent-primary"
           {...rest}
         />
         <div className="min-w-0">

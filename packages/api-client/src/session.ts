@@ -26,7 +26,8 @@ export interface SessionStore {
   subscribe(listener: SessionListener): () => void;
 }
 
-interface StorageLike {
+/** Synchronous key-value storage (localStorage, or the mobile app's Secure Store cache). */
+export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
@@ -44,7 +45,7 @@ function isTokens(value: unknown): value is AuthTokens {
 
 function defaultStorage(): StorageLike | null {
   try {
-    return typeof window !== 'undefined' ? window.localStorage : null;
+    return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
   } catch {
     return null; // storage disabled (privacy mode): the session lasts for this page only
   }
@@ -77,7 +78,8 @@ export function createSessionStore(
     for (const listener of listeners) listener(current);
   }
 
-  if (typeof window !== 'undefined') {
+  // Browsers only: React Native has a window object without DOM events.
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('storage', (event) => {
       if (event.key !== key) return;
       current = read();

@@ -49,6 +49,8 @@ DENIAL_MESSAGES = {
     "institution_inactive": "Your institution's EduConnect access is currently inactive.",
     "wrong_app_staff": "Students and parents sign in through the EduConnect portal.",
     "wrong_app_portal": "Staff accounts sign in through the EduConnect staff app.",
+    "wrong_app_mobile": "The mobile app is for parents, students and teachers. "
+    "Administrators use the staff dashboard on the web.",
 }
 
 

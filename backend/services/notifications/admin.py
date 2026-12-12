@@ -194,7 +194,7 @@ def stats(user: CurrentUser, args: dict[str, Any]) -> dict[str, Any]:
             (institution,),
         ).fetchone()
     overall: dict[str, int] = {}
-    by_channel: dict[str, dict[str, int]] = {"email": {}, "whatsapp": {}}
+    by_channel: dict[str, dict[str, int]] = {"email": {}, "whatsapp": {}, "push": {}}
     by_trigger: dict[str, dict[str, int]] = {}
     daily: dict[str, dict[str, dict[str, int]]] = {}
     for channel, trigger, status, hour, count in rows:
@@ -203,17 +203,18 @@ def stats(user: CurrentUser, args: dict[str, Any]) -> dict[str, Any]:
         by_trigger.setdefault(trigger, {})
         by_trigger[trigger][status] = by_trigger[trigger].get(status, 0) + count
         day = hour.astimezone(zone).date().isoformat()
-        bucket = daily.setdefault(day, {"email": {}, "whatsapp": {}})
+        bucket = daily.setdefault(day, {"email": {}, "whatsapp": {}, "push": {}})
         bucket[channel][status] = bucket[channel].get(status, 0) + count
     days = []
     cursor = start
     while cursor <= end:
-        bucket = daily.get(cursor.isoformat(), {"email": {}, "whatsapp": {}})
+        bucket = daily.get(cursor.isoformat(), {"email": {}, "whatsapp": {}, "push": {}})
         days.append(
             {
                 "date": cursor.isoformat(),
                 "email": _group(bucket["email"]),
                 "whatsapp": _group(bucket["whatsapp"]),
+                "push": _group(bucket["push"]),
             }
         )
         cursor += timedelta(days=1)
@@ -307,8 +308,8 @@ def deliveries(
     else:
         raise ValidationError(details={"status": ["Unknown status."]})
     channel = args.get("channel") or None
-    if channel is not None and channel not in ("email", "whatsapp"):
-        raise ValidationError(details={"channel": ["Use email or whatsapp."]})
+    if channel is not None and channel not in ("email", "whatsapp", "push"):
+        raise ValidationError(details={"channel": ["Use email, whatsapp or push."]})
     trigger = args.get("trigger") or None
     if trigger is not None and trigger not in TRIGGERS:
         raise ValidationError(details={"trigger": ["Unknown trigger."]})
@@ -502,6 +503,10 @@ def report(user: CurrentUser, args: dict[str, Any], fmt: str) -> Response:
         "WhatsApp failed",
         "WhatsApp pending",
         "WhatsApp skipped",
+        "Push sent",
+        "Push failed",
+        "Push pending",
+        "Push skipped",
     ]
     rows = [
         [
@@ -517,6 +522,10 @@ def report(user: CurrentUser, args: dict[str, Any], fmt: str) -> Response:
             d["whatsapp"]["failed"],
             d["whatsapp"]["pending"],
             d["whatsapp"]["skipped"],
+            d["push"]["sent"],
+            d["push"]["failed"],
+            d["push"]["pending"],
+            d["push"]["skipped"],
         ]
         for d in data["daily"]
     ]

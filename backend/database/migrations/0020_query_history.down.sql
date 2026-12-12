@@ -1,0 +1,2 @@
+drop table public.feedback_query_events;
+alter table public.feedback_queries drop constraint feedback_queries_id_institution_key;

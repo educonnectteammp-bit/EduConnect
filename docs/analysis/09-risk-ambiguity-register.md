@@ -247,3 +247,74 @@ These decisions were taken while building the parent and student portals (Phase 
 | A‑104 | Email change approval | The office should confirm the new address with the guardian (by phone) before approving: approval changes the sign-in at once. No confirmation email is sent to the new address | Add an email verification step when real email is live |
 | A‑105 | Query attachments | Queries are text only. Documents go through the documents screen | Allow attachments if needed |
 | A‑106 | Students' guardians | A student cannot see or change their guardians' details; the office manages guardian links | — |
+
+## 11. Phase 10 status of earlier items and new decisions
+
+These decisions were taken while building reports, analytics, query history and the audit log (Phase 10). The college answered four questions on 2026-12-11:
+
+- **Who sees reports and analytics:** administrators only. Teachers keep their class-scoped reports (ADR-043).
+- **Who can be assigned a query:** active teachers and administrators of the college (ADR-045).
+- **Reply history:** every reply is kept and shown to the family. Staff can add internal notes, which families never see (ADR-045).
+- **Parent communication history:** everything sent to the guardian (in-app, email, WhatsApp, with delivery status), plus their queries and replies.
+
+| ID   | Topic | What Phase 10 implemented | Still open |
+| ---- | ----- | ------------------------- | ---------- |
+| A‑41 | Out-of-scope records | Report and analytics filters with an id from another college answer 404 | — |
+| A‑107 | Teachers and reports | The central Reports and Analytics screens are for administrators. Teachers keep the attendance and examination reports of their own classes | Open them to teachers, scoped to their classes, if the college wants |
+| A‑108 | Report size | At most 5,000 rows per report and per audit-log download; the report says when it was cut | Raise the limit or add background exports if a college needs more |
+| A‑109 | Shortage report | Covers students actively enrolled in a division, overall and per subject. The date range is optional, and the college's current policy applies | — |
+| A‑110 | Academic performance | Average of each published examination's percentage, every examination counting equally. Incomplete results (missing marks) are left out | Weight by maximum marks if the college prefers |
+| A‑111 | Analytics date range | Default: the last 90 days. Enrollment, outstanding fees, shortages and forms are as of today. Examinations count by the date results were published | — |
+| A‑112 | Incomplete documents | Required documents of forms not yet submitted or approved, plus uploads that were rejected or are waiting for verification. A rejected upload that was replaced is not listed | — |
+| A‑113 | Parent communication history | In-app notices, emails and WhatsApp messages addressed to the guardian, and their own queries with replies and status changes. Internal notes and assignments are never included | — |
+| A‑114 | Earlier query replies | Queries from before Phase 10 show their submission and their latest reply only. Earlier replies were overwritten and cannot be recovered | — |
+| A‑115 | Query assignment | Any active teacher (with a teacher record) or college administrator of the college, including the administrator themself | — |
+| A‑116 | Who can change the audit log | No application user can: triggers block update, delete and truncate, and the API has no write path. The database owner could still disable a trigger, so production database credentials must stay with the operator | Ship audit entries to an external log store if required |
+| A‑117 | Exported files | CSV and PDF downloads contain personal data. Each download is audited; nothing is kept on the server | — |
+| A‑118 | Fee collection without dates | Defaults to the current month in the college's time zone | — |
+
+## 12. Phase 11 status of earlier items and new decisions
+
+These decisions were taken during the Phase 11 integration and security audit. The college answered two questions on 2026-12-11:
+
+- **Live sends:** none. Automated tests use the mock email and WhatsApp providers, with contract tests of the exact Brevo and Meta requests and webhook signatures. Email and WhatsApp are therefore reported as not verified live, and the project is not declared production-ready (A‑119).
+- **Browser tests:** Playwright drives the installed Microsoft Edge; only the `@playwright/test` npm package was added (ADR-050).
+
+| ID   | Topic | What Phase 11 implemented | Still open |
+| ---- | ----- | ------------------------- | ---------- |
+| A‑119 | Live email and WhatsApp | Brevo and Meta requests, template use and webhook signatures are tested against recorded contracts and mock providers only | Before go-live: one supervised live email and one live WhatsApp template message, and a real webhook from each provider (R-02) |
+| A‑120 | Supabase Auth and Storage | Tests and the demo use the in-memory stand-in for Supabase Auth and local file storage; the Supabase adapters are tested against recorded responses | Sign-in, password reset email and a file upload against the real Supabase project before go-live |
+| A‑121 | Tokens in `localStorage` | Kept (ADR-007). Mitigations: no `innerHTML`/`dangerouslySetInnerHTML` anywhere, React escaping, the email preview is a sandboxed frame, and the CSP of ADR-049 | Move to httpOnly cookies with CSRF protection if the college's security review requires it |
+| A‑122 | Rate-limit store | Limits are per process (`memory://`); with 2 gunicorn workers the effective limit can double | Set `RATELIMIT_STORAGE_URI` to Redis in production |
+| A‑123 | `docs/` is git-ignored | `.gitignore` has a bare `docs/` line (in the backend section), so every report, ADR and this register are outside version control. Not changed: it may be deliberate | Remove the line (or narrow it to `backend/docs/`) if the documents should be committed |
+| A‑124 | Portal bundle size | 538 kB (159 kB gzipped), above Vite's 500 kB warning | Split rarely used routes into lazy chunks |
+| A‑125 | Per-account limits | The values in ADR-048 | Tune with real usage |
+| A‑126 | Where the browser tests run | Locally, on demand (`npm run e2e`); they need a PostgreSQL server (`E2E_POSTGRES`) and Edge. There is no CI configuration in the repository | Add CI (with a PostgreSQL service) when the college chooses a CI provider |
+| A‑127 | Coverage of shared packages | Each workspace's coverage counts only its own tests. `packages/ui` and `packages/screens` are mostly exercised through the admin and portal tests, which is not counted for them | Merge coverage across workspaces if a single figure is needed |
+| A‑128 | Test timeouts | Component tests wait up to 5 s for async UI and 20 s per test, because the first render of a file can exceed 1 s while every worker transforms modules. Assertions unchanged | — |
+
+## 13. Phase 12 status of earlier items and new decisions
+
+These decisions were taken during Phase 12 (UI polish and the mobile app). The college answered four questions on 2026-12-11:
+
+- **Teachers on mobile:** yes, for attendance and the inbox; marks entry and everything else stay on the web (ADR-052).
+- **Dark mode:** follow the device setting, with a manual Light / Dark / Device choice (ADR-051).
+- **Push set-up:** build it now and show "not set up" until an Expo project and Firebase configuration exist (ADR-053).
+- **What is pushed:** the same notifications as the in-app inbox, with quiet hours for non-urgent ones (ADR-053).
+
+| ID   | Topic | What Phase 12 implemented | Still open |
+| ---- | ----- | ------------------------- | ---------- |
+| A‑129 | TrustTrip mobile architecture | The TrustTrip README is not in this repository. The patterns recorded in `docs/analysis/07` were followed: secrets only on the server, one API for every client, permissions enforced by the API and mirrored in the UI | Compare with the TrustTrip app if its code becomes available |
+| A‑130 | Push configuration | Registration, removal, the push channel and tap-to-open are built and tested with a mock Expo service. The build has no Expo project id and no `google-services.json`, so the app says "Push notifications are not set up for this build" | The college creates an Expo project and a Firebase project, supplies `EAS_PROJECT_ID` and `google-services.json`, uploads the Firebase key to Expo, and optionally sets `EXPO_ACCESS_TOKEN` on the server |
+| A‑131 | Expo push receipts | The server records Expo's ticket ("accepted") and revokes tokens Expo rejects at send time. Receipts (delivery to the phone) are not polled, so "accepted" is never shown as delivered | Poll `getReceipts` about 15 minutes after sending if delivery figures are needed |
+| A‑132 | Live push | Only the mock provider and recorded Expo responses were used (same rule as A‑119) | One supervised live push to a real phone once A‑130 is done |
+| A‑133 | Things the app does not do | Filling in forms, uploading documents, raising a query, editing the profile, email/WhatsApp settings and marks entry are on the web. The app shows a status and opens the web portal instead of a control that does not work. Online payment is not built anywhere | Add them to the app if families ask for them |
+| A‑134 | Theme preference storage | A display preference only: `localStorage` on the web, secure storage on the phone. No application data is stored there | — |
+| A‑135 | Mobile sign-in storage | Tokens in `expo-secure-store`. A phone restored from a backup cannot read them and starts signed out. Opening the app offline keeps the saved session and shows sign-in until the server answers | Biometric unlock if the college wants it |
+| A‑136 | Development APK address | The debug APK calls `http://localhost:5056`, reached over USB with `adb reverse`. Debug builds allow plain HTTP | Release builds need `EXPO_PUBLIC_API_BASE_URL` set to the HTTPS API and an EAS or Gradle release build with signing keys (held by the college) |
+| A‑137 | iOS | The app is written for both platforms, but this computer runs Windows, so iOS was not built or tested | Build and test on a Mac or with EAS Build |
+| A‑138 | Mobile tests | Unit tests cover secure session storage, the push status rules and notification links; the debug APK was built, installed and launched on an Android phone (sign-in screen), and the app's API calls were checked against the demo. Signed-in screens were not driven automatically (the phone blocks simulated taps). There are no automated screen tests on a device | Add Maestro or Detox flows if mobile changes become frequent |
+| A‑139 | Mobile dependencies | The app has its own `node_modules` (not an npm workspace) and shares the API client and colour tokens through Metro and TypeScript paths. `npm audit` reports advisories in Expo's build tooling (not shipped in the app) | Re-check when upgrading the Expo SDK |
+| A‑140 | App icon and splash | The icon, adaptive icon and splash images are the Expo template's placeholders (MIT, kept with the template's `LICENSE` in `mobile/`). The app name, colours and package id are EduConnect's | The college supplies its logo for the icon and splash screen |
+| A‑141 | First administrator in a new database | Found 2026-12-12 while setting up the Supabase staging project (Mumbai, migrations 0001–0021 applied, ready check green). The only way to create the first institution and `SUPER_ADMIN` account is `python -m database.seed`, which creates fictional demo data and refuses `APP_ENV=production` | Add a one-time bootstrap command (institution name + first administrator's email; the password is set through the reset email) before the production launch |
+| A‑142 | Staging demo students | 2026-12-12: `python -m database.seed --extra-students 50` adds 50 invented Indian students (no logins) to Semester 3 of the demo college, with one guardian each (`guardian.<enrollment>@educonnect.test`, numbers +91980001xxxx, no WhatsApp number), DSU attendance (two below 75%) and the Semester 3 tuition fee. Applied to the Supabase staging project | Staging and development only (the script refuses production). The guardian phone numbers are fictional but well-formed: keep notification providers on `mock` in staging |

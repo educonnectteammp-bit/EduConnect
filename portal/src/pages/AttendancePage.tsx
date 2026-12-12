@@ -8,16 +8,16 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ContentSkeleton,
+  cx,
   EmptyState,
   PageHeader,
   SelectField,
-  Spinner,
   Table,
   Td,
   Th,
-  Tr,
-  cx,
   type Tone,
+  Tr,
 } from '@educonnect/ui';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarCheck } from 'lucide-react';
@@ -31,11 +31,7 @@ import { api } from '../lib/api';
 const studentsKey = ['portal', 'students'] as const;
 
 function Loading({ label }: { label: string }) {
-  return (
-    <div className="flex justify-center py-8">
-      <Spinner label={label} />
-    </div>
-  );
+  return <ContentSkeleton label={label} />;
 }
 
 const STATUS_LABEL: Record<StudentAttendanceEntry['status'], string> = {

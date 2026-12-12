@@ -16,6 +16,7 @@
     GET    /staff/queries/<id>
     POST   /staff/queries/<id>/assign           admins
     POST   /staff/queries/<id>/respond
+    POST   /staff/queries/<id>/notes
     POST   /staff/queries/<id>/status           admins
 
     GET    /admin/contact-requests
@@ -31,6 +32,7 @@ from __future__ import annotations
 from flask import Blueprint, request
 
 from middleware.auth import current_user, require_auth
+from middleware.rate_limit import rate_limit_user
 from services import contact_service, feedback_service, portal_service
 from services.admin_common import query_text
 from services.permissions import ADMIN_ROLES, PORTAL_ROLES, STAFF_ROLES, Permission
@@ -70,12 +72,14 @@ def profile():  # type: ignore[no-untyped-def]
 
 @bp.patch("/profile")
 @require_auth(roles=PORTAL_ROLES)
+@rate_limit_user("10 per minute", "portal-profile")
 def update_profile():  # type: ignore[no-untyped-def]
     return success_response(contact_service.update_profile(current_user(), json_body()))
 
 
 @bp.post("/profile/email-request")
 @require_auth(roles=PORTAL_ROLES)
+@rate_limit_user("5 per hour", "portal-email-request")
 def request_email_change():  # type: ignore[no-untyped-def]
     return success_response(
         contact_service.request_email_change(current_user(), json_body()), status=201
@@ -96,6 +100,7 @@ def my_queries():  # type: ignore[no-untyped-def]
 
 @bp.post("/queries")
 @require_auth(Permission.FEEDBACK_CREATE, roles=PORTAL_ROLES)
+@rate_limit_user("5 per minute;30 per day", "portal-query")
 def submit_query():  # type: ignore[no-untyped-def]
     return success_response(feedback_service.submit(current_user(), json_body()), status=201)
 
@@ -156,6 +161,14 @@ def assign(query_id: str):  # type: ignore[no-untyped-def]
 def respond(query_id: str):  # type: ignore[no-untyped-def]
     return success_response(
         feedback_service.respond(current_user(), uuid_param(query_id), json_body())
+    )
+
+
+@staff_bp.post("/<query_id>/notes")
+@require_auth(Permission.FEEDBACK_RESPOND, roles=STAFF_ROLES)
+def add_note(query_id: str):  # type: ignore[no-untyped-def]
+    return success_response(
+        feedback_service.add_note(current_user(), uuid_param(query_id), json_body())
     )
 
 

@@ -1,9 +1,14 @@
-"""Feedback and queries from families (Phase 9, ADR-040).
+"""Feedback and queries from families (Phase 9, ADR-040; history in Phase 10, ADR-045).
 
 The college's rule (register §10, 2026-12-11): every query lands in the
-administrators' queue. An administrator answers it, or assigns it to a teacher of the
-college, who answers it from the teacher dashboard. The sender follows the status and
-reads the reply in the portal.
+administrators' queue. An administrator answers it, or assigns it to a teacher or
+another administrator of the college (Phase 10), who answers it. The sender follows
+the status and reads every reply in the portal.
+
+Every step is kept in ``feedback_query_events`` (append-only): the submission, each
+reply, internal staff notes, assignments and status changes. Families see the
+submission, replies and status changes; internal notes and who handles the query
+are for staff only (register §11).
 
     portal   GET  /portal/queries                own queries only
              POST /portal/queries                {category, subject, message, student_id}
@@ -11,10 +16,11 @@ reads the reply in the portal.
              POST /portal/queries/<id>/close     the sender is satisfied
     staff    GET  /staff/queries                 admins: the college's queue;
                                                  teachers: queries assigned to them
-             GET  /staff/queries/options         teachers an admin may assign to
+             GET  /staff/queries/options         teachers and admins an admin may assign to
              GET  /staff/queries/<id>
              POST /staff/queries/<id>/assign     {assigned_to | null, priority} (admins)
              POST /staff/queries/<id>/respond    {response, resolve}
+             POST /staff/queries/<id>/notes      {note} internal, staff only
              POST /staff/queries/<id>/status     {status} (admins: close or reopen)
 
 A student's query is always about themselves. A parent may name one of their linked
@@ -54,6 +60,8 @@ CATEGORIES = {
 }
 STATUSES = ("open", "in_progress", "resolved", "closed")
 PRIORITIES = ("low", "normal", "high")
+# What a family sees of the history: never internal notes or assignments.
+FAMILY_EVENTS = ("submitted", "reply", "status", "closed", "reopened")
 
 _SELECT = """
     select q.id::text as id, q.institution_id::text as institution_id, q.category, q.subject,
@@ -89,6 +97,66 @@ def _shape(row: dict[str, Any], *, staff: bool) -> dict[str, Any]:
     return serialise(out)
 
 
+def _event(
+    conn: psycopg.Connection,
+    user: CurrentUser,
+    row: dict[str, Any],
+    kind: str,
+    *,
+    body: str | None = None,
+    from_status: str | None = None,
+    to_status: str | None = None,
+    assigned_to: str | None = None,
+) -> None:
+    """Append one step to the query's history (never updated or deleted)."""
+    conn.execute(
+        """
+        insert into public.feedback_query_events
+            (institution_id, query_id, kind, actor_profile_id, actor_role, body, from_status,
+             to_status, assigned_to)
+        values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (
+            row["institution_id"],
+            row["id"],
+            kind,
+            user.profile_id,
+            user.role.value,
+            body,
+            from_status,
+            to_status if to_status != from_status else None,
+            assigned_to,
+        ),
+    )
+
+
+def _history(conn: psycopg.Connection, query_id: str, *, staff: bool) -> list[dict[str, Any]]:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            select e.id::text as id, e.kind, e.body, e.from_status, e.to_status, e.created_at,
+                   e.actor_role, ap.full_name as actor_name,
+                   e.assigned_to::text as assigned_to, tp.full_name as assigned_to_name
+            from public.feedback_query_events e
+            left join public.profiles ap on ap.id = e.actor_profile_id
+            left join public.profiles tp on tp.id = e.assigned_to
+            where e.query_id = %s and (%s or e.kind = any(%s))
+            order by e.created_at, e.id
+            """,
+            (query_id, staff, list(FAMILY_EVENTS)),
+        )
+        rows = cur.fetchall()
+    if not staff:
+        for r in rows:
+            # Families see who replied, not who in the office changed a status.
+            if r["kind"] not in ("submitted", "reply"):
+                r["actor_name"] = None
+            r.pop("assigned_to", None)
+            r.pop("assigned_to_name", None)
+            r.pop("actor_role", None)
+    return serialise(rows)
+
+
 # ------------------------------------------------------------------ portal
 
 
@@ -120,7 +188,9 @@ def my_queries(user: CurrentUser) -> dict[str, Any]:
 
 def my_query(user: CurrentUser, query_id: str) -> dict[str, Any]:
     with db().connection() as conn:
-        return _shape(_own(conn, user, query_id), staff=False)
+        out = _shape(_own(conn, user, query_id), staff=False)
+        out["history"] = _history(conn, query_id, staff=False)
+        return out
 
 
 def submit(user: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
@@ -177,7 +247,11 @@ def submit(user: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
             entity_id=new[0],
             metadata={"category": category, "student_id": student_id},
         )
-        return _shape(_own(conn, user, new[0]), staff=False)
+        created = _own(conn, user, new[0])
+        _event(conn, user, created, "submitted", to_status="open")
+        out = _shape(created, staff=False)
+        out["history"] = _history(conn, new[0], staff=False)
+        return out
 
 
 def close_own(user: CurrentUser, query_id: str) -> dict[str, Any]:
@@ -199,7 +273,10 @@ def close_own(user: CurrentUser, query_id: str) -> dict[str, Any]:
             entity_type="feedback_query",
             entity_id=query_id,
         )
-        return _shape(_own(conn, user, query_id), staff=False)
+        _event(conn, user, row, "closed", from_status=row["status"], to_status="closed")
+        out = _shape(_own(conn, user, query_id), staff=False)
+        out["history"] = _history(conn, query_id, staff=False)
+        return out
 
 
 # ------------------------------------------------------------------ staff
@@ -300,25 +377,29 @@ def staff_list(
 def staff_options(user: CurrentUser) -> dict[str, Any]:
     with db().connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         institution = institution_scope(user, conn)
-        cur.execute(
-            """
-            select t.profile_id::text as profile_id, p.full_name, t.employee_no
-            from public.teachers t
-            join public.profiles p on p.id = t.profile_id and p.status <> 'disabled'
-            where t.institution_id = %s and t.status = 'active' and t.deleted_at is null
-            order by p.full_name
-            """,
-            (institution,),
-        )
-        teachers = cur.fetchall()
+        cur.execute(_ASSIGNEES + " order by 3, 2", {"i": institution, "p": None})
+        assignees = cur.fetchall()
     return serialise(
         {
-            "teachers": teachers,
+            "assignees": assignees,
             "categories": [{"value": k, "label": v} for k, v in CATEGORIES.items()],
             "statuses": list(STATUSES),
             "priorities": list(PRIORITIES),
         }
     )
+
+
+# Who a query may be assigned to (register §11): active teachers and college
+# administrators of the same college.
+_ASSIGNEES = """
+    select p.id::text as profile_id, p.full_name, p.role, t.employee_no
+    from public.profiles p
+    left join public.teachers t
+      on t.profile_id = p.id and t.status = 'active' and t.deleted_at is null
+    where p.institution_id = %(i)s and p.status <> 'disabled'
+      and (%(p)s::uuid is null or p.id = %(p)s::uuid)
+      and ((p.role = 'TEACHER' and t.id is not null) or p.role = 'COLLEGE_ADMIN')
+"""
 
 
 def staff_get(user: CurrentUser, query_id: str) -> dict[str, Any]:
@@ -342,6 +423,7 @@ def staff_get(user: CurrentUser, query_id: str) -> dict[str, Any]:
                     (row["student_id"],),
                 )
                 out["guardians"] = cur.fetchall()
+        out["history"] = _history(conn, query_id, staff=True)
         return serialise(out)
 
 
@@ -368,7 +450,7 @@ def assign(user: CurrentUser, query_id: str, body: dict[str, Any]) -> dict[str, 
     errors = Errors()
     target = body.get("assigned_to")
     if target is not None and not isinstance(target, str):
-        errors.add("assigned_to", "Choose a teacher.")
+        errors.add("assigned_to", "Choose a teacher or an administrator.")
     priority = None
     if "priority" in body:
         priority = choice_field(body, "priority", PRIORITIES, errors)
@@ -378,18 +460,19 @@ def assign(user: CurrentUser, query_id: str, body: dict[str, Any]) -> dict[str, 
         if row["status"] == "closed":
             raise ConflictError("Reopen the query before assigning it.", code="closed")
         if target:
-            ok = conn.execute(
-                """
-                select exists (select 1 from public.teachers t
-                               join public.profiles p
-                                 on p.id = t.profile_id and p.status <> 'disabled'
-                               where t.profile_id::text = %s and t.institution_id = %s
-                                 and t.status = 'active' and t.deleted_at is null)
-                """,
-                (target, row["institution_id"]),
-            ).fetchone()
-            if not (ok and ok[0]):
-                raise ValidationError(details={"assigned_to": ["Choose an active teacher."]})
+            try:
+                target = str(uuid.UUID(target))
+            except ValueError:
+                target = None
+                found = None
+            else:
+                found = conn.execute(
+                    _ASSIGNEES, {"i": row["institution_id"], "p": target}
+                ).fetchone()
+            if found is None:
+                raise ValidationError(
+                    details={"assigned_to": ["Choose an active teacher or administrator."]}
+                )
         conn.execute(
             """
             update public.feedback_queries
@@ -406,6 +489,17 @@ def assign(user: CurrentUser, query_id: str, body: dict[str, Any]) -> dict[str, 
         _audit(
             conn, user, row, "query.assigned", {"assigned_to": target or None, "priority": priority}
         )
+        new_status = "in_progress" if row["status"] == "open" and target else row["status"]
+        if (target or None) != row["assigned_to"]:
+            _event(
+                conn,
+                user,
+                row,
+                "assigned" if target else "unassigned",
+                from_status=row["status"],
+                to_status=new_status,
+                assigned_to=target or None,
+            )
     return staff_get(user, query_id)
 
 
@@ -466,13 +560,28 @@ def respond(user: CurrentUser, query_id: str, body: dict[str, Any]) -> dict[str,
             """,
             (response, user.profile_id, status, status, query_id),
         )
+        _event(conn, user, row, "reply", body=response, from_status=row["status"], to_status=status)
         replies = conn.execute(
-            "select count(*) from public.audit_logs where entity_type = 'feedback_query'"
-            " and entity_id = %s and action = 'query.responded'",
+            "select count(*) from public.feedback_query_events where query_id = %s"
+            " and kind = 'reply'",
             (query_id,),
         ).fetchone()
         _audit(conn, user, row, "query.responded", {"status": status})
-        _notify_sender(conn, row, int(replies[0]) + 1 if replies else 1)
+        _notify_sender(conn, row, int(replies[0]) if replies else 1)
+    return staff_get(user, query_id)
+
+
+def add_note(user: CurrentUser, query_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    """An internal note for staff; the sender never sees it (register §11)."""
+    errors = Errors()
+    note = string_field(body, "note", errors, max_length=5000, strip=False)
+    if note is not None and not note.strip():
+        errors.add("note", "This field is required.")
+    errors.raise_if_any()
+    with db().connection() as conn:
+        row = _staff_load(conn, user, query_id)
+        _event(conn, user, row, "note", body=note)
+        _audit(conn, user, row, "query.note_added")
     return staff_get(user, query_id)
 
 
@@ -496,4 +605,13 @@ def set_status(user: CurrentUser, query_id: str, body: dict[str, Any]) -> dict[s
             {"s": status, "id": query_id},
         )
         _audit(conn, user, row, "query.status_changed", {"from": row["status"], "to": status})
+        if status != row["status"]:
+            kind = (
+                "closed"
+                if status == "closed"
+                else "reopened"
+                if row["status"] in ("closed", "resolved")
+                else "status"
+            )
+            _event(conn, user, row, kind, from_status=row["status"], to_status=status)
     return staff_get(user, query_id)

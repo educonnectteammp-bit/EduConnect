@@ -1,5 +1,5 @@
 import { useAuth } from '@educonnect/api-client/react';
-import { Spinner } from '@educonnect/ui';
+import { Spinner, ThemeChooser } from '@educonnect/ui';
 import { ChevronDown, LogOut, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -92,6 +92,7 @@ export function UserMenu() {
               <p className="mt-1 truncate text-xs text-ink-faint">{user.institution.name}</p>
             ) : null}
           </div>
+          <ThemeChooser className="border-b border-line px-4 py-3" />
           <Link
             to="/account"
             onClick={() => setOpen(false)}

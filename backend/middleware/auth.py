@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 F = TypeVar("F", bound=Callable[..., Any])
 ACCESS_ATTR = "_educonnect_access"
+ROLES_ATTR = "_educonnect_roles"
+PERMISSIONS_ATTR = "_educonnect_permissions"
 LAST_SEEN_REFRESH_SECONDS = 300
 
 SESSION_EXPIRED = "Your session has expired. Please sign in again."
@@ -182,6 +184,9 @@ def require_auth(*permissions: Permission, roles: Iterable[Role] | None = None) 
             return view(*args, **kwargs)
 
         setattr(wrapper, ACCESS_ATTR, "authenticated")
+        # What the route requires, for the access-control sweep in the tests.
+        setattr(wrapper, ROLES_ATTR, allowed_roles)
+        setattr(wrapper, PERMISSIONS_ATTR, frozenset(permissions))
         return wrapper  # type: ignore[return-value]
 
     return decorator

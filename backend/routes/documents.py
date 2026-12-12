@@ -16,6 +16,7 @@ from __future__ import annotations
 from flask import Blueprint, request
 
 from middleware.auth import current_user, require_auth
+from middleware.rate_limit import rate_limit_user
 from services import document_service
 from services.permissions import ADMIN_ROLES, Permission
 from utils.errors import ValidationError
@@ -58,6 +59,7 @@ def student_documents(student_id: str):  # type: ignore[no-untyped-def]
 
 @bp.post("/students/<student_id>")
 @require_auth(Permission.STUDENTS_READ)
+@rate_limit_user("20 per minute;300 per day", "document-upload")
 def upload(student_id: str):  # type: ignore[no-untyped-def]
     return success_response(
         document_service.upload_for_student(current_user(), uuid_param(student_id)), status=201

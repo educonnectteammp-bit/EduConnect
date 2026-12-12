@@ -172,7 +172,11 @@ class SupabaseStorage:
     def __init__(self, url: str, service_role_key: str, bucket: str, timeout: float = 30) -> None:
         self.base = f"{url.rstrip('/')}/storage/v1"
         self.bucket = bucket
-        self._headers = {"Authorization": f"Bearer {service_role_key}", "apikey": service_role_key}
+        self._headers = {"apikey": service_role_key}
+        # Legacy service_role keys are JWTs and also go in Authorization; the newer
+        # sb_secret_ keys are accepted in the apikey header only (as in services/auth).
+        if service_role_key.startswith("eyJ"):
+            self._headers["Authorization"] = f"Bearer {service_role_key}"
         self._timeout = timeout
 
     def _client(self) -> httpx.Client:

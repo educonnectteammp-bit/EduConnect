@@ -28,9 +28,15 @@ from typing import Any
 import psycopg
 
 from config import Settings
+from services import push_devices
 from services.notifications import planner, queue, webhooks
 from services.notifications.providers import Providers
-from services.notifications.providers.base import EmailMessage, SendResult, WhatsAppMessage
+from services.notifications.providers.base import (
+    EmailMessage,
+    PushMessage,
+    SendResult,
+    WhatsAppMessage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +45,21 @@ def worker_name() -> str:
     return f"{socket.gethostname()[:40]}:{os.getpid()}"
 
 
-def _send(providers: Providers, delivery: dict[str, Any]) -> SendResult:
+def _send(
+    providers: Providers, delivery: dict[str, Any], tokens: list[str] | None = None
+) -> SendResult:
     content = delivery["content"] or {}
+    if delivery["channel"] == "push":
+        return providers.push.send_push(
+            PushMessage(
+                delivery_id=delivery["id"],
+                tokens=tuple(tokens or ()),
+                title=content.get("title") or delivery["subject"] or "EduConnect",
+                body=content.get("body") or delivery["body"] or "",
+                data=dict(content.get("data") or {}),
+                urgent=delivery["priority"] == "urgent",
+            )
+        )
     if delivery["channel"] == "email":
         return providers.email.send_email(
             EmailMessage(
@@ -84,13 +103,14 @@ class Worker:
             {
                 "email": settings.notify_email_rate_per_second,
                 "whatsapp": settings.notify_whatsapp_rate_per_second,
+                "push": settings.notify_push_rate_per_second,
             }
         )
 
     def _channels(self, breaker: queue.Breaker) -> tuple[str, ...]:
         return tuple(
             c
-            for c in ("email", "whatsapp")
+            for c in ("email", "whatsapp", "push")
             if self.providers.for_channel(c) is not None and not breaker.open(c)
         )
 
@@ -143,13 +163,18 @@ class Worker:
             return
         with self.conn.transaction():
             reason = queue.relevance(self.conn, delivery, self.clock())
+        tokens: list[str] | None = None
+        if reason is None and channel == "push":
+            tokens = push_devices.active_tokens(self.conn, delivery["profile_id"])
+            if not tokens:
+                reason = "no_device"  # signed out of every phone since planning
         if reason is not None:
             queue.cancel(self.conn, delivery, reason)
             stats["cancelled"] += 1
             return
         self.limiter.acquire(channel)
         try:
-            result = _send(self.providers, delivery)
+            result = _send(self.providers, delivery, tokens)
         except Exception as exc:  # a provider bug must not stop the worker
             logger.exception("Provider error for delivery %s", delivery["id"])
             result = SendResult(
@@ -157,9 +182,14 @@ class Worker:
             )
         breaker.record(channel, result)
         status = queue.record(self.conn, delivery, result, now=self.clock())
+        if result.invalid_tokens:
+            with self.conn.transaction():
+                push_devices.revoke_tokens(
+                    self.conn, result.invalid_tokens, "device_not_registered"
+                )
         stats["sent"] += 1
         stats[status] = stats.get(status, 0) + 1
-        if status == "accepted" and result.provider_message_id:
+        if status == "accepted" and result.provider_message_id and channel != "push":
             with self.conn.transaction():
                 webhooks.replay(
                     self.conn, delivery["provider"], channel, result.provider_message_id

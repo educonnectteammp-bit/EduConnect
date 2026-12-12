@@ -1,7 +1,7 @@
 export { API_PREFIX, ApiClientError, createApiClient } from './client';
 export type { ApiClient, ApiClientOptions, RequestOptions } from './client';
 export { createMemorySessionStore, createSessionStore } from './session';
-export type { AuthTokens, SessionListener, SessionStore } from './session';
+export type { AuthTokens, SessionListener, SessionStore, StorageLike } from './session';
 export type * from './types';
 export type * from './admin-types';
 export type * from './attendance-types';
@@ -10,3 +10,4 @@ export type * from './exam-types';
 export type * from './comms-types';
 export type * from './notification-types';
 export type * from './portal-types';
+export type * from './report-types';

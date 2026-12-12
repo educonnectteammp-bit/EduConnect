@@ -2,7 +2,7 @@
   "name": "educonnect",
   "private": true,
   "type": "module",
-  "description": "EduConnect \u00e2\u20ac\u201c Smart College Management and Parent Notification System",
+  "description": "EduConnect - Smart College Management and Parent Notification System",
   "workspaces": [
     "packages/ui",
     "packages/api-client",
@@ -22,7 +22,10 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier . --write",
-    "format:check": "prettier . --check"
+    "format:check": "prettier . --check",
+    "test:coverage": "npm run test:coverage --workspaces --if-present",
+    "e2e": "playwright test -c e2e",
+    "typecheck:e2e": "tsc -p e2e"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
@@ -33,6 +36,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
@@ -41,6 +45,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-react-hooks": "^5.2.0",

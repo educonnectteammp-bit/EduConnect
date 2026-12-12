@@ -76,7 +76,7 @@ export function FormsPage() {
           canManage ? (
             <Link
               to="/forms/new"
-              className="inline-flex items-center gap-2 rounded-control bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
+              className="inline-flex items-center gap-2 rounded-control bg-primary px-3 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover"
             >
               <Plus className="size-4" aria-hidden />
               Create form

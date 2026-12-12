@@ -332,7 +332,7 @@ export function ImportPage() {
                   <input
                     type="radio"
                     name="mode"
-                    className="mt-1 size-4 accent-brand-700"
+                    className="mt-1 size-4 accent-primary"
                     checked={mode === 'all_or_nothing'}
                     onChange={() => setMode('all_or_nothing')}
                   />
@@ -349,7 +349,7 @@ export function ImportPage() {
                   <input
                     type="radio"
                     name="mode"
-                    className="mt-1 size-4 accent-brand-700"
+                    className="mt-1 size-4 accent-primary"
                     checked={mode === 'valid_only'}
                     onChange={() => setMode('valid_only')}
                   />
