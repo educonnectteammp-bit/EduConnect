@@ -1,20 +1,28 @@
-# Render Blueprint for the EduConnect API.
-# In Render: New > Blueprint > pick this repository > set "Blueprint file path"
-# to deployment/render.yaml. Secrets marked sync: false are entered in the
-# Render dashboard and are never stored in git.
+# Render Blueprint for the EduConnect API (free plan, ADR-054).
+# In Render: New > Blueprint > pick this repository > Blueprint file path
+# deployment/render.yaml. Values marked sync: false are entered in the Render
+# dashboard (secrets are never stored in git). ENVIRONMENT_VARIABLES.md lists them all.
+#
+# Free plan limits, and how this file handles them:
+# * no background workers or cron jobs -> RUN_BACKGROUND_JOBS=true runs the
+#   notification worker, reminders (10 min) and the fee run (hourly) in the web process;
+# * no pre-deploy command -> pending migrations are applied before gunicorn starts
+#   (an advisory lock prevents two migrations at once);
+# * the instance sleeps after ~15 minutes without requests and needs ~1 minute to
+#   wake; background jobs pause while it sleeps and catch up afterwards.
+# On a paid plan: set plan: starter, move migrations to preDeployCommand, and run
+# tasks.notification_worker / tasks.communications / tasks.fee_daily as a worker and
+# cron jobs with RUN_BACKGROUND_JOBS=false (DEPLOYMENT.md, "Upgrading").
 services:
   - type: web
     name: educonnect-api
     runtime: python
     rootDir: backend
-    # The free plan sleeps after ~15 minutes idle; scheduled reminders (later
-    # phases) need a paid instance. See docs/analysis/09-risk-ambiguity-register.md R-01.
-    plan: starter
+    plan: free
     region: singapore
     buildCommand: pip install -r requirements.txt
-    # Applies pending SQL migrations before the new version receives traffic.
-    preDeployCommand: python -m database.migrate up
-    startCommand: gunicorn "app:create_app()" --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60
+    # One process (one in-memory rate limiter, one background thread), eight threads.
+    startCommand: python -m database.migrate up && gunicorn "app:create_app()" --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 60
     healthCheckPath: /api/v1/health
     autoDeploy: true
     envVars:
@@ -26,35 +34,44 @@ services:
         value: json
       - key: LOG_LEVEL
         value: INFO
-      - key: DB_SSLMODE
-        value: require
       - key: SECRET_KEY
         generateValue: true
+      - key: TRUSTED_PROXY_COUNT
+        value: '1'
+      - key: RATELIMIT_STORAGE_URI
+        value: memory://
+      - key: RUN_BACKGROUND_JOBS
+        value: 'true'
+      - key: NOTIFY_POLL_SECONDS
+        value: '15'
+      # Database: Supabase Session pooler URI (IPv4), always over TLS.
       - key: DATABASE_URL
+        sync: false
+      - key: DB_SSLMODE
+        value: require
+      - key: DB_POOL_MAX_SIZE
+        value: '5'
+      # Supabase Auth and Storage (backend only).
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: STORAGE_BUCKET
+        value: educonnect-private
+      # The two Vercel sites (https). CORS_ORIGINS = both, comma-separated.
+      - key: STAFF_APP_URL
+        sync: false
+      - key: PORTAL_APP_URL
         sync: false
       - key: CORS_ORIGINS
         sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_ANON_KEY
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      # Only for projects still on the legacy HS256 JWT secret; otherwise leave unset.
-      - key: SUPABASE_JWT_SECRET
-        sync: false
-      - key: STAFF_APP_URL
-        sync: false
-      - key: PORTAL_APP_URL
-        sync: false
-      - key: TRUSTED_PROXY_COUNT
-        value: '1'
-      # Per-process limits with 2 gunicorn workers; switch to a Redis URI to share them.
-      - key: RATELIMIT_STORAGE_URI
-        value: memory://
-      # Notifications (Phase 8). Each provider is used once its credentials are set
-      # (otherwise that channel is disabled). The API receives the webhooks and syncs
-      # WhatsApp template approvals; only the worker sends messages.
+      # Notification channels switch on by themselves in production once their
+      # credentials are set (email: BREVO_API_KEY, WhatsApp: WHATSAPP_ACCESS_TOKEN,
+      # push: always Expo; EXPO_ACCESS_TOKEN is optional). Leave unused ones empty.
       - key: BREVO_API_KEY
         sync: false
       - key: BREVO_SENDER_EMAIL
@@ -73,61 +90,5 @@ services:
         sync: false
       - key: WHATSAPP_VERIFY_TOKEN
         sync: false
-
-  # Background notification worker (ADR-035): plans and sends email and WhatsApp
-  # messages with retries. Needs the same database and provider settings as the API.
-  - type: worker
-    name: educonnect-notification-worker
-    runtime: python
-    rootDir: backend
-    plan: starter
-    region: singapore
-    buildCommand: pip install -r requirements.txt
-    startCommand: python -m tasks.notification_worker
-    autoDeploy: true
-    envVars:
-      - key: APP_ENV
-        value: production
-      - key: PYTHON_VERSION
-        value: 3.12.6
-      - key: LOG_FORMAT
-        value: json
-      - key: LOG_LEVEL
-        value: INFO
-      - key: DB_SSLMODE
-        value: require
-      - key: SECRET_KEY
-        generateValue: true
-      - key: DATABASE_URL
-        sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_ANON_KEY
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: STAFF_APP_URL
-        sync: false
-      - key: PORTAL_APP_URL
-        sync: false
-      # Notifications (Phase 8). Each provider is used once its credentials are set
-      # (otherwise that channel is disabled). The API receives the webhooks and syncs
-      # WhatsApp template approvals; only the worker sends messages.
-      - key: BREVO_API_KEY
-        sync: false
-      - key: BREVO_SENDER_EMAIL
-        sync: false
-      - key: BREVO_SENDER_NAME
-        sync: false
-      - key: BREVO_WEBHOOK_SECRET
-        sync: false
-      - key: WHATSAPP_ACCESS_TOKEN
-        sync: false
-      - key: WHATSAPP_PHONE_NUMBER_ID
-        sync: false
-      - key: WHATSAPP_BUSINESS_ACCOUNT_ID
-        sync: false
-      - key: WHATSAPP_APP_SECRET
-        sync: false
-      - key: WHATSAPP_VERIFY_TOKEN
+      - key: EXPO_ACCESS_TOKEN
         sync: false

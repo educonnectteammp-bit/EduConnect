@@ -122,6 +122,8 @@ class Settings:
     notify_max_attempts: int = 5
     notify_batch_size: int = 50
     notify_poll_seconds: int = 5
+    # Run the worker and scheduled jobs inside the web process (services/background.py).
+    run_background_jobs: bool = False
     notify_lease_seconds: int = 120
     notify_http_timeout_seconds: int = 15
     notify_email_rate_per_second: int = 10
@@ -417,6 +419,7 @@ def load_settings(
             "NOTIFY_MAX_ATTEMPTS", get("NOTIFY_MAX_ATTEMPTS"), 5, minimum=1
         ),
         notify_batch_size=_to_int("NOTIFY_BATCH_SIZE", get("NOTIFY_BATCH_SIZE"), 50, minimum=1),
+        run_background_jobs=_to_bool(get("RUN_BACKGROUND_JOBS"), default=False),
         notify_poll_seconds=_to_int(
             "NOTIFY_POLL_SECONDS", get("NOTIFY_POLL_SECONDS"), 5, minimum=1
         ),

@@ -20,6 +20,7 @@ from routes import register_blueprints
 from services.auth.provider import AuthProvider
 from services.auth.supabase import SupabaseAuthProvider
 from services.auth.tokens import TokenVerifier
+from services.background import start_background_jobs
 from services.storage import StorageBackend, build_storage
 from utils.errors import register_error_handlers
 from utils.logging import configure_logging
@@ -92,6 +93,8 @@ def create_app(
     init_security_headers(app, settings)
     register_error_handlers(app)
     register_blueprints(app, settings)
+    # Free hosting without workers/cron: jobs run in a thread here (ADR-054).
+    app.extensions["background"] = None if settings.testing else start_background_jobs(settings)
 
     logger.info(
         "app_started",
