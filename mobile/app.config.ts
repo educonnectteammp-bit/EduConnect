@@ -20,7 +20,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: 'educonnect',
   // The Expo account that owns the EAS project (builds, credentials, push).
   owner: 'educonnectteammps-team',
-  version: '1.0.0',
+  version: '1.1.0',
   orientation: 'portrait',
   scheme: 'educonnect',
   icon: './assets/icon.png',
@@ -31,6 +31,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: 'org.educonnect.mobile',
+    // Raise with every APK/AAB handed out, so phones install it as an update.
+    versionCode: 2,
     adaptiveIcon: {
       backgroundColor: '#75281f',
       foregroundImage: './assets/android-icon-foreground.png',
