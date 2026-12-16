@@ -43,6 +43,8 @@ def test_catalogue_covers_every_trigger_and_featured_template() -> None:
         "form_review",
         "announcement",
         "schedule_update",
+        "account_decision",
+        "signup_received",
     }
     featured = {t.label for t in TEMPLATES.values() if t.featured}
     assert featured == {

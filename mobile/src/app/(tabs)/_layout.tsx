@@ -14,7 +14,9 @@ const icon = (name: Icon) =>
 
 /** One tab bar; families and teachers see different tabs (ADR-052). */
 export default function TabsLayout() {
-  const { role } = useAuth();
+  const { role, user } = useAuth();
+  // An account waiting for approval sees Home, Inbox and More only.
+  const open = !user?.limited;
   const { c } = useTheme();
   const unread = useUnreadCount().data ?? 0;
   const family = role === 'family';
@@ -33,22 +35,18 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline') }} />
       <Tabs.Screen
         name="attendance"
-        options={{ title: 'Attendance', tabBarIcon: icon('calendar-outline') }}
+        options={{
+          title: 'Attendance',
+          tabBarIcon: icon('calendar-outline'),
+          href: open ? undefined : null,
+        }}
       />
       <Tabs.Screen
         name="results"
         options={{
           title: 'Results',
           tabBarIcon: icon('ribbon-outline'),
-          href: family ? undefined : null,
-        }}
-      />
-      <Tabs.Screen
-        name="fees"
-        options={{
-          title: 'Fees',
-          tabBarIcon: icon('wallet-outline'),
-          href: family ? undefined : null,
+          href: family && open ? undefined : null,
         }}
       />
       <Tabs.Screen

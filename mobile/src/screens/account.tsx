@@ -1,11 +1,12 @@
-/** Sign-in, password reset request, and account settings (all roles). */
+/** Welcome, role login, forgot password (6-digit code) and account settings (all roles). */
 import { ApiClientError } from '@educonnect/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Device from 'expo-device';
-import { router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, KeyboardAvoidingView, Platform, Switch, View } from 'react-native';
+import { Alert, AppState, KeyboardAvoidingView, Platform, Switch, View } from 'react-native';
+import { CodeBoxes, PasswordField, Steps, useSecondsLeft } from '@/components/authInputs';
 import {
   Badge,
   Button,
@@ -23,146 +24,380 @@ import {
   useToast,
 } from '@/components/ui';
 import { api } from '@/lib/api';
+import { accountStatusWord } from '@/lib/accountStatus';
+import { ChooseClassCard } from '@/screens/chooseClass';
 import { useAuth } from '@/lib/auth';
 import { config } from '@/lib/config';
 import { errorMessage, formatDateTime, sentence } from '@/lib/format';
 import * as push from '@/lib/push';
 import { pushStatus, type PushStatus } from '@/lib/pushStatus';
 import { useTheme, type ThemePreference } from '@/lib/theme';
+import {
+  asLoginRole,
+  countdown,
+  LOGIN_ROLES,
+  loginProblem,
+  passwordProblem,
+  ROLE_WORDS,
+  secondsFromNow,
+  type LoginRole,
+} from '@/lib/signupForm';
+import { EmailVerificationCard } from '@/screens/emailVerification';
+import { LinkChildCard, LinkCodeCard } from '@/screens/signup';
 
 // ------------------------------------------------------------------ sign in
 
 export function signInError(error: unknown): string {
   if (error instanceof ApiClientError) {
     if (error.code === 'wrong_app') return error.message;
-    if (error.status === 401) return 'Email or password is incorrect.';
+    if (error.status === 401) return 'The email, mobile number or password is incorrect.';
+    if (error.code === 'phone_ambiguous') return error.message;
     if (error.status === 429) return 'Too many attempts. Wait a few minutes and try again.';
     if (error.status === 403) return error.message;
   }
   return errorMessage(error);
 }
 
-export function SignInScreen() {
-  const { signIn, notice } = useAuth();
+function Logo() {
   const { c } = useTheme();
-  const [email, setEmail] = useState('');
+  return (
+    <View
+      style={{
+        width: 56,
+        height: 56,
+        borderRadius: 14,
+        backgroundColor: c.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <T variant="title" color={c['on-primary']}>
+        E
+      </T>
+    </View>
+  );
+}
+
+const ROLE_ICONS: Record<LoginRole, 'school-outline' | 'people-outline' | 'easel-outline'> = {
+  student: 'school-outline',
+  parent: 'people-outline',
+  teacher: 'easel-outline',
+};
+
+/** First screen when signed out: "Welcome to EduConnect" and a card per role. */
+export function WelcomeScreen() {
+  const { notice } = useAuth();
+  const { c } = useTheme();
+  return (
+    <Screen edges={['top', 'bottom']}>
+      <View style={{ gap: 6, marginTop: 32, marginBottom: 12 }}>
+        <Logo />
+        <T variant="title">Welcome to EduConnect</T>
+        <T variant="muted">Stay connected with your college, learning and academic progress.</T>
+      </View>
+      {notice ? <StatusNote tone="warning" title={notice} /> : null}
+      {LOGIN_ROLES.map((role) => (
+        <ListRow
+          key={role}
+          icon={ROLE_ICONS[role]}
+          title={ROLE_WORDS[role].card}
+          subtitle={ROLE_WORDS[role].hint}
+          right={
+            <T variant="label" color={c.brand[700]}>
+              {ROLE_WORDS[role].login} ›
+            </T>
+          }
+          onPress={() => router.push({ pathname: '/sign-in', params: { role } })}
+        />
+      ))}
+    </Screen>
+  );
+}
+
+export function SignInScreen() {
+  const role = asLoginRole(useLocalSearchParams().role);
+  // Signed out with no role chosen (app start, after logging out): the router lands
+  // here, so show the role cards first.
+  if (!role) return <Redirect href="/welcome" />;
+  return <RoleSignIn role={role} />;
+}
+
+function RoleSignIn({ role }: { role: LoginRole }) {
+  const { signIn, notice } = useAuth();
+  const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; code: string | null } | null>(null);
   const submit = async () => {
-    if (!email.trim() || !password) {
-      setError('Enter your email and password.');
+    const problem = loginProblem(login) ?? (password ? null : 'Enter your password.');
+    if (problem) {
+      setError({ text: problem, code: null });
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await signIn(email, password);
+      await signIn(login.trim(), password);
     } catch (e) {
-      setError(signInError(e));
+      setPassword('');
+      setError({ text: signInError(e), code: e instanceof ApiClientError ? e.code : null });
     } finally {
       setBusy(false);
     }
   };
+  const decision = error?.code ? DECISION_TITLES[error.code] : undefined;
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <Screen edges={['top', 'bottom']}>
-        <View style={{ gap: 6, marginTop: 32, marginBottom: 12 }}>
-          <View
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: 14,
-              backgroundColor: c.primary,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <T variant="title" color={c['on-primary']}>
-              E
-            </T>
-          </View>
-          <T variant="title">EduConnect</T>
-          <T variant="muted">For parents, students and teachers.</T>
+      <Screen edges={['bottom']}>
+        <View style={{ gap: 6, marginTop: 8, marginBottom: 12 }}>
+          <Logo />
+          <T variant="title">{ROLE_WORDS[role].login}</T>
+          <T variant="muted">{ROLE_WORDS[role].hint}</T>
         </View>
         {notice ? <StatusNote tone="warning" title={notice} /> : null}
         <Card>
           <Field
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
+            label="Email or mobile number"
+            value={login}
+            onChangeText={setLogin}
             autoCapitalize="none"
-            autoComplete="email"
+            autoCorrect={false}
+            autoComplete="username"
             keyboardType="email-address"
             textContentType="username"
             returnKeyType="next"
           />
-          <Field
+          <PasswordField
             label="Password"
             value={password}
             onChangeText={setPassword}
-            secureTextEntry
             autoComplete="current-password"
             textContentType="password"
             returnKeyType="go"
             onSubmitEditing={() => void submit()}
           />
-          {error ? <StatusNote tone="danger" icon="alert-circle" title={error} /> : null}
-          <Button label="Sign in" busy={busy} onPress={() => void submit()} />
+          {error ? (
+            <StatusNote
+              tone={decision ? (error.code === 'account_pending' ? 'info' : 'warning') : 'danger'}
+              icon={decision ? 'time-outline' : 'alert-circle'}
+              title={decision ?? error.text}
+              detail={decision ? error.text : undefined}
+            />
+          ) : null}
+          {error?.code === 'account_needs_info' ? (
+            <Button
+              label="Create account again"
+              variant="secondary"
+              onPress={() => router.push({ pathname: '/sign-up', params: { role } })}
+            />
+          ) : null}
+          <Button label="Log in" busy={busy} onPress={() => void submit()} />
           <Button
             label="Forgot password?"
             variant="ghost"
             onPress={() => router.push('/forgot-password')}
           />
         </Card>
-        <T variant="small" style={{ textAlign: 'center' }}>
-          Administrators use the staff dashboard on the web.
+        <T variant="muted" style={{ textAlign: 'center' }}>
+          New here?
         </T>
+        <Button
+          label="Create Account"
+          variant="secondary"
+          icon="person-add-outline"
+          onPress={() => router.push({ pathname: '/sign-up', params: { role } })}
+        />
+        <Button
+          label="Back to role selection"
+          variant="ghost"
+          icon="arrow-back-outline"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/welcome'))}
+        />
       </Screen>
     </KeyboardAvoidingView>
   );
 }
 
+const DECISION_TITLES: Record<string, string> = {
+  account_pending: 'Waiting for approval',
+  account_rejected: 'Application not approved',
+  account_needs_info: 'The college needs more information',
+  account_disabled: 'Account turned off',
+};
+
+type ResetStage = 'account' | 'code' | 'password' | 'done';
+const RESET_STEPS = ['Your account', 'Code', 'New password'];
+
+/** Forgot password in four screens: account, emailed code, new password, done. */
 export function ForgotPasswordScreen() {
-  const [email, setEmail] = useState('');
-  const [sent, setSent] = useState<string | null>(null);
-  const request = useMutation({
-    mutationFn: () => api().auth.forgotPassword(email.trim()),
-    onSuccess: (r) => setSent(r.message),
+  const [stage, setStage] = useState<ResetStage>('account');
+  const [login, setLogin] = useState('');
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [resendAt, setResendAt] = useState<number | null>(null);
+  const secondsLeft = useSecondsLeft(resendAt);
+  const send = useMutation({
+    mutationFn: (_again: boolean) => api().auth.forgotPasswordCode(login.trim()),
+    onSuccess: (r, again) => {
+      setNotice(again ? 'We sent a new code. Use the newest email.' : r.message);
+      setResendAt(secondsFromNow(60));
+      setCode('');
+      setCodeError(null);
+      setStage('code');
+    },
   });
+  const check = useMutation({
+    mutationFn: () => api().auth.checkResetCode(login.trim(), code),
+    onSuccess: () => {
+      setSubmitted(false);
+      setStage('password');
+    },
+    onError: (e) => {
+      setCode('');
+      setCodeError(errorMessage(e));
+    },
+  });
+  const save = useMutation({
+    mutationFn: () => api().auth.resetPasswordWithCode(login.trim(), code, password),
+    onSuccess: () => setStage('done'),
+    onError: (e) => {
+      if (e instanceof ApiClientError && e.fieldErrors.code) {
+        setCodeError(e.fieldErrors.code.join(' '));
+        setCode('');
+        setStage('code');
+      }
+    },
+  });
+  const loginError = loginProblem(login);
+  const passwordError = passwordProblem(password);
+  const confirmError = confirm === password ? null : 'The passwords do not match.';
+
+  if (stage === 'done') {
+    return (
+      <Screen edges={[]}>
+        <StatusNote
+          tone="success"
+          icon="checkmark-circle-outline"
+          title="Password updated"
+          detail="Your password has been updated successfully."
+        />
+        <Button label="Back to Login" onPress={() => router.back()} />
+      </Screen>
+    );
+  }
+
   return (
-    <Screen edges={[]}>
-      <T variant="muted">
-        Enter the email you sign in with. If it belongs to an account, we send a link to choose a
-        new password.
-      </T>
-      {sent ? (
-        <StatusNote tone="success" icon="mail-outline" title="Check your email" detail={sent} />
-      ) : (
-        <Card>
-          <Field
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            autoComplete="email"
-          />
-          {request.error ? <StatusNote tone="danger" title={errorMessage(request.error)} /> : null}
-          <Button
-            label="Send reset link"
-            busy={request.isPending}
-            disabled={!email.includes('@')}
-            onPress={() => request.mutate()}
-          />
-        </Card>
-      )}
-    </Screen>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <Screen edges={[]}>
+        <Steps steps={RESET_STEPS} current={stage === 'account' ? 0 : stage === 'code' ? 1 : 2} />
+        {stage === 'account' ? (
+          <>
+            <T variant="muted">
+              Enter the email or mobile number you log in with. We will email you a 6-digit code.
+            </T>
+            <Card>
+              <Field
+                label="Email or mobile number"
+                value={login}
+                onChangeText={setLogin}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                autoComplete="username"
+                error={submitted ? loginError : null}
+              />
+              {send.error ? <StatusNote tone="danger" title={errorMessage(send.error)} /> : null}
+              <Button
+                label="Send code"
+                busy={send.isPending}
+                onPress={() => {
+                  setSubmitted(true);
+                  if (!loginError) send.mutate(false);
+                }}
+              />
+            </Card>
+          </>
+        ) : stage === 'code' ? (
+          <Card>
+            {notice ? <StatusNote tone="success" icon="mail-outline" title={notice} /> : null}
+            <CodeBoxes
+              value={code}
+              onChange={(v) => {
+                setCode(v);
+                setCodeError(null);
+              }}
+              error={codeError}
+            />
+            <Button
+              label="Continue"
+              busy={check.isPending}
+              disabled={code.length !== 6}
+              onPress={() => check.mutate()}
+            />
+            <Button
+              label={
+                secondsLeft > 0 ? `Send a new code in ${countdown(secondsLeft)}` : 'Send a new code'
+              }
+              variant="ghost"
+              busy={send.isPending}
+              disabled={secondsLeft > 0}
+              onPress={() => send.mutate(true)}
+            />
+            <Button
+              label="Change email or number"
+              variant="ghost"
+              onPress={() => setStage('account')}
+            />
+          </Card>
+        ) : (
+          <Card>
+            <T variant="heading">Choose a new password</T>
+            <PasswordField
+              label="New password"
+              value={password}
+              onChangeText={setPassword}
+              autoComplete="new-password"
+              textContentType="newPassword"
+              hint="At least 10 characters, with a letter and a number."
+              showStrength
+              error={submitted ? passwordError : null}
+            />
+            <PasswordField
+              label="Confirm new password"
+              value={confirm}
+              onChangeText={setConfirm}
+              autoComplete="new-password"
+              textContentType="newPassword"
+              error={submitted ? confirmError : null}
+            />
+            {save.error &&
+            !(save.error instanceof ApiClientError && save.error.fieldErrors.code) ? (
+              <StatusNote tone="danger" title={errorMessage(save.error)} />
+            ) : null}
+            <Button
+              label="Save new password"
+              busy={save.isPending}
+              onPress={() => {
+                setSubmitted(true);
+                if (!passwordError && !confirmError) save.mutate();
+              }}
+            />
+          </Card>
+        )}
+      </Screen>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -255,7 +490,14 @@ export function SettingsScreen() {
           <Badge label={sentence((user?.role ?? '').toLowerCase())} tone="brand" />
           {user?.institution ? <Badge label={user.institution.name} /> : null}
         </Row>
+        {user ? <T variant="small">Account status: {accountStatusWord(user.status)}</T> : null}
       </Card>
+
+      <EmailVerificationCard />
+
+      <ChooseClassCard showEnrolled />
+      {user?.role === 'STUDENT' && !user.limited ? <LinkCodeCard /> : null}
+      {user?.role === 'PARENT' ? <LinkChildCard /> : null}
 
       <Card title="Appearance" icon="contrast-outline">
         <Segmented<ThemePreference>
@@ -426,7 +668,30 @@ export function SessionsScreen() {
     },
     onError: (e) => toast(errorMessage(e), 'danger'),
   });
+  const others = useMutation({
+    mutationFn: () => api().auth.signOutOthers(),
+    onSuccess: ({ sessions }) => {
+      toast(
+        sessions === 1 ? 'One other device signed out' : `${sessions} other devices signed out`,
+      );
+      void q.refetch();
+    },
+    onError: (e) => toast(errorMessage(e), 'danger'),
+  });
+  const confirmOthers = () =>
+    Alert.alert(
+      'Sign out all other devices?',
+      'Every device except this phone must sign in again. You stay signed in here.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign out others', style: 'destructive', onPress: () => others.mutate() },
+      ],
+    );
   const appName = { staff: 'Staff dashboard', portal: 'Web portal', mobile: 'Mobile app' } as const;
+  const icon = (s: { app: string; device_type?: string }) =>
+    s.device_type === 'phone' || s.device_type === 'tablet' || s.app === 'mobile'
+      ? 'phone-portrait-outline'
+      : 'desktop-outline';
   return (
     <Screen edges={[]} refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
       {q.isPending ? (
@@ -434,26 +699,37 @@ export function SessionsScreen() {
       ) : q.error ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : (
-        <Card>
-          {q.data.map((s) => (
-            <ListRow
-              key={s.id}
-              icon={s.app === 'mobile' ? 'phone-portrait-outline' : 'desktop-outline'}
-              title={`${appName[s.app]}${s.current ? ' (this phone)' : ''}`}
-              subtitle={`Last active ${formatDateTime(s.last_seen_at)}${s.ip_address ? ` · ${s.ip_address}` : ''}`}
-              right={
-                s.current ? null : (
-                  <Button
-                    label="Sign out"
-                    variant="ghost"
-                    busy={revoke.isPending && revoke.variables === s.id}
-                    onPress={() => revoke.mutate(s.id)}
-                  />
-                )
-              }
+        <>
+          <Card>
+            {q.data.map((s) => (
+              <ListRow
+                key={s.id}
+                icon={icon(s)}
+                title={`${s.device_name ?? appName[s.app]}${s.current ? ' (this phone)' : ''}`}
+                subtitle={`${s.client ?? appName[s.app]} · Last active ${formatDateTime(s.last_seen_at)}${s.ip_address ? ` · ${s.ip_address}` : ''}`}
+                right={
+                  s.current ? null : (
+                    <Button
+                      label="Sign out"
+                      variant="ghost"
+                      busy={revoke.isPending && revoke.variables === s.id}
+                      onPress={() => revoke.mutate(s.id)}
+                    />
+                  )
+                }
+              />
+            ))}
+          </Card>
+          {q.data.some((s) => !s.current) ? (
+            <Button
+              label="Sign out all other devices"
+              variant="secondary"
+              icon="log-out-outline"
+              busy={others.isPending}
+              onPress={confirmOthers}
             />
-          ))}
-        </Card>
+          ) : null}
+        </>
       )}
     </Screen>
   );

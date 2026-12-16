@@ -10,6 +10,7 @@ middleware, the refresh endpoint and the RLS policies all refuse revoked session
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,10 +21,11 @@ from psycopg.rows import dict_row
 from config import Settings
 from database import Database
 from models.auth import CurrentUser
-from services import audit_service
+from services import audit_service, email_codes, signup_service
 from services.auth.provider import (
     AuthProvider,
     AuthProviderError,
+    EmailNotConfirmedError,
     InvalidCredentialsError,
     InvalidTokenError,
     PasswordRejectedError,
@@ -31,6 +33,7 @@ from services.auth.provider import (
     SignOutScope,
 )
 from services.auth.tokens import TokenClaims, TokenError, TokenVerifier
+from services.device_labels import clean_device_name, describe
 from services.permissions import STAFF_ROLES, Role, can_sign_in_to, permissions_for
 from utils.errors import (
     ApiError,
@@ -42,10 +45,28 @@ from utils.errors import (
 
 logger = logging.getLogger(__name__)
 
+WRONG_LOGIN = "The email, mobile number or password is incorrect."
+AMBIGUOUS_PHONE = "More than one account uses this mobile number. Log in with your email."
+WRONG_CODE = "That code is not right. Check the email and try again."
+CODE_MESSAGES = {
+    "none": WRONG_CODE,
+    "wrong": WRONG_CODE,
+    "expired": "This code has expired. Send a new code.",
+    "used_up": "Too many wrong tries. Send a new code.",
+}
+EMAIL_NOT_CONFIRMED = (
+    "Verify your email first: open the link we emailed you, then log in. "
+    "No email? Use Forgot password."
+)
+RESET_STATUSES = ("active", "invited", "pending")
+
 DENIAL_MESSAGES = {
     "account_not_provisioned": "This account is not set up for EduConnect yet. "
     "Contact the college office.",
     "account_disabled": "This account has been deactivated. Contact the college office.",
+    "account_pending": "Your application is waiting for the college to approve it. "
+    "You will get an email when it is decided.",
+    "account_rejected": "Your application was not approved. Contact the college office.",
     "institution_inactive": "Your institution's EduConnect access is currently inactive.",
     "wrong_app_staff": "Students and parents sign in through the EduConnect portal.",
     "wrong_app_portal": "Staff accounts sign in through the EduConnect staff app.",
@@ -128,6 +149,9 @@ def _denial_reason(profile: dict[str, Any] | None, app: str | None) -> str | Non
         return "account_not_provisioned"
     if profile["status"] == "disabled":
         return "account_disabled"
+    # A pending account (waiting for approval) signs in to a limited session (design v3).
+    if profile["status"] == "rejected":
+        return "account_rejected"
     if profile["role"] != Role.SUPER_ADMIN and (
         profile["institution_status"] != "active" or profile["institution_deleted_at"] is not None
     ):
@@ -142,7 +166,19 @@ def me_payload(conn: psycopg.Connection, profile_id: str) -> dict[str, Any]:
         cur.execute(
             """
             select p.id::text as id, p.email, p.full_name, p.phone, p.role, p.status,
-                   p.last_login_at,
+                   p.last_login_at, p.email_verified_at, p.pending_email,
+                   (select jsonb_build_object(
+                               'status', r.status, 'note', r.review_note,
+                               'created_at', r.created_at,
+                               'enrollment_no', nullif(r.details ->> 'enrollment_no', ''),
+                               'reply', r.applicant_reply, 'replied_at', r.replied_at,
+                               'college_contact', jsonb_strip_nulls(jsonb_build_object(
+                                   'phone', ri.phone, 'email', ri.email,
+                                   'address', ri.address, 'website', ri.website)))
+                      from public.signup_requests r
+                      join public.institutions ri on ri.id = r.institution_id
+                     where r.profile_id = p.id
+                     order by r.created_at desc limit 1) as signup,
                    case when i.id is null then null else
                        jsonb_build_object('id', i.id, 'name', i.name, 'code', i.code) end
                        as institution,
@@ -166,16 +202,88 @@ def me_payload(conn: psycopg.Connection, profile_id: str) -> dict[str, Any]:
     grants = row.pop("grants") or ()
     row["permissions"] = sorted(p.value for p in permissions_for(row["role"], grants))
     row["last_login_at"] = row["last_login_at"].isoformat() if row["last_login_at"] else None
+    verified = row.pop("email_verified_at")
+    # Email, approval and account status stay separate (design v3 §2).
+    row["email_verified"] = verified is not None
+    row["email_verified_at"] = verified.isoformat() if verified else None
+    # A pending account can use only its own profile, settings and link requests.
+    row["limited"] = row["status"] == "pending"
     return row
+
+
+def current_profile(user: CurrentUser) -> dict[str, Any]:
+    with context().database.connection() as conn:
+        payload = me_payload(conn, user.profile_id)
+    payload["session_id"] = user.session_id
+    return payload
 
 
 # ----------------------------------------------------------------------- login
 
 
-def login(email: str, password: str, app: str) -> dict[str, Any]:
+def resolve_login(identifier: str) -> str | None:
+    """Email as typed, or the email of the one account that uses this mobile number
+    (A-164). None when no account uses the number; 409 when more than one does."""
+    if "@" in identifier:
+        return identifier.strip().lower()
+    digits = re.sub(r"\D", "", identifier)[-10:]
     ctx = context()
+    with ctx.database.connection() as conn:
+        rows = conn.execute(
+            r"""
+            select distinct lower(p.email)
+            from public.profiles p
+            left join public.students s on s.profile_id = p.id and s.deleted_at is null
+            left join public.parents pa on pa.profile_id = p.id and pa.deleted_at is null
+            where p.deleted_at is null and %(d)s in (
+                right(regexp_replace(coalesce(p.phone, ''), '\D', '', 'g'), 10),
+                right(regexp_replace(coalesce(s.phone, ''), '\D', '', 'g'), 10),
+                right(regexp_replace(coalesce(pa.phone, ''), '\D', '', 'g'), 10))
+            limit 2
+            """,
+            {"d": digits},
+        ).fetchall()
+    if len(rows) > 1:
+        raise ApiError(
+            AMBIGUOUS_PHONE,
+            code="phone_ambiguous",
+            status_code=409,
+            details={"login": [AMBIGUOUS_PHONE]},
+        )
+    return str(rows[0][0]) if rows else None
+
+
+def _wrong_login(identifier: str, app: str) -> UnauthorizedError:
+    ctx = context()
+    with ctx.database.connection() as conn:
+        audit_service.record(
+            conn,
+            "auth.login",
+            outcome="denied",
+            metadata={"login": identifier, "app": app, "reason": "invalid_credentials"},
+        )
+    return UnauthorizedError(WRONG_LOGIN, code="invalid_credentials")
+
+
+def login(identifier: str, password: str, app: str) -> dict[str, Any]:
+    ctx = context()
+    email = resolve_login(identifier)
+    if email is None:
+        raise _wrong_login(identifier, app)
     try:
         session = ctx.provider.sign_in(email, password)
+    except EmailNotConfirmedError:
+        # The Supabase project refuses unverified emails (register A-176): log it loudly,
+        # it means the project setting is not the one design v3 needs.
+        logger.error("provider_refuses_unverified_sign_in")
+        with ctx.database.connection() as conn:
+            audit_service.record(
+                conn,
+                "auth.login",
+                outcome="denied",
+                metadata={"email": email, "app": app, "reason": "email_not_confirmed"},
+            )
+        raise ForbiddenError(EMAIL_NOT_CONFIRMED, code="email_not_confirmed") from None
     except InvalidCredentialsError:
         with ctx.database.connection() as conn:
             audit_service.record(
@@ -184,14 +292,13 @@ def login(email: str, password: str, app: str) -> dict[str, Any]:
                 outcome="denied",
                 metadata={"email": email, "app": app, "reason": "invalid_credentials"},
             )
-        raise UnauthorizedError(
-            "The email or password is incorrect.", code="invalid_credentials"
-        ) from None
+        raise UnauthorizedError(WRONG_LOGIN, code="invalid_credentials") from None
     except AuthProviderError as exc:
         raise ServiceUnavailableError() from exc
 
     claims = _verify_provider_token(ctx, session)
     agent = request.user_agent.string or None
+    decided: tuple[str, str | None] | None = None
 
     with ctx.database.connection() as conn:
         profile = _load_profile(conn, claims.user_id)
@@ -199,8 +306,9 @@ def login(email: str, password: str, app: str) -> dict[str, Any]:
         if reason is None and profile is not None:
             conn.execute(
                 """
-                insert into public.user_sessions (id, profile_id, app, ip_address, user_agent)
-                values (%s, %s, %s, %s::inet, %s)
+                insert into public.user_sessions
+                    (id, profile_id, app, ip_address, user_agent, device_name)
+                values (%s, %s, %s, %s::inet, %s, %s)
                 """,
                 (
                     claims.session_id,
@@ -208,6 +316,10 @@ def login(email: str, password: str, app: str) -> dict[str, Any]:
                     app,
                     request.remote_addr,
                     agent[:512] if agent else None,
+                    # Only the phone app reports a model name (S-72).
+                    clean_device_name(request.headers.get("X-Device-Name"))
+                    if app == "mobile"
+                    else None,
                 ),
             )
             conn.execute(
@@ -231,6 +343,11 @@ def login(email: str, password: str, app: str) -> dict[str, Any]:
             )
             user = me_payload(conn, profile["id"])
         else:
+            decided = (
+                signup_service.rejection_note(conn, profile["id"])
+                if reason == "account_rejected" and profile is not None
+                else None
+            )
             audit_service.record(
                 conn,
                 "auth.login",
@@ -244,7 +361,16 @@ def login(email: str, password: str, app: str) -> dict[str, Any]:
     if reason is not None:
         _safe_sign_out(ctx, session.access_token)
         code = "wrong_app" if reason.startswith("wrong_app") else reason
-        raise ForbiddenError(DENIAL_MESSAGES[reason], code=code)
+        message = DENIAL_MESSAGES[reason]
+        if decided and decided[0] == "needs_info":
+            code = "account_needs_info"
+            message = (
+                f"The college needs more information: {decided[1]} Create your account "
+                "again with the corrected details, using the same email."
+            )
+        elif decided and decided[1]:
+            message = f"Your application was not approved: {decided[1]} Contact the college office."
+        raise ForbiddenError(message, code=code)
     return {**tokens_payload(session), "user": user}
 
 
@@ -289,27 +415,73 @@ def refresh(refresh_token: str) -> dict[str, Any]:
     return tokens_payload(session)
 
 
-def logout(user: CurrentUser, scope: SignOutScope) -> None:
+def _security_notice(conn: psycopg.Connection, user: CurrentUser, what: str, body: str) -> None:
+    """Tell the account owner about a sign-out they did elsewhere (S-73).
+
+    In the inbox always; by email under the person's account message choices.
+    """
+    if not user.institution_id:
+        return
+    from services import notify  # local: notify imports from the auth layer
+
+    stamp = conn.execute("select now()::text").fetchone()[0]  # type: ignore[index]
+    notify.send(
+        conn,
+        institution=user.institution_id,
+        category="account",
+        template_code="security_signed_out",
+        recipients=notify.staff(conn, [user.profile_id]),
+        key=lambda r: f"security:{what}:{user.profile_id}:{stamp}:{r.key}",
+        message=lambda r: (
+            "Devices signed out of your account",
+            body + " If this was not you, change your password under Account and security.",
+        ),
+        data=lambda r: {"kind": "security", "link": "/account"},
+        source_type="profile",
+        source_id=user.profile_id,
+        created_by=user.profile_id,
+        priority="important",
+    )
+
+
+def logout(user: CurrentUser, scope: SignOutScope) -> int:
+    """Sign out this device, every device, or every other device; returns how many."""
     ctx = context()
     with ctx.database.connection() as conn:
-        if scope == "global":
-            conn.execute(
+        if scope == "others":
+            count = conn.execute(
+                """
+                update public.user_sessions
+                set revoked_at = now(), revoked_reason = 'logout_all'
+                where profile_id = %s and revoked_at is null and id <> %s
+                """,
+                (user.profile_id, user.session_id),
+            ).rowcount
+            if count:
+                _security_notice(
+                    conn,
+                    user,
+                    "others",
+                    f"You signed out {count} other device{'s' if count != 1 else ''}.",
+                )
+        elif scope == "global":
+            count = conn.execute(
                 """
                 update public.user_sessions
                 set revoked_at = now(), revoked_reason = 'logout_all'
                 where profile_id = %s and revoked_at is null
                 """,
                 (user.profile_id,),
-            )
+            ).rowcount
         else:
-            conn.execute(
+            count = conn.execute(
                 """
                 update public.user_sessions
                 set revoked_at = now(), revoked_reason = 'logout'
                 where id = %s and revoked_at is null
                 """,
                 (user.session_id,),
-            )
+            ).rowcount
         audit_service.record(
             conn,
             "auth.logout",
@@ -318,9 +490,10 @@ def logout(user: CurrentUser, scope: SignOutScope) -> None:
             institution_id=user.institution_id,
             entity_type="user_session",
             entity_id=user.session_id,
-            metadata={"scope": scope},
+            metadata={"scope": scope, "sessions": count},
         )
     _safe_sign_out(ctx, user.access_token, scope)
+    return count
 
 
 # -------------------------------------------------------------------- passwords
@@ -339,7 +512,7 @@ def request_password_reset(email: str) -> None:
             (email,),
         )
         profile = cur.fetchone()
-        eligible = profile is not None and profile["status"] != "disabled"
+        eligible = profile is not None and profile["status"] not in ("disabled", "rejected")
         audit_service.record(
             conn,
             "auth.password_reset_requested",
@@ -386,7 +559,8 @@ def _revoke_all_sessions(
     )
 
 
-def reset_password(token_hash: str, new_password: str) -> None:
+def reset_password(token_hash: str, new_password: str) -> dict[str, Any]:
+    """Set a new password from an emailed link; no session is opened."""
     ctx = context()
     try:
         session = ctx.provider.verify_recovery(token_hash)
@@ -426,6 +600,105 @@ def reset_password(token_hash: str, new_password: str) -> None:
         )
     # Ends the recovery session and every other session of the account.
     _safe_sign_out(ctx, session.access_token, "global")
+    return {"message": "Your password has been reset. Sign in again.", "pending_approval": False}
+
+
+# ------------------------------------------------- password reset with a code
+
+
+def _reset_profile(conn: psycopg.Connection, email: str) -> dict[str, Any] | None:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            select p.id::text as id, p.role, p.status, p.full_name,
+                   p.institution_id::text as institution_id, i.name as college
+            from public.profiles p
+            left join public.institutions i on i.id = p.institution_id
+            where lower(p.email) = %s and p.deleted_at is null
+            """,
+            (email,),
+        )
+        return cur.fetchone()
+
+
+def request_reset_code(identifier: str) -> None:
+    """Email a 6-digit code (same answer whether or not the account exists)."""
+    email = resolve_login(identifier)
+    if email is None:
+        return
+    ctx = context()
+    with ctx.database.connection() as conn:
+        profile = _reset_profile(conn, email)
+        eligible = profile is not None and profile["status"] in RESET_STATUSES
+        audit_service.record(
+            conn,
+            "auth.password_reset_requested",
+            actor_profile_id=profile["id"] if profile else None,
+            actor_role=profile["role"] if profile else None,
+            institution_id=profile["institution_id"] if profile else None,
+            outcome="success" if eligible else "denied",
+            metadata={"method": "code"} if profile else {"email": email, "method": "code"},
+        )
+        if eligible and profile is not None:
+            email_codes.issue(
+                conn,
+                profile["id"],
+                email,
+                profile["full_name"],
+                profile["college"] or "EduConnect",
+                purpose="reset",
+            )
+
+
+def _checked_reset_profile(
+    conn: psycopg.Connection, identifier: str, code: str, *, consume: bool
+) -> dict[str, Any]:
+    email = resolve_login(identifier)
+    profile = _reset_profile(conn, email) if email else None
+    if profile is None or profile["status"] not in RESET_STATUSES:
+        result = "none"
+    else:
+        result = email_codes.check(conn, profile["id"], code, consume=consume)
+    if result != "ok" or profile is None:
+        conn.commit()  # keep the try count when answering 422
+        message = CODE_MESSAGES[result]
+        raise ApiError(
+            message,
+            code="code_expired" if result in ("expired", "used_up") else "invalid_code",
+            status_code=422,
+            details={"code": [message]},
+        )
+    return profile
+
+
+def check_reset_code(identifier: str, code: str) -> dict[str, Any]:
+    ctx = context()
+    with ctx.database.connection() as conn:
+        _checked_reset_profile(conn, identifier, code, consume=False)
+    return {"valid": True}
+
+
+def reset_with_code(identifier: str, code: str, new_password: str) -> dict[str, Any]:
+    ctx = context()
+    with ctx.database.connection() as conn:
+        profile = _checked_reset_profile(conn, identifier, code, consume=True)
+        try:
+            # Inside the transaction: a refused password leaves the code usable.
+            ctx.provider.admin_set_password(profile["id"], new_password)
+        except PasswordRejectedError as exc:
+            raise _password_rejected(exc) from None
+        except AuthProviderError as exc:
+            raise ServiceUnavailableError() from exc
+        _revoke_all_sessions(conn, profile["id"], "password_reset")
+        audit_service.record(
+            conn,
+            "auth.password_reset",
+            actor_profile_id=profile["id"],
+            actor_role=profile["role"],
+            institution_id=profile["institution_id"],
+            metadata={"method": "code"},
+        )
+    return {"message": "Your password has been updated successfully."}
 
 
 def change_password(user: CurrentUser, current_password: str, new_password: str) -> None:
@@ -485,7 +758,7 @@ def list_sessions(user: CurrentUser) -> list[dict[str, Any]]:
         cur.execute(
             """
             select id::text as id, app, host(ip_address) as ip_address, user_agent,
-                   created_at, last_seen_at
+                   device_name, created_at, last_seen_at
             from public.user_sessions
             where profile_id = %s and revoked_at is null
             order by last_seen_at desc
@@ -494,6 +767,7 @@ def list_sessions(user: CurrentUser) -> list[dict[str, Any]]:
         )
         rows = cur.fetchall()
     for row in rows:
+        row.update(describe(row["app"], row["user_agent"], row.pop("device_name")))
         row["current"] = row["id"] == user.session_id
         row["created_at"] = row["created_at"].isoformat()
         row["last_seen_at"] = row["last_seen_at"].isoformat()
@@ -515,6 +789,7 @@ def revoke_session(user: CurrentUser, session_id: str) -> None:
             (session_id, user.profile_id),
         ).rowcount
         if updated:
+            _security_notice(conn, user, f"one:{session_id}", "You signed out one device.")
             audit_service.record(
                 conn,
                 "auth.session_revoked",

@@ -6,7 +6,9 @@ of the separate processes (ADR-054):
 
 * the notification worker (tasks.notification_worker): every NOTIFY_POLL_SECONDS;
 * communication reminders (tasks.communications): every 10 minutes;
-* the daily fee run (tasks.fee_daily): every hour (it is deduplicated per day).
+* the daily fee run (tasks.fee_daily): every hour (it is deduplicated per day);
+* automatic email verification reminders, for colleges that turned them on (design v3):
+  every 10 minutes, inside the Flask app context (they use the auth provider and mailer).
 
 A PostgreSQL advisory lock makes exactly one thread run them, however many gunicorn
 processes or instances start. All three jobs are already safe to repeat. Limitation:
@@ -32,6 +34,7 @@ logger = logging.getLogger(__name__)
 LOCK_KEY = 7_311_013  # arbitrary, constant: "only one background runner"
 COMMUNICATIONS_EVERY = 600.0
 FEES_EVERY = 3600.0
+REMINDERS_EVERY = 600.0
 
 
 class BackgroundRunner:
@@ -41,18 +44,21 @@ class BackgroundRunner:
         *,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        app_context: Callable[[], contextlib.AbstractContextManager[Any]] = contextlib.nullcontext,
     ) -> None:
+        self.app_context = app_context
         self.settings = settings
         self.clock = clock
         self.sleep = sleep
         self.stopping = threading.Event()
         self._next_communications = 0.0
         self._next_fees = 0.0
+        self._next_reminders = 0.0
 
     # ----------------------------------------------------------------- jobs
     def run_due_jobs(self, conn: psycopg.Connection, worker: Any) -> dict[str, Any]:
         """One tick: the notification worker always, scheduled jobs when due."""
-        from services import communication_jobs, fee_jobs
+        from services import communication_jobs, email_verification_service, fee_jobs
 
         done: dict[str, Any] = {}
         now = self.clock()
@@ -62,6 +68,14 @@ class BackgroundRunner:
         if now >= self._next_fees:
             self._next_fees = now + FEES_EVERY
             done["fees"] = self._guard("fees", fee_jobs.run_all, conn)
+        if now >= self._next_reminders:
+            self._next_reminders = now + REMINDERS_EVERY
+
+            def reminders(c: psycopg.Connection) -> int:
+                with self.app_context():
+                    return email_verification_service.run_auto_reminders(c)
+
+            done["verification_reminders"] = self._guard("verification_reminders", reminders, conn)
         done["notifications"] = self._guard("notifications", lambda _c: worker.run_once(), conn)
         return done
 
@@ -121,9 +135,11 @@ class BackgroundRunner:
         return thread
 
 
-def start_background_jobs(settings: Settings) -> BackgroundRunner | None:
+def start_background_jobs(
+    settings: Settings, app_context: Callable[[], Any] | None = None
+) -> BackgroundRunner | None:
     if not settings.run_background_jobs or not settings.database_url:
         return None
-    runner = BackgroundRunner(settings)
+    runner = BackgroundRunner(settings, app_context=app_context or contextlib.nullcontext)
     runner.start()
     return runner

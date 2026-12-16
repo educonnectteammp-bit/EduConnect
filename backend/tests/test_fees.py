@@ -477,8 +477,20 @@ def test_cheque_counts_only_after_clearance(api: ApiHarness) -> None:
     receipt = data(api.get(f"/fees/payments/{pid}/receipt", "admin.a"))
     assert receipt["state"] == "pending_clearance"
     assert "realisation" in receipt["note"]
+    # Families: "pending", and no receipt until the cheque clears (S-37, S-38).
+    sid = api.id("student1.student")
+    portal = data(api.get(f"/fees/students/{sid}", "parent1"))
+    mine = next(p for p in portal["payments"] if p["id"] == pid)
+    assert (mine["payment_status"], mine["has_receipt"]) == ("pending", False)
+    assert api.get(f"/fees/payments/{pid}/receipt", "parent1").status_code == 404
 
     cleared = data(api.post(f"/admin/fees/payments/{pid}/clear", "admin.a", {}))
+    portal = data(api.get(f"/fees/students/{sid}", "parent1"))
+    mine = next(p for p in portal["payments"] if p["id"] == pid)
+    assert (mine["payment_status"], mine["has_receipt"]) == ("paid", True)
+    family_receipt = api.get(f"/fees/payments/{pid}/receipt", "parent1")
+    assert family_receipt.status_code == 200
+    assert "received_by" not in data(family_receipt)  # staff names stay in the office
     assert cleared["fee"]["amount_paid"] == 6000
     assert cleared["fee"]["status"] == "partial"
     again = api.post(f"/admin/fees/payments/{pid}/clear", "admin.a", {})
@@ -510,6 +522,15 @@ def test_cheque_counts_only_after_clearance(api: ApiHarness) -> None:
     assert data(api.get(f"/fees/payments/{dd['payment']['id']}/receipt", "admin.a"))["state"] == (
         "bounced"
     )
+    portal = data(api.get(f"/fees/students/{sid}", "parent1"))
+    returned = next(p for p in portal["payments"] if p["id"] == dd["payment"]["id"])
+    assert returned["payment_status"] == "failed"
+    assert api.get(f"/fees/payments/{dd['payment']['id']}/receipt", "parent1").status_code == 404
+    # Totals per category (S-35): one tuition-type fee here.
+    [group] = portal["by_category"]
+    assert group["count"] == 1
+    assert group["paid"] == 6000
+    assert group["balance"] == 9000
     collections = data(api.get("/admin/fees/reports/collections", "admin.a"))
     assert collections["totals"]["collected"] == 6000
     # Guardians were told about the clearance and the bounce.
@@ -916,3 +937,34 @@ def test_collections_report_counts_verified_money_only(api: ApiHarness) -> None:
     bad = api.get(f"/admin/fees/reports/collections?from={TODAY}&to={TODAY - timedelta(days=1)}",
                   "admin.a")  # fmt: skip
     assert bad.status_code == 422
+
+
+def test_fee_categories_and_payment_words() -> None:
+    """S-35 order and S-37 words (A-201)."""
+    from decimal import Decimal
+
+    def fee(category: str, due: str) -> dict[str, Any]:
+        return {"category": category, "amount_due": Decimal(due)}
+
+    groups = calc.by_category(
+        [fee("other", "100"), fee("library", "50"), fee("tuition", "1000"), fee("tuition", "500")]
+    )
+    assert [g["category"] for g in groups] == ["tuition", "library", "other"]
+    assert groups[0]["count"] == 2
+    assert groups[0]["total"] == Decimal("1500")
+    words = calc.payment_status
+    assert words({"status": "completed", "verification_status": "verified"}) == "paid"
+    assert words({"status": "completed", "verification_status": "pending_clearance"}) == "pending"
+    assert words({"status": "completed", "verification_status": "bounced"}) == "failed"
+    assert words({"status": "reversed", "verification_status": "verified"}) == "refunded"
+
+
+def test_laboratory_fees_have_their_own_category(api: ApiHarness) -> None:
+    """Spec S-35 lists laboratory fees (migration 0026)."""
+    fid = assigned_fee(api, category="laboratory", name="Laboratory fee")
+    portal = data(api.get(f"/fees/students/{api.id('student1.student')}", "parent1"))
+    fee = next(f for f in portal["fees"] if f["id"] == fid)
+    assert fee["category"] == "laboratory"
+    assert [g["category"] for g in portal["by_category"]] == ["laboratory"]
+    bad = api.post("/admin/fees/structures", "admin.a", {"category": "canteen"})
+    assert "category" in error(bad)["details"]

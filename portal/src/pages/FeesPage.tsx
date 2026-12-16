@@ -1,4 +1,10 @@
-import { ApiClientError, type FeePayment, type PortalFeeView } from '@educonnect/api-client';
+import {
+  ApiClientError,
+  STRINGS,
+  type FeePayment,
+  type PortalFeeView,
+  type PortalPaymentStatus,
+} from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import {
   CATEGORY_LABEL,
@@ -27,6 +33,7 @@ import {
   Table,
   Td,
   Th,
+  type Tone,
   Tr,
 } from '@educonnect/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -253,6 +260,31 @@ function FullView({ view }: { view: Extract<PortalFeeView, { visibility: 'full' 
           icon={CalendarClock}
         />
       </div>
+      {view.by_category && view.by_category.length ? (
+        <Card>
+          <CardHeader title={STRINGS.fees.breakdown} />
+          <Table caption={STRINGS.fees.breakdown}>
+            <thead>
+              <tr>
+                <Th>{STRINGS.fees.category}</Th>
+                <Th className="text-right">{STRINGS.fees.total}</Th>
+                <Th className="text-right">{STRINGS.fees.paid}</Th>
+                <Th className="text-right">{STRINGS.fees.outstanding}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.by_category.map((g) => (
+                <Tr key={g.category}>
+                  <Td>{CATEGORY_LABEL[g.category]}</Td>
+                  <Td className="text-right tabular-nums">{rupees(g.total)}</Td>
+                  <Td className="text-right tabular-nums">{rupees(g.paid)}</Td>
+                  <Td className="text-right tabular-nums">{rupees(g.balance)}</Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        </Card>
+      ) : null}
       <Card>
         <CardHeader title="Fees" />
         {view.fees.length === 0 ? (
@@ -352,6 +384,13 @@ function FullView({ view }: { view: Extract<PortalFeeView, { visibility: 'full' 
   );
 }
 
+const PAYMENT_TONE: Record<PortalPaymentStatus, Tone> = {
+  paid: 'success',
+  pending: 'warning',
+  failed: 'danger',
+  refunded: 'neutral',
+};
+
 function PaymentHistory({ payments }: { payments: FeePayment[] }) {
   const [failed, setFailed] = useState<string | null>(null);
   const receipt = useMutation({
@@ -377,11 +416,12 @@ function PaymentHistory({ payments }: { payments: FeePayment[] }) {
         <Table caption="Payment history">
           <thead>
             <tr>
-              <Th>Date</Th>
+              <Th>{STRINGS.fees.date}</Th>
               <Th>Fee</Th>
-              <Th>Method</Th>
-              <Th className="text-right">Amount</Th>
-              <Th>State</Th>
+              <Th>{STRINGS.fees.reference}</Th>
+              <Th>{STRINGS.fees.method}</Th>
+              <Th className="text-right">{STRINGS.fees.amount}</Th>
+              <Th>{STRINGS.fees.status}</Th>
               <Th>
                 <span className="sr-only">Receipt</span>
               </Th>
@@ -389,7 +429,11 @@ function PaymentHistory({ payments }: { payments: FeePayment[] }) {
           </thead>
           <tbody>
             {payments.map((p) => {
-              const state = paymentState(p);
+              const word = p.payment_status;
+              const state = word
+                ? { label: STRINGS.fees.paymentStatus[word], tone: PAYMENT_TONE[word] }
+                : paymentState(p);
+              const canDownload = p.has_receipt ?? true;
               return (
                 <Tr key={p.id}>
                   <Td>{formatDateTime(p.paid_at)}</Td>
@@ -397,22 +441,32 @@ function PaymentHistory({ payments }: { payments: FeePayment[] }) {
                     {p.fee_name}
                     <span className="block text-xs text-ink-muted">Receipt {p.receipt_no}</span>
                   </Td>
+                  <Td>{p.reference_no ?? '–'}</Td>
                   <Td>{METHOD_LABEL[p.method]}</Td>
                   <Td className="text-right tabular-nums">{rupees(p.amount)}</Td>
                   <Td>
                     <Badge tone={state.tone}>{state.label}</Badge>
+                    {word && word !== 'paid' ? (
+                      <span className="block text-xs text-ink-muted">
+                        {STRINGS.fees.paymentStatusHint[word]}
+                      </span>
+                    ) : null}
                   </Td>
                   <Td>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Download receipt ${p.receipt_no}`}
-                      leadingIcon={<FileDown className="size-4" aria-hidden />}
-                      loading={receipt.isPending && receipt.variables?.id === p.id}
-                      onClick={() => receipt.mutate(p)}
-                    >
-                      Receipt
-                    </Button>
+                    {canDownload ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Download receipt ${p.receipt_no}`}
+                        leadingIcon={<FileDown className="size-4" aria-hidden />}
+                        loading={receipt.isPending && receipt.variables?.id === p.id}
+                        onClick={() => receipt.mutate(p)}
+                      >
+                        Receipt
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-ink-muted">{STRINGS.fees.noReceipt}</span>
+                    )}
                   </Td>
                 </Tr>
               );

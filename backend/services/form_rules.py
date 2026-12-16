@@ -30,7 +30,20 @@ from typing import Any
 
 from utils.validation import Errors
 
-FIELD_TYPES = ("text", "textarea", "number", "date", "select", "checkbox", "email", "phone")
+# "radio" is a choice shown as round buttons (spec S-48); file questions are the form's
+# required documents (A-203).
+FIELD_TYPES = (
+    "text",
+    "textarea",
+    "number",
+    "date",
+    "select",
+    "radio",
+    "checkbox",
+    "email",
+    "phone",
+)
+CHOICE_TYPES = ("select", "radio")
 FORM_TYPES = ("document_upload", "information", "consent", "survey")
 KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,49}$")
 MAX_FIELDS = 30
@@ -100,7 +113,7 @@ def validate_fields(raw: Any, errors: Errors, field: str = "fields") -> list[dic
                 errors.add(field, f"{where}: the help text is limited to 300 characters.")
                 return []
             clean["help"] = help_clean
-        if kind == "select":
+        if kind in CHOICE_TYPES:
             options = item.get("options")
             if (
                 not isinstance(options, list)
@@ -177,6 +190,27 @@ def validate_documents(
     return out
 
 
+def validate_draft(fields: list[dict[str, Any]], raw: Any) -> tuple[dict[str, Any], Errors]:
+    """A draft (S-49): nothing is required yet, but each answer given must be valid. A
+    ticked box is kept; an unticked one is left out so a draft stays small."""
+    optional = [{**spec, "required": False} for spec in fields]
+    clean, errors = validate_response(optional, raw)
+    return {k: v for k, v in clean.items() if v is not False}, errors
+
+
+def display_status(assignment: dict[str, Any]) -> str:
+    """The spec's status words (S-50, A-203): not_started, draft, submitted, under_review,
+    approved, rejected, changes_requested."""
+    status = assignment["status"]
+    if status == "pending":
+        return "draft" if assignment.get("draft_saved_at") else "not_started"
+    if status == "submitted":
+        return "under_review" if assignment.get("review_started_at") else "submitted"
+    if status == "resubmission_requested":
+        return "changes_requested"
+    return str(status)
+
+
 def validate_response(fields: list[dict[str, Any]], raw: Any) -> tuple[dict[str, Any], Errors]:
     """Clean answers keyed by field key; errors are keyed `response.<key>`."""
     errors = Errors()
@@ -204,7 +238,7 @@ def validate_response(fields: list[dict[str, Any]], raw: Any) -> tuple[dict[str,
             if spec["required"]:
                 errors.add(name, "This answer is required.")
             continue
-        if kind in ("text", "textarea", "select", "email", "phone", "date") and not isinstance(
+        if kind in ("text", "textarea", *CHOICE_TYPES, "email", "phone", "date") and not isinstance(
             value, str
         ):
             errors.add(name, "Must be text.")
@@ -215,7 +249,7 @@ def validate_response(fields: list[dict[str, Any]], raw: Any) -> tuple[dict[str,
                 errors.add(name, f"Use at most {spec.get('max_length', 500)} characters.")
                 continue
             clean[key] = text
-        elif kind == "select":
+        elif kind in CHOICE_TYPES:
             if value.strip() not in spec.get("options", []):
                 errors.add(name, "Choose one of the options.")
                 continue
@@ -281,6 +315,12 @@ def submission_window(form: dict[str, Any], assignment: dict[str, Any], now: dat
         return Window(False, late, "This submission was rejected and cannot be sent again.")
     if status == "closed" and not reopened:
         return Window(False, late, "The college has closed this form. Contact the office.")
+    if assignment["status"] == "submitted" and assignment.get("review_started_at") is not None:
+        return Window(
+            False,
+            late,
+            "The college is reviewing this form. You can change it if they ask for changes.",
+        )
     opens = form.get("opens_at")
     if status == "published" and opens is not None and now < opens and not reopened:
         return Window(False, False, "This form is not open yet.")

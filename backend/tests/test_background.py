@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from services import background, communication_jobs, fee_jobs
+from services import background, communication_jobs, email_verification_service, fee_jobs
 from tests.conftest import make_settings
 
 
@@ -39,6 +39,11 @@ def test_scheduled_jobs_run_when_due_and_worker_every_tick(
     calls: list[str] = []
     monkeypatch.setattr(communication_jobs, "run_all", lambda conn: calls.append("comm") or [])
     monkeypatch.setattr(fee_jobs, "run_all", lambda conn: calls.append("fees") or [])
+    monkeypatch.setattr(
+        email_verification_service,
+        "run_auto_reminders",
+        lambda conn: calls.append("reminders") or 0,
+    )
     now = {"t": 0.0}
     runner = background.BackgroundRunner(make_settings(), clock=lambda: now["t"])
     worker, conn = _Worker(), _Conn()
@@ -51,7 +56,7 @@ def test_scheduled_jobs_run_when_due_and_worker_every_tick(
     now["t"] = background.FEES_EVERY
     runner.run_due_jobs(conn, worker)  # type: ignore[arg-type]
 
-    assert calls == ["comm", "fees", "comm", "comm", "fees"]
+    assert calls == ["comm", "fees", "reminders", "comm", "reminders", "comm", "fees", "reminders"]
     assert worker.runs == 4
 
 
@@ -61,6 +66,7 @@ def test_a_failing_job_does_not_stop_the_others(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(communication_jobs, "run_all", boom)
     monkeypatch.setattr(fee_jobs, "run_all", lambda conn: [])
+    monkeypatch.setattr(email_verification_service, "run_auto_reminders", lambda conn: 0)
     runner = background.BackgroundRunner(make_settings(), clock=lambda: 0.0)
     worker, conn = _Worker(), _Conn()
     done = runner.run_due_jobs(conn, worker)  # type: ignore[arg-type]

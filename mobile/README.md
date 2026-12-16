@@ -65,13 +65,14 @@ The app registers its Expo push token with `POST /api/v1/me/push-devices` after 
 
 Without `EAS_PROJECT_ID` and `google-services.json`, Settings says **"Push notifications are not set up for this build"** and offers no switch. Messages still reach the Inbox, email and WhatsApp.
 
-To turn push on:
-1. Create an Expo project (`npx eas init`) and put its id in `EAS_PROJECT_ID`.
-2. Create a Firebase project with the Android app `org.educonnect.mobile`, download `google-services.json` into `mobile/`, and upload the FCM v1 service-account key to the Expo project (expo.dev, Credentials).
-3. On the server, set `NOTIFY_PUSH_PROVIDER=expo`. `EXPO_ACCESS_TOKEN` is optional; it is only needed if the Expo project requires access tokens for sending.
-4. Rebuild the app.
+To turn push on (all free):
+1. Create an Expo project (`npx eas init`) and put its id in `EAS_PROJECT_ID`. *Done: the id is in the `eas.json` build profiles.*
+2. Create a Firebase project with the Android app `org.educonnect.mobile` and download `google-services.json` into `mobile/`. *Done: the file is there (git-ignored).*
+3. In the Firebase console, **Project settings → Service accounts → Generate new private key** downloads a JSON key. Upload it on expo.dev: **Project → Credentials → Android → FCM V1 service account key**. Keep the file private and delete your copy afterwards; it never goes into the repository or the app.
+4. On the server, set `NOTIFY_PUSH_PROVIDER=expo`. `EXPO_ACCESS_TOKEN` is optional; it is only needed if the Expo project requires access tokens for sending.
+5. Rebuild the app (`npx eas build -p android --profile preview`) and install it.
 
-The server pushes every Inbox notification to the person's signed-in phones. During quiet hours (21:00–07:00) it delays non-urgent ones. Tapping a notification opens the message in the Inbox.
+The server pushes every Inbox notification to the person's signed-in phones. During quiet hours (21:00–07:00) it delays non-urgent ones. Every notice carries a link (S-62): tapping a notification opens that screen (Fees, Attendance, Results, Forms, a notice or event, Settings) and marks the message read. When the app has no such screen (questions, documents), it opens the message in the Inbox, which links to the portal. With push off, everything still reaches the Inbox.
 
 ## Sign-in and storage
 

@@ -874,13 +874,16 @@ def student_overview(user: CurrentUser, student_id: str) -> dict[str, Any]:
             # Staff names and internal notes stay in the office.
             for key in ("recorded_by_name", "verified_by_name", "reversed_by_name", "remarks"):
                 p.pop(key, None)
-            p["has_receipt"] = True
+            p["payment_status"] = calc.payment_status(p)
+            # A receipt only for a confirmed payment (spec S-38).
+            p["has_receipt"] = p["payment_status"] == "paid"
         return serialise(
             {
                 "student": student,
                 "visibility": visibility,
                 "today": today,
                 "summary": summary,
+                "by_category": calc.by_category(fees),
                 "fees": fees,
                 "payments": payments,
                 "adjustments": [

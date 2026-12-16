@@ -309,6 +309,8 @@ export interface StudentAttendanceReport {
   policy: AttendancePolicy;
   today: string;
   overall: AttendanceSummary | null;
+  /** Day counts (A-198); null when the viewer sees only some subjects. */
+  days?: { working: number; present: number; absent: number; leave: number } | null;
   subjects: (AttendanceSubject & AttendanceSummary)[];
   history: StudentAttendanceEntry[];
   alert_events: AttendanceAlertEvent[];

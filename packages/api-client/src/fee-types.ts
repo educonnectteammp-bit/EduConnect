@@ -5,7 +5,7 @@
  */
 
 export type FeeCategory =
-  'tuition' | 'exam' | 'development' | 'library' | 'hostel' | 'transport' | 'other';
+  'tuition' | 'exam' | 'laboratory' | 'development' | 'library' | 'hostel' | 'transport' | 'other';
 /** Stored status. "overdue" is derived (display_status) from the due date. */
 export type FeeStatus = 'unpaid' | 'partial' | 'paid' | 'waived';
 export type FeeDisplayStatus = FeeStatus | 'overdue';
@@ -153,6 +153,8 @@ export interface FeePayment {
   full_name?: string;
   enrollment_no?: string;
   has_receipt?: boolean;
+  /** The spec's word for families (S-37, A-201). */
+  payment_status?: PortalPaymentStatus;
 }
 
 export interface FeeAdjustment {
@@ -350,12 +352,24 @@ export interface PortalFeeSummary {
   next_due_date: string | null;
 }
 
+export type PortalPaymentStatus = 'paid' | 'pending' | 'failed' | 'refunded';
+
+export interface FeeCategoryTotal {
+  category: FeeCategory;
+  count: number;
+  total: number;
+  paid: number;
+  balance: number;
+}
+
 export type PortalFeeView =
   | {
       visibility: 'full';
       student: { id: string; full_name: string; enrollment_no: string; course_code: string };
       today: string;
       summary: PortalFeeSummary;
+      /** Totals per category (S-35). */
+      by_category?: FeeCategoryTotal[];
       fees: StudentFee[];
       payments: FeePayment[];
       adjustments: FeeAdjustment[];

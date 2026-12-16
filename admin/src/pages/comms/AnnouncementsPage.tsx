@@ -229,6 +229,8 @@ interface Draft {
   event_starts_at: string;
   event_ends_at: string;
   event_venue: string;
+  event_organizer: string;
+  event_registration: string;
   examination_id: string;
   targets: PickedTarget[];
   audiences: NotifyAudience[];
@@ -244,6 +246,8 @@ function draftFrom(a?: AnnouncementDetail): Draft {
     event_starts_at: toLocalInput(a?.event_starts_at),
     event_ends_at: toLocalInput(a?.event_ends_at),
     event_venue: a?.event_venue ?? '',
+    event_organizer: a?.event_organizer ?? '',
+    event_registration: a?.event_registration ?? '',
     examination_id: a?.examination_id ?? '',
     targets:
       a?.targets.map((t) => ({
@@ -310,6 +314,8 @@ function AnnouncementEditor({
         event_starts_at: draft.kind === 'event' ? draft.event_starts_at || null : null,
         event_ends_at: draft.kind === 'event' ? draft.event_ends_at || null : null,
         event_venue: draft.kind === 'event' ? draft.event_venue || null : null,
+        event_organizer: draft.kind === 'event' ? draft.event_organizer || null : null,
+        event_registration: draft.kind === 'event' ? draft.event_registration || null : null,
         examination_id: draft.kind === 'exam_schedule' ? draft.examination_id || null : null,
       };
       if (!published) {
@@ -430,6 +436,23 @@ function AnnouncementEditor({
                   value={draft.event_venue}
                   error={errors.event_venue}
                   onChange={(e) => set('event_venue', e.target.value)}
+                />
+                <TextField
+                  label="Organised by"
+                  hint="Optional, for example the department or club."
+                  maxLength={200}
+                  value={draft.event_organizer}
+                  error={errors.event_organizer}
+                  onChange={(e) => set('event_organizer', e.target.value)}
+                />
+                <TextAreaField
+                  label="Registration"
+                  hint="Optional: how to register, or that no registration is needed."
+                  maxLength={500}
+                  rows={2}
+                  value={draft.event_registration}
+                  error={errors.event_registration}
+                  onChange={(e) => set('event_registration', e.target.value)}
                 />
               </div>
             ) : null}

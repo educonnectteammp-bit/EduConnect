@@ -37,10 +37,20 @@ CENT = Decimal("0.01")
 # numeric(12, 2): ten digits before the point. A single fee of a crore is plenty.
 MAX_AMOUNT = Decimal("10000000.00")
 
-CATEGORIES = ("tuition", "exam", "development", "library", "hostel", "transport", "other")
+CATEGORIES = (
+    "tuition",
+    "exam",
+    "laboratory",
+    "development",
+    "library",
+    "hostel",
+    "transport",
+    "other",
+)
 CATEGORY_LABELS = {
     "tuition": "Tuition",
     "exam": "Examination",
+    "laboratory": "Laboratory",
     "development": "Development",
     "library": "Library",
     "hostel": "Hostel",
@@ -350,3 +360,40 @@ def amount_in_words(value: Any) -> str:
     if paise:
         text += f" and {_below_thousand(paise)} paise"
     return f"Rupees {text} only".capitalize()
+
+
+# Spec S-35 categories, in the order the portal lists them; anything else follows.
+CATEGORY_ORDER = CATEGORIES
+
+
+def by_category(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Assigned, paid and outstanding per fee category (S-35), from enriched fees."""
+    groups: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        amounts = FeeAmounts.of(row)
+        g = groups.setdefault(
+            row["category"],
+            {"category": row["category"], "count": 0, "total": ZERO, "paid": ZERO, "balance": ZERO},
+        )
+        g["count"] += 1
+        g["total"] += amounts.total_assigned
+        g["paid"] += amounts.amount_paid
+        g["balance"] += amounts.balance
+
+    def rank(c: str) -> int:
+        return CATEGORY_ORDER.index(c) if c in CATEGORY_ORDER else len(CATEGORY_ORDER)
+
+    return [groups[c] for c in sorted(groups, key=lambda c: (rank(c), c))]
+
+
+def payment_status(payment: dict[str, Any]) -> str:
+    """The spec's payment words (S-37, A-201): paid, pending (cheque or DD not yet
+    cleared), failed (returned unpaid) or refunded (reversed by the college)."""
+    if payment.get("status") == "reversed":
+        return "refunded"
+    state = payment.get("verification_status")
+    if state == "bounced":
+        return "failed"
+    if state == "pending_clearance":
+        return "pending"
+    return "paid"

@@ -3,3 +3,23 @@
 
 /* Scan the shared component package for class names too. */
 @source "../../packages/ui/src";
+
+/* Printing a published result (S-33): only the page content, no menus or buttons. */
+@media print {
+  header,
+  footer,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
+.print-only {
+  display: none;
+}

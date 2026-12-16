@@ -84,7 +84,7 @@ def test_duplicate_teacher_email_and_employee_number(api: ApiHarness) -> None:
 
 
 def test_provider_outage_creates_nothing(api: ApiHarness, monkeypatch: pytest.MonkeyPatch) -> None:
-    def broken(email: str, password: str | None) -> str:
+    def broken(email: str, password: str | None, *, email_confirmed: bool = True) -> str:
         raise AuthProviderError("down")
 
     monkeypatch.setattr(api.provider, "admin_create_user", broken)
@@ -122,10 +122,12 @@ def test_update_teacher_and_resend_invite(api: ApiHarness) -> None:
     )
     assert updated["full_name"] == "Meera R. Joshi"
     assert updated["qualification"] == "M.E."
+    # The login email can be corrected (A-196); the new address needs verifying (A-197).
     email_change = api.patch(
         f"/admin/teachers/{created['id']}", "admin.a", {"email": "other@educonnect.test"}
     )
-    assert email_change.status_code == 422
+    assert email_change.status_code == 200, email_change.get_json()
+    assert data(email_change)["email"] == "other@educonnect.test"
     resend = data(api.post(f"/admin/teachers/{created['id']}/invite", "admin.a"))
     assert resend["invite_sent"] is True
     # Teachers who already signed in use "forgot password" instead.

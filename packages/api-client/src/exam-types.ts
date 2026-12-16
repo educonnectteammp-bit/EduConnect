@@ -554,6 +554,8 @@ export interface PortalExamResult extends PublishedResultBrief {
     division_code: string;
     roll_no: number;
   };
+  /** The college allows printing published results (A-200). */
+  printable?: boolean;
 }
 
 export interface ProgressPoint {

@@ -65,3 +65,11 @@ export {
   type ThemePreference,
 } from './theme';
 export { ThemeChooser } from './components/ThemeChooser';
+export { PasswordField } from './components/PasswordField';
+export type { PasswordFieldProps } from './components/PasswordField';
+export { passwordStrength } from './components/passwordStrength';
+export type { PasswordStrength } from './components/passwordStrength';
+export { CodeInput } from './components/CodeInput';
+export type { CodeInputProps } from './components/CodeInput';
+export { Steps } from './components/Steps';
+export type { StepsProps } from './components/Steps';

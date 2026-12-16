@@ -209,7 +209,8 @@ function ParentFormModal({
     mutationFn: () => {
       const body = blankToNull({ ...values }) as ParentInput;
       if (parent) {
-        if (parent.profile_id) delete body.email;
+        // A login email goes only when it changed (A-196); it cannot be emptied.
+        if (parent.profile_id && (!body.email || body.email === parent.email)) delete body.email;
         return api.admin.parents.update(parent.id, body);
       }
       return api.admin.parents.create({
@@ -274,10 +275,9 @@ function ParentFormModal({
         <TextField
           label="Email"
           type="email"
-          disabled={!!parent?.profile_id}
           hint={
             parent?.profile_id
-              ? 'Their sign-in email cannot be changed here.'
+              ? 'Changing it changes the email they log in with; they verify the new address in Settings.'
               : 'Needed for a portal sign-in.'
           }
           {...field('email')}

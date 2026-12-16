@@ -1,3 +1,4 @@
+import { PendingHome, WelcomeBanner } from '@educonnect/screens';
 import { useAuth } from '@educonnect/api-client/react';
 import { RequireInstitution } from '../components/RequireInstitution';
 import { OverviewPage } from './OverviewPage';
@@ -10,7 +11,8 @@ const TeacherDashboardPage = lazyPage(() =>
 
 /** Administrators land on the live college dashboard; teachers on their own. */
 export function HomePage() {
-  const { hasRole, can } = useAuth();
+  const { hasRole, can, user } = useAuth();
+  if (user?.limited) return <PendingHome />;
   if (hasRole('SUPER_ADMIN', 'COLLEGE_ADMIN') && can('reports.read')) {
     return (
       <RequireInstitution>
@@ -18,6 +20,13 @@ export function HomePage() {
       </RequireInstitution>
     );
   }
-  if (hasRole('TEACHER')) return <TeacherDashboardPage />;
+  if (hasRole('TEACHER')) {
+    return (
+      <>
+        <WelcomeBanner />
+        <TeacherDashboardPage />
+      </>
+    );
+  }
   return <OverviewPage />;
 }

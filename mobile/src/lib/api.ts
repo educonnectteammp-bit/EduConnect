@@ -4,6 +4,7 @@ import {
   type ApiClient,
   type SessionStore,
 } from '@educonnect/api-client';
+import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
 import { config } from './config';
 import { hydrateSecureStorage, type HydratedStorage } from './secureSession';
@@ -24,10 +25,23 @@ export async function startApi(): Promise<ApiClient> {
     baseUrl: config.apiBaseUrl,
     session,
     timeoutMs: 20_000,
+    fetchImpl: withDeviceName,
     onSessionExpired: (reason) => expiredListeners.forEach((l) => l(reason)),
   });
   return client;
 }
+
+/** Sign-in tells the server this phone's model, shown under signed-in devices (S-72). */
+const withDeviceName: typeof fetch = (input, init) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  if (url.endsWith('/auth/login') && Device.modelName) {
+    init = {
+      ...init,
+      headers: { ...(init?.headers as Record<string, string>), 'X-Device-Name': Device.modelName },
+    };
+  }
+  return globalThis.fetch(input, init);
+};
 
 export function api(): ApiClient {
   if (!client) throw new Error('startApi() has not finished');

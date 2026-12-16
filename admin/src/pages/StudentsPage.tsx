@@ -276,7 +276,9 @@ export function StudentFormModal({
     mutationFn: async (confirm: boolean) => {
       const body: StudentInput = { ...blankToNull(values), confirm_duplicate: confirm };
       if (student) {
-        if (student.has_portal_access) delete body.email;
+        // A login email goes only when it changed (A-196); it cannot be emptied.
+        if (student.has_portal_access && (!body.email || body.email === student.email))
+          delete body.email;
         if (enrolled) delete body.course_id;
         const result = await api.admin.students.update(student.id, body);
         return { id: result.id, invite_sent: undefined };
@@ -379,10 +381,9 @@ export function StudentFormModal({
         <TextField
           label="Email"
           type="email"
-          disabled={student?.has_portal_access}
           hint={
             student?.has_portal_access
-              ? 'This is their sign-in email; it cannot be changed here.'
+              ? 'Changing it changes the email they log in with; they verify the new address in Settings.'
               : 'Needed for a portal sign-in.'
           }
           {...field('email')}

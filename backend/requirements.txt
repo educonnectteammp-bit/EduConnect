@@ -12,6 +12,8 @@ limits==5.8.0
 # Student import from Excel (.xlsx); defusedxml hardens openpyxl's XML parsing.
 openpyxl==3.1.5
 defusedxml==0.7.1
+# Text from PDF knowledge sources for EduConnect AI (pure Python, BSD licence).
+pypdf==7.4.0
 # Time zone database for institution settings (Windows has none built in).
 tzdata==2026.6
 # Production WSGI server (Render). Not used on Windows dev machines.

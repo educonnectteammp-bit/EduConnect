@@ -689,6 +689,7 @@ def student_report(
         "policy": policy.describe(),
         "today": today.isoformat(),
         "overall": overall.as_dict() if show_overall else None,
+        "days": calc.day_counts(history) if show_overall else None,
         "subjects": serialise(subjects),
         "history": serialise(history),
         "alert_events": serialise(events),

@@ -1,4 +1,4 @@
-"""Forms for students and parents (Phase 7, ADR-030).
+"""Forms for students and parents (Phase 7, ADR-030; drafts and status words A-203).
 
 A student sees their own assignments; a parent sees those of their linked children
 (register §8: either may fill in and submit, and who submitted is recorded). Only
@@ -38,6 +38,7 @@ _ASSIGNMENT_SQL = """
     select a.id::text as id, a.form_id::text as form_id, a.student_id::text as student_id,
            a.institution_id::text as institution_id, a.status, a.is_late, a.submission_count,
            a.submitted_at, a.reviewed_at, a.review_notes, a.reopened_until, a.assigned_at,
+           a.draft_response, a.draft_saved_at, a.review_started_at,
            s.full_name as student_name,
            f.title, f.description, f.form_type, f.fields, f.required_documents, f.opens_at,
            f.due_at, f.status as form_status, f.allow_resubmission, f.deleted_at
@@ -73,6 +74,8 @@ def _shape(row: dict[str, Any], now: datetime, *, full: bool = False) -> dict[st
         "due_at": row["due_at"],
         "form_status": row["form_status"],
         "status": row["status"],
+        "display_status": form_rules.display_status(row),
+        "draft_saved_at": row["draft_saved_at"],
         "is_late": row["is_late"],
         "submission_count": row["submission_count"],
         "submitted_at": row["submitted_at"],
@@ -169,11 +172,46 @@ def detail(user: CurrentUser, assignment_id: str) -> dict[str, Any]:
     out = _shape(row, _now(), full=True)
     latest = history["versions"][0] if history["versions"] else None
     out["response"] = latest["response"] if latest else {}
+    # A saved draft (S-49) is what the form opens with; files are sent only on submit.
+    out["draft"] = row["draft_response"]
     out["upload_max_mb"] = max_mb
     out["accepted_types"] = ["application/pdf", "image/jpeg", "image/png"]
     # Families see who reviewed and why, but not staff-only event details.
     out.update(history)
     return serialise(out)
+
+
+def save_draft(user: CurrentUser, assignment_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    """Keep the answers so far without submitting (S-49). Allowed while the form could be
+    submitted; every answer given must be valid, but none is required yet."""
+    with db().connection() as conn:
+        row = _load(conn, user, assignment_id, lock=True)
+        window = form_rules.submission_window(_form(row), row, _now())
+        if not window.allowed:
+            raise ConflictError(
+                window.reason or "This form cannot be changed.", code="submission_closed"
+            )
+        clean, errors = form_rules.validate_draft(row["fields"] or [], body.get("response"))
+        if not isinstance(body.get("response"), dict):
+            errors.add("response", "The answers are not valid.")
+        errors.raise_if_any()
+        saved = conn.execute(
+            "update public.student_form_assignments set draft_response = %s, "
+            "draft_saved_at = now(), draft_saved_by = %s where id = %s returning draft_saved_at",
+            (Jsonb(clean), user.profile_id, assignment_id),
+        ).fetchone()
+        assert saved is not None
+    return serialise({"id": assignment_id, "draft": clean, "draft_saved_at": saved[0]})
+
+
+def discard_draft(user: CurrentUser, assignment_id: str) -> None:
+    with db().connection() as conn:
+        _load(conn, user, assignment_id, lock=True)
+        conn.execute(
+            "update public.student_form_assignments set draft_response = null, "
+            "draft_saved_at = null, draft_saved_by = null where id = %s",
+            (assignment_id,),
+        )
 
 
 def submit(user: CurrentUser, assignment_id: str) -> dict[str, Any]:
@@ -330,7 +368,8 @@ def _submit(
         update public.student_form_assignments
         set status = 'submitted', submitted_at = now(), submitted_by = %s,
             submission_count = %s, is_late = %s, review_notes = null, reviewed_at = null,
-            reviewed_by = null, response = %s
+            reviewed_by = null, response = %s, draft_response = null, draft_saved_at = null,
+            draft_saved_by = null, review_started_at = null, review_started_by = null
         where id = %s
         """,
         (user.profile_id, version, window.late, Jsonb(clean), assignment_id),

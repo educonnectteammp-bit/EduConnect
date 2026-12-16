@@ -31,10 +31,12 @@ from utils.errors import ConflictError, NotFoundError, ValidationError
 from utils.validation import Errors
 
 CATEGORIES_BY_KIND = {
-    "guardian": ("attendance", "fee", "exam", "form", "announcement"),
-    "student": ("exam", "form", "announcement"),
+    "guardian": ("attendance", "fee", "exam", "form", "announcement", "event"),
+    "student": ("exam", "form", "announcement", "event"),
     "staff": ("announcement",),
 }
+# In message settings events are their own choice (S-58, A-205).
+PREFERENCE_LABELS = {**CATEGORY_LABELS, "announcement": "Announcements", "event": "Events"}
 
 
 def _view(
@@ -59,7 +61,7 @@ def _view(
         {
             "kind": contact.kind,
             "name": contact.name,
-            "categories": [{"code": c, "label": CATEGORY_LABELS[c]} for c in categories],
+            "categories": [{"code": c, "label": PREFERENCE_LABELS[c]} for c in categories],
             "email": {
                 "address": contact.email,
                 "available": bool(college.get("channel_email", True)),

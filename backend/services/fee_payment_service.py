@@ -38,6 +38,7 @@ from services import audit_service, fee_notify, student_fee_service
 from services import fee_calc as calc
 from services.admin_common import db, institution_scope, like, page_meta, serialise
 from services.institution_service import load_settings
+from services.permissions import PORTAL_ROLES
 from utils.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from utils.validation import Errors, bool_field, choice_field, date_field, string_field
 
@@ -698,7 +699,11 @@ def receipt(user: CurrentUser, payment_id: str) -> dict[str, Any]:
     row["fee_balance"] = amounts.balance
     row["as_of"] = today
     row["recorded_at_office"] = row["source"] == "manual"
-    if user.role.value in ("student", "parent"):
+    if user.role in PORTAL_ROLES:
+        # Families get receipts for confirmed payments only (spec S-38); the office
+        # can still print a provisional one for an uncleared cheque.
+        if state != "valid":
+            raise NotFoundError("A receipt is available once the payment is confirmed.")
         row.pop("received_by", None)
     return serialise(row)
 

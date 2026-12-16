@@ -54,7 +54,16 @@ export interface TargetOptions {
 export type FormStatus = 'draft' | 'published' | 'closed' | 'archived';
 export type FormType = 'document_upload' | 'information' | 'consent' | 'survey';
 export type FieldType =
-  'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'email' | 'phone';
+  'text' | 'textarea' | 'number' | 'date' | 'select' | 'radio' | 'checkbox' | 'email' | 'phone';
+/** The spec's status words for families (S-50, A-203). */
+export type FormDisplayStatus =
+  | 'not_started'
+  | 'draft'
+  | 'submitted'
+  | 'under_review'
+  | 'approved'
+  | 'rejected'
+  | 'changes_requested';
 export type AssignmentStatus =
   'pending' | 'submitted' | 'approved' | 'rejected' | 'resubmission_requested';
 
@@ -276,6 +285,8 @@ export interface PortalFormItem {
   due_at: string | null;
   form_status: FormStatus;
   status: AssignmentStatus;
+  display_status?: FormDisplayStatus;
+  draft_saved_at?: string | null;
   is_late: boolean;
   submission_count: number;
   submitted_at: string | null;
@@ -300,6 +311,8 @@ export interface PortalFormDetail extends PortalFormItem, SubmissionHistory {
   required_documents: RequiredDocument[];
   allow_resubmission: boolean;
   response: Record<string, string | number | boolean>;
+  /** Answers saved without submitting (S-49); files are sent only on submit. */
+  draft?: Record<string, string | number | boolean> | null;
   upload_max_mb: number;
   accepted_types: string[];
 }
@@ -316,7 +329,17 @@ export interface SubmitResult {
 // ------------------------------------------------------------------ documents
 
 export type DocumentCategory =
-  'form_upload' | 'identity' | 'certificate' | 'marksheet' | 'photo' | 'other';
+  | 'form_upload'
+  | 'identity'
+  | 'certificate'
+  | 'marksheet'
+  | 'photo'
+  | 'academic'
+  | 'examination'
+  | 'administrative'
+  | 'circular'
+  | 'study_material'
+  | 'other';
 
 export interface StudentDocument {
   id: string;
@@ -384,6 +407,8 @@ export interface AnnouncementSummary {
   event_starts_at: string | null;
   event_ends_at: string | null;
   event_venue: string | null;
+  event_organizer?: string | null;
+  event_registration?: string | null;
   examination_id: string | null;
   examination_name: string | null;
   created_by: string | null;
@@ -459,6 +484,8 @@ export interface AnnouncementInput {
   event_starts_at?: string | null;
   event_ends_at?: string | null;
   event_venue?: string | null;
+  event_organizer?: string | null;
+  event_registration?: string | null;
   examination_id?: string | null;
   targets?: TargetInput[];
   audiences?: NotifyAudience[];
@@ -494,6 +521,8 @@ export interface FeedItem {
   event_starts_at: string | null;
   event_ends_at: string | null;
   event_venue: string | null;
+  event_organizer?: string | null;
+  event_registration?: string | null;
   edited_at: string | null;
   examination_name: string | null;
   created_by_name: string | null;
@@ -522,6 +551,8 @@ export interface NoticeDetail {
   event_starts_at: string | null;
   event_ends_at: string | null;
   event_venue: string | null;
+  event_organizer?: string | null;
+  event_registration?: string | null;
   examination_id: string | null;
   examination_name: string | null;
   created_by_name: string | null;
@@ -541,6 +572,12 @@ export interface EventItem {
   event_venue: string | null;
   published_at: string;
   is_read: boolean;
+  category?: string | null;
+  /** Spec S-44 (A-202). */
+  event_organizer?: string | null;
+  event_registration?: string | null;
+  summary?: string;
+  attachment_count?: number;
 }
 
 // ------------------------------------------------------------------ reminder job

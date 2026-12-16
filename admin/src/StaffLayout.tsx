@@ -1,12 +1,14 @@
 import type { Permission, Role } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
-import { UserMenu } from '@educonnect/screens';
+import { isLimitedPath, UserMenu } from '@educonnect/screens';
 import { Badge, SidebarLayout, ToastProvider, type NavItem } from '@educonnect/ui';
+import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
   BellRing,
   FolderOpen,
   Megaphone,
+  Sparkles,
   SquarePen,
   BookOpen,
   Building,
@@ -26,6 +28,7 @@ import {
   Landmark,
   Layers,
   LayoutDashboard,
+  MailCheck,
   MailQuestion,
   MessagesSquare,
   Library,
@@ -36,6 +39,8 @@ import {
   Settings,
   TriangleAlert,
   UserCog,
+  School,
+  UserPlus,
   UserRound,
   Users,
   UsersRound,
@@ -180,6 +185,14 @@ const staffNav: StaffNavItem[] = [
     section: 'Communication',
   },
   {
+    to: '/ai',
+    label: 'EduConnect AI',
+    icon: Sparkles,
+    roles: ADMINS,
+    permission: 'ai.manage',
+    section: 'Communication',
+  },
+  {
     to: '/forms',
     label: 'Forms',
     icon: ClipboardList,
@@ -258,8 +271,23 @@ const staffNav: StaffNavItem[] = [
     section: 'People',
   },
   {
+    to: '/signups',
+    label: 'Sign-up requests',
+    icon: UserPlus,
+    permission: 'signups.approve',
+    section: 'People',
+  },
+  {
+    to: '/class-requests',
+    label: 'Class requests',
+    icon: School,
+    roles: ADMINS,
+    permission: 'students.manage',
+    section: 'People',
+  },
+  {
     to: '/contact-requests',
-    label: 'Email change requests',
+    label: 'Change requests',
     icon: MailQuestion,
     roles: ADMINS,
     permission: 'parents.manage',
@@ -336,6 +364,14 @@ const staffNav: StaffNavItem[] = [
     section: 'Administration',
   },
   {
+    to: '/accounts',
+    label: 'Accounts',
+    icon: MailCheck,
+    roles: ADMINS,
+    permission: 'users.read',
+    section: 'Administration',
+  },
+  {
     to: '/roles',
     label: 'Roles and permissions',
     icon: KeyRound,
@@ -356,15 +392,29 @@ const staffNav: StaffNavItem[] = [
 ];
 
 export function StaffLayout() {
-  const { user, can, hasRole } = useAuth();
+  const { api, user, can, hasRole } = useAuth();
   const scopedName = useScopedInstitutionName();
   const isAdmin = hasRole(...ADMINS);
-  const navItems = staffNav.filter(
-    (item) =>
-      (!item.roles || (user && item.roles.includes(user.role))) &&
-      (!item.permission || can(item.permission)) &&
-      (!item.anyPermission || item.anyPermission.some((p) => can(p))),
-  );
+  // Waiting sign-ups and parent links, for the badge (ADR-055). A super admin sees it
+  // once a college is chosen; errors only hide the badge.
+  const signups = useQuery({
+    queryKey: ['admin', 'signups', 'summary'],
+    queryFn: ({ signal }) => api.signups.summary(signal),
+    enabled: can('signups.approve') && !!user?.institution,
+    refetchInterval: 120_000,
+    retry: false,
+  });
+  const waiting = signups.data ? signups.data.accounts_ready + signups.data.links : 0;
+  const navItems = staffNav
+    .filter(
+      (item) =>
+        (!item.roles || (user && item.roles.includes(user.role))) &&
+        (!item.permission || can(item.permission)) &&
+        (!item.anyPermission || item.anyPermission.some((p) => can(p))) &&
+        // Waiting for approval: only the home page and the account settings.
+        (!user?.limited || isLimitedPath(item.to)),
+    )
+    .map((item) => (item.to === '/signups' && waiting ? { ...item, badge: waiting } : item));
   const caption =
     user?.institution?.name ??
     (hasRole('SUPER_ADMIN') ? (scopedName ?? 'All colleges') : brand.caption);

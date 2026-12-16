@@ -177,6 +177,11 @@ def test_dashboard_shows_real_attendance_fees_forms_and_notices(api: ApiHarness)
     assert attendance["is_short"] == bool(
         attendance["overall"]["is_short"] or attendance["short_subjects"]
     )
+    days = attendance["days"]
+    overall = attendance["overall"]
+    marked = overall["present"] + overall["absent"] + overall["approved_leave"]
+    assert 0 < days["working"] <= marked
+    assert days["working"] == days["present"] + days["absent"] + days["leave"]
     fees = dash["fees"]
     assert fees["visibility"] == "full"
     assert fees["pending"]
@@ -253,6 +258,72 @@ def test_inbox_belongs_to_the_caller(api: ApiHarness) -> None:
     assert api.get("/me/notifications", "parent1").get_json()["meta"]["unread"] == 0
     dash = data(api.get("/portal/dashboard", "parent1"))
     assert dash["notifications"]["unread"] == 0
+
+
+@pytest.mark.database
+def test_inbox_search_categories_archive_and_sender(api: ApiHarness) -> None:
+    """S-40..S-42 (A-202): categories from what each message records, search, archive."""
+    sql(
+        api,
+        """
+        insert into public.notifications
+            (id, institution_id, category, priority, title, body, status, planned_at, data,
+             created_by, template_code)
+        values
+            ('00000000-0000-4000-8000-0000000000a1', %(i)s, 'fee', 'normal',
+             'Fee due soon', 'Semester fee due on 20 December', 'sent', now(), '{}', null,
+             'fee_due'),
+            ('00000000-0000-4000-8000-0000000000a2', %(i)s, 'announcement', 'important',
+             'Sports day', 'Annual sports day on the ground', 'sent', now(),
+             '{"kind": "event"}', %(admin)s, 'announcement_published'),
+            ('00000000-0000-4000-8000-0000000000a3', %(i)s, 'form', 'normal',
+             'Fill the scholarship form', 'Closes Friday', 'sent', now(), '{}', null,
+             'form_assigned')
+        """,
+        {"i": api.id("inst_a"), "admin": api.id("admin.a")},
+    )
+    sql(
+        api,
+        """
+        insert into public.notification_recipients
+            (institution_id, notification_id, profile_id, student_id)
+        select %(i)s, id, %(p)s, %(s)s from public.notifications
+        where id::text like '00000000-0000-4000-8000-0000000000a%%'
+        """,
+        {
+            "i": api.id("inst_a"),
+            "p": api.id("student1"),
+            "s": api.id("student1.student"),
+            "admin": api.id("admin.a"),
+        },
+    )
+
+    def inbox(query: str = "") -> list[dict]:
+        return data(api.get(f"/me/notifications{query}", "student1"))
+
+    by_title = {n["title"]: n for n in inbox()}
+    assert by_title["Fee due soon"]["inbox_category"] == "fees"
+    assert by_title["Sports day"]["inbox_category"] == "events"
+    assert by_title["Fill the scholarship form"]["inbox_category"] == "academic"
+    # The sender: the staff member, or the college for automatic messages.
+    assert by_title["Sports day"]["automatic"] is False
+    assert by_title["Fee due soon"]["automatic"] is True
+    assert by_title["Fee due soon"]["sender"]  # the college's name
+
+    assert [n["title"] for n in inbox("?category=events")] == ["Sports day"]
+    assert [n["title"] for n in inbox("?category=important")] == ["Sports day"]
+    assert [n["title"] for n in inbox("?q=scholarship")] == ["Fill the scholarship form"]
+    assert inbox("?q=%25") == []  # the user's wildcards are plain text
+
+    fee = by_title["Fee due soon"]["id"]
+    assert api.post(f"/me/notifications/{fee}/archive", "parent1").status_code == 404
+    data(api.post(f"/me/notifications/{fee}/archive", "student1"))
+    assert "Fee due soon" not in [n["title"] for n in inbox()]
+    archived = inbox("?archived=true")
+    assert [n["title"] for n in archived] == ["Fee due soon"]
+    assert archived[0]["read_at"] is not None  # archiving marks it read
+    data(api.post(f"/me/notifications/{fee}/unarchive", "student1"))
+    assert "Fee due soon" in [n["title"] for n in inbox()]
 
 
 # ====================================================================== documents
@@ -557,3 +628,166 @@ def test_students_change_phone_and_address_but_not_email(api: ApiHarness) -> Non
         api, "select phone from public.students where id = %s", (api.id("student3.student"),)
     )
     assert other[0][0] is None
+
+
+def test_attendance_days_count_each_day_once() -> None:
+    """A-198: lectures are marked one by one; the dashboard counts days."""
+    from services.attendance_policy import day_counts as _days
+
+    def lecture(day: str, status: str, session: str = "submitted") -> dict[str, str]:
+        return {"session_date": day, "status": status, "session_status": session}
+
+    history = [
+        lecture("2026-12-01", "present"),
+        lecture("2026-12-01", "absent"),  # present for part of the day: a present day
+        lecture("2026-12-02", "absent"),
+        lecture("2026-12-02", "absent"),
+        lecture("2026-12-03", "approved_leave"),
+        lecture("2026-12-04", "present", session="open"),  # not taken place yet
+    ]
+    assert _days(history) == {"working": 3, "present": 1, "leave": 1, "absent": 1}
+    assert _days([]) == {"working": 0, "present": 0, "leave": 0, "absent": 0}
+
+
+@pytest.mark.database
+def test_printing_a_result_follows_the_college_setting(api: ApiHarness) -> None:
+    """S-33 / A-200: printing is offered only when the college allows it."""
+    ctx = scheduled_exam(api)
+    enter_all(api, ctx, submit=True)
+    data(api.post(f"/admin/exams/{ctx['id']}/publish", "admin.a"))
+    path = f"/results/students/{api.id('student1.student')}/exams/{ctx['id']}"
+    assert data(api.get(path, "student1"))["printable"] is False
+    sql(
+        api,
+        "update public.institutions set settings = settings || "
+        "'{\"results_print_enabled\": true}' where id = %s",
+        (api.id("inst_a"),),
+    )
+    assert data(api.get(path, "student1"))["printable"] is True
+    assert data(api.get(path, "parent1"))["printable"] is True
+
+
+# ====================================================================== Phase 8 (A-204)
+
+
+@pytest.mark.database
+def test_questions_take_follow_ups_and_files(api: ApiHarness) -> None:
+    q = _query(api, "parent2", category="admission", subject="Admission documents")
+    assert q["category_label"] == "Admission"
+    assert q["status_label"] == "Submitted"
+    url = f"/portal/queries/{q['id']}"
+
+    # A file on the question: private to the sender and the office.
+    added = api.upload(f"{url}/attachments", "parent2", "leave.pdf", PDF)
+    assert added.status_code == 201, added.get_json()
+    files = data(added)["attachments"]
+    assert [f["original_name"] for f in files] == ["leave.pdf"]
+    file_id = files[0]["id"]
+    assert api.get(f"/portal/queries/attachments/{file_id}/file", "parent2").status_code == 200
+    assert api.get(f"/portal/queries/attachments/{file_id}/file", "parent1").status_code == 404
+    assert api.get(f"/staff/queries/attachments/{file_id}/file", "admin.a").status_code == 200
+    assert api.get(f"/staff/queries/attachments/{file_id}/file", "admin.b").status_code == 404
+    assert api.get(f"/staff/queries/attachments/{file_id}/file", "teacher1").status_code == 404
+    assert api.upload(f"{url}/attachments", "parent1", "x.pdf", PDF).status_code == 404
+    bad = api.upload(f"{url}/attachments", "parent2", "x.exe", b"MZ\x90\x00not a pdf")
+    assert bad.status_code == 422
+    staff_view = data(api.get(f"/staff/queries/{q['id']}", "admin.a"))
+    assert [f["id"] for f in staff_view["attachments"]] == [file_id]
+
+    # The office answers; a follow-up sends it back to the queue.
+    answered = api.post(
+        f"/staff/queries/{q['id']}/respond",
+        "admin.a",
+        {"response": "Bring the originals on Monday.", "resolve": True},
+    )
+    assert answered.status_code == 200, answered.get_json()
+    assert data(api.get(url, "parent2"))["status_label"] == "Answered"
+    more = api.post(f"{url}/messages", "parent2", {"message": "Which originals exactly?"})
+    assert more.status_code == 201, more.get_json()
+    after = data(more)
+    assert after["status"] == "open"
+    assert after["history"][-1]["kind"] == "follow_up"
+    assert after["history"][-1]["body"] == "Which originals exactly?"
+    assert api.post(f"{url}/messages", "parent1", {"message": "x"}).status_code == 404
+    assert api.post(f"{url}/messages", "parent2", {"message": " "}).status_code == 422
+    staff_history = data(api.get(f"/staff/queries/{q['id']}", "admin.a"))["history"]
+    assert any(e["kind"] == "follow_up" for e in staff_history)
+
+    # Closed: no more messages or files.
+    data(api.post(f"{url}/close", "parent2"))
+    closed = data(api.get(url, "parent2"))
+    assert closed["can_follow_up"] is False
+    assert api.post(f"{url}/messages", "parent2", {"message": "Again"}).status_code == 409
+    assert api.upload(f"{url}/attachments", "parent2", "y.pdf", PDF).status_code == 409
+
+
+@pytest.mark.database
+def test_students_ask_the_office_to_correct_their_details(api: ApiHarness) -> None:
+    profile = data(api.get("/portal/profile", "student1"))
+    assert {c["value"] for c in profile["correctable"]} == {"full_name", "date_of_birth", "email"}
+    assert profile["corrections"] == []
+
+    asked = api.post(
+        "/portal/profile/corrections",
+        "student1",
+        {"field": "full_name", "value": "Demo Student Prime", "note": "Spelling on my 10th"},
+    )
+    assert asked.status_code == 201, asked.get_json()
+    waiting = data(asked)["corrections"][0]
+    assert waiting["status"] == "pending"
+    assert waiting["old_value"] == "Demo Student One"
+    again = api.post(
+        "/portal/profile/corrections", "student1", {"field": "full_name", "value": "Other Name"}
+    )
+    assert again.status_code == 409
+    same = api.post(
+        "/portal/profile/corrections",
+        "student1",
+        {"field": "full_name", "value": "Demo Student One"},
+    )
+    assert same.status_code == 422
+    bad_date = api.post(
+        "/portal/profile/corrections", "student1", {"field": "date_of_birth", "value": "31/02"}
+    )
+    assert bad_date.status_code == 422
+    assert (
+        api.post(
+            "/portal/profile/corrections", "parent1", {"field": "full_name", "value": "X Y"}
+        ).status_code
+        == 404
+    )
+    dob = data(
+        api.post(
+            "/portal/profile/corrections",
+            "student1",
+            {"field": "date_of_birth", "value": "2008-04-05"},
+        )
+    )
+    dob_id = next(c["id"] for c in dob["corrections"] if c["field"] == "date_of_birth")
+    assert api.delete(f"/portal/profile/corrections/{dob_id}", "student3").status_code in (
+        403,
+        404,
+    )
+    assert data(api.delete(f"/portal/profile/corrections/{dob_id}", "student1"))
+
+    # The office queue shows it with the student's name and decides it.
+    queue = api.get("/admin/contact-requests?status=pending", "admin.a")
+    row = next(r for r in data(queue) if r["id"] == waiting["id"])
+    assert row["requester_kind"] == "student"
+    assert row["student_name"] == "Demo Student One"
+    assert row["field_label"] == "Full name"
+    assert api.get("/admin/contact-requests", "admin.b").status_code == 200
+    assert waiting["id"] not in [
+        r["id"] for r in data(api.get("/admin/contact-requests", "admin.b"))
+    ]
+    approved = api.post(f"/admin/contact-requests/{waiting['id']}/approve", "admin.a", {})
+    assert approved.status_code == 200, approved.get_json()
+    details = data(api.get("/portal/profile", "student1"))["details"]
+    assert details["full_name"] == "Demo Student Prime"
+    names = sql(
+        api,
+        "select s.full_name, p.full_name from public.students s "
+        "join public.profiles p on p.id = s.profile_id where s.id = %s",
+        (api.id("student1.student"),),
+    )
+    assert names == [("Demo Student Prime", "Demo Student Prime")]

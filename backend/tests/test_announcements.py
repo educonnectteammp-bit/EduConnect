@@ -599,3 +599,55 @@ def test_announcements_are_isolated_between_colleges(api: ApiHarness) -> None:
     )
     assert foreign.status_code == 422
     assert "does not exist in this college" in error(foreign)["details"]["targets"][0]
+
+
+def test_events_have_organiser_registration_search_and_category(api: ApiHarness) -> None:
+    """S-44, S-45 (A-202)."""
+    fest = create(
+        api,
+        title="Tech fest",
+        kind="event",
+        category="event",
+        event_starts_at=iso(timedelta(days=3)),
+        event_venue="Main auditorium",
+        event_organizer="Computer department",
+        event_registration="Register with your class teacher by Friday.",
+    )
+    publish(api, fest["id"])
+    talk = create(
+        api,
+        title="Career talk",
+        kind="event",
+        category="academic",
+        event_starts_at=iso(timedelta(days=5)),
+    )
+    publish(api, talk["id"])
+    events = data(api.get("/announcements/events", "student1"))
+    tech = next(e for e in events if e["id"] == fest["id"])
+    assert tech["event_organizer"] == "Computer department"
+    assert tech["event_registration"].startswith("Register")
+    assert tech["attachment_count"] == 0
+    found = data(api.get("/announcements/events?q=auditorium", "student1"))
+    assert [e["title"] for e in found] == ["Tech fest"]
+    academic = data(api.get("/announcements/events?category=academic", "student1"))
+    assert [e["title"] for e in academic] == ["Career talk"]
+    detail = data(api.get(f"/announcements/feed/{fest['id']}", "student1"))
+    assert detail["event_organizer"] == "Computer department"
+    # Organiser and registration belong to events only.
+    notice = create(api, title="Holiday", event_organizer="Office", event_registration="x" * 3)
+    assert notice["event_organizer"] is None
+    assert notice["event_registration"] is None
+    too_long = api.post(
+        "/announcements",
+        "admin.a",
+        {
+            "title": "Hackathon",
+            "body": "Code.",
+            "kind": "event",
+            "event_starts_at": iso(timedelta(days=4)),
+            "event_registration": "x" * 501,
+            "targets": [{"target_type": "institution"}],
+            "audiences": ["students"],
+        },
+    )
+    assert error(too_long)["details"]["event_registration"]

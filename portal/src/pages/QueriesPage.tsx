@@ -5,7 +5,7 @@ import {
   type QueryStatus,
 } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
-import { errorMessage, formatDateTime } from '@educonnect/screens';
+import { DownloadButton, errorMessage, fileSize, formatDateTime } from '@educonnect/screens';
 import {
   Alert,
   Badge,
@@ -32,9 +32,10 @@ import { api } from '../lib/api';
 
 const queriesKey = ['portal', 'queries'] as const;
 
+// The spec's words (S-54, A-204).
 const QUERY_STATUS: Record<QueryStatus, { label: string; tone: Tone }> = {
-  open: { label: 'Sent', tone: 'info' },
-  in_progress: { label: 'Being looked at', tone: 'warning' },
+  open: { label: 'Submitted', tone: 'info' },
+  in_progress: { label: 'In progress', tone: 'warning' },
   resolved: { label: 'Answered', tone: 'success' },
   closed: { label: 'Closed', tone: 'neutral' },
 };
@@ -138,17 +139,31 @@ export function NewQueryPage() {
   const [studentId, setStudentId] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const send = useMutation({
-    mutationFn: () =>
-      api.portal.queries.create({
+    mutationFn: async () => {
+      const q = await api.portal.queries.create({
         category: category as QueryCategory,
         subject,
         message,
         student_id: user?.role === 'PARENT' ? studentId || null : undefined,
-      }),
-    onSuccess: (q) => {
+      });
+      if (!file) return { q, fileProblem: null };
+      try {
+        await api.portal.queries.attach(q.id, file);
+        return { q, fileProblem: null };
+      } catch (e) {
+        return { q, fileProblem: errorMessage(e) };
+      }
+    },
+    onSuccess: ({ q, fileProblem }) => {
       void client.invalidateQueries({ queryKey: queriesKey });
-      toast.success('Question sent', 'The college office will reply here.');
+      if (fileProblem) {
+        toast.error('Question sent, but the file was not added', fileProblem);
+      } else {
+        toast.success('Question sent', 'The college office will reply here.');
+      }
       void navigate(`/queries/${q.id}`, { replace: true });
     },
   });
@@ -220,8 +235,18 @@ export function NewQueryPage() {
               error={fieldErrors.message}
               required
             />
+            <FilePicker
+              id="query-file"
+              label="Attach a file (optional)"
+              file={file}
+              error={fileError}
+              onChange={(f, problem) => {
+                setFile(f);
+                setFileError(problem);
+              }}
+            />
             <div className="flex gap-3">
-              <Button type="submit" disabled={send.isPending}>
+              <Button type="submit" disabled={send.isPending || Boolean(fileError)}>
                 {send.isPending ? 'Sending…' : 'Send question'}
               </Button>
               <Link
@@ -238,24 +263,118 @@ export function NewQueryPage() {
   );
 }
 
+const ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
+const TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+const MAX_MB = 10; // the server applies the college's own limit
+
+/** One PDF, JPG or PNG file, checked before it is sent. */
+function FilePicker({
+  id,
+  label,
+  file,
+  error,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  file: File | null;
+  error: string | null;
+  onChange(file: File | null, problem: string | null): void;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-sm font-medium text-ink">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="file"
+        accept={ACCEPT}
+        className="text-sm"
+        aria-describedby={`${id}-hint`}
+        onChange={(e) => {
+          const f = e.target.files?.[0] ?? null;
+          if (!f) return onChange(null, null);
+          if (f.size === 0) return onChange(null, 'The file is empty.');
+          if (f.size > MAX_MB * 1024 * 1024)
+            return onChange(null, `The file is larger than ${MAX_MB} MB.`);
+          if (f.type && !TYPES.includes(f.type))
+            return onChange(null, 'Choose a PDF, JPG or PNG file.');
+          onChange(f, null);
+        }}
+      />
+      <p id={`${id}-hint`} className="text-xs text-ink-muted">
+        {file ? `${file.name} · ${fileSize(file.size)}` : 'PDF, JPG or PNG.'}
+      </p>
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function Detail({ q }: { q: PortalQuery }) {
   const client = useQueryClient();
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
   const history = q.history ?? [];
   // Older answers (before Phase 10) have no history: fall back to the latest reply.
-  const replies = history.some((e) => e.kind === 'reply')
-    ? history.filter((e) => e.kind === 'reply')
+  const replies: {
+    id: string;
+    kind: 'reply' | 'follow_up';
+    body: string | null;
+    actor_name: string | null;
+    created_at: string;
+  }[] = history.some((e) => e.kind === 'reply' || e.kind === 'follow_up')
+    ? history
+        .filter((e) => e.kind === 'reply' || e.kind === 'follow_up')
+        .map((e) => ({ ...e, kind: e.kind as 'reply' | 'follow_up' }))
     : q.response && q.responded_at
       ? [
           {
             id: 'latest',
+            kind: 'reply',
             body: q.response,
             actor_name: q.responded_by_name,
             created_at: q.responded_at,
           },
         ]
       : [];
+  const hasReply = replies.some((r) => r.kind === 'reply');
+  const [more, setMore] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [pickerKey, setPickerKey] = useState(0);
+  const update = (updated: PortalQuery) => {
+    client.setQueryData([...queriesKey, q.id], updated);
+    void client.invalidateQueries({ queryKey: queriesKey });
+  };
+  const followUp = useMutation({
+    mutationFn: () => api.portal.queries.followUp(q.id, more),
+    onSuccess: (updated) => {
+      update(updated);
+      setMore('');
+      toast.success('Message sent', 'The college office will see it with your question.');
+    },
+  });
+  const attach = useMutation({
+    mutationFn: () => api.portal.queries.attach(q.id, file as File),
+    onSuccess: (updated) => {
+      update(updated);
+      setFile(null);
+      setPickerKey((k) => k + 1);
+      toast.success('File added');
+    },
+    onError: (e) => setFileError(errorMessage(e)),
+  });
+  const moreError =
+    followUp.error instanceof ApiClientError && followUp.error.fieldErrors.message?.[0]
+      ? followUp.error.fieldErrors.message[0]
+      : followUp.error
+        ? errorMessage(followUp.error)
+        : undefined;
   const changes = history.filter((e) => ['status', 'closed', 'reopened'].includes(e.kind));
   const close = useMutation({
     mutationFn: () => api.portal.queries.close(q.id),
@@ -289,29 +408,83 @@ function Detail({ q }: { q: PortalQuery }) {
           <CardHeader title="Your question" />
           <CardBody>
             <p className="text-sm whitespace-pre-line text-ink">{q.message}</p>
+            {q.attachments?.length ? (
+              <ul className="mt-3 space-y-2" aria-label="Your files">
+                {q.attachments.map((a) => (
+                  <li key={a.id} className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="text-ink">{a.original_name}</span>
+                    <span className="text-xs text-ink-muted">{fileSize(a.size_bytes)}</span>
+                    <DownloadButton
+                      label="Open"
+                      fileName={a.original_name}
+                      fetchFile={() => api.portal.queries.attachmentFile(a.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {q.can_attach ? (
+              <form
+                className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (file) attach.mutate();
+                }}
+              >
+                <FilePicker
+                  key={pickerKey}
+                  id="query-add-file"
+                  label="Add a file"
+                  file={file}
+                  error={fileError}
+                  onChange={(f, problem) => {
+                    setFile(f);
+                    setFileError(problem);
+                  }}
+                />
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  size="sm"
+                  loading={attach.isPending}
+                  disabled={!file}
+                >
+                  Upload
+                </Button>
+              </form>
+            ) : null}
           </CardBody>
         </Card>
         <Card>
-          <CardHeader
-            title={replies.length > 1 ? 'Replies from the college' : 'Reply from the college'}
-          />
+          <CardHeader title={hasReply ? 'Conversation' : 'Reply from the college'} />
           <CardBody>
             {replies.length ? (
               <ol className="space-y-4" aria-label="Replies">
                 {replies.map((r) => (
-                  <li key={r.id} className="border-l-2 border-line pl-3">
+                  <li
+                    key={r.id}
+                    className={
+                      r.kind === 'follow_up'
+                        ? 'border-l-2 border-brand-300 pl-3'
+                        : 'border-l-2 border-line pl-3'
+                    }
+                  >
                     <p className="text-xs text-ink-muted">
-                      {r.actor_name ?? 'College office'} · {formatDateTime(r.created_at)}
+                      {r.kind === 'follow_up'
+                        ? `You wrote (${r.actor_name ?? 'you'})`
+                        : (r.actor_name ?? 'College office')}{' '}
+                      · {formatDateTime(r.created_at)}
                     </p>
                     <p className="mt-1 text-sm whitespace-pre-line text-ink">{r.body}</p>
                   </li>
                 ))}
               </ol>
-            ) : (
-              <p className="text-sm text-ink-muted">
+            ) : null}
+            {!hasReply ? (
+              <p className="mt-2 text-sm text-ink-muted">
                 No reply yet. You will see a message in your inbox when the college answers.
               </p>
-            )}
+            ) : null}
             {changes.length ? (
               <ul className="mt-4 space-y-1 border-t border-line pt-3 text-xs text-ink-muted">
                 {changes.map((c) => (
@@ -328,16 +501,54 @@ function Detail({ q }: { q: PortalQuery }) {
             ) : null}
           </CardBody>
         </Card>
+        {(q.can_follow_up ?? q.status !== 'closed') ? (
+          <Card>
+            <CardHeader
+              title="Write again"
+              description={
+                q.status === 'resolved'
+                  ? 'Not answered fully? Your message sends the question back to the office.'
+                  : 'Add details or ask about the answer.'
+              }
+            />
+            <CardBody>
+              <form
+                className="space-y-3"
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  followUp.mutate();
+                }}
+              >
+                <TextAreaField
+                  label="Your message"
+                  value={more}
+                  rows={3}
+                  maxLength={5000}
+                  onChange={(e) => setMore(e.target.value)}
+                  error={moreError}
+                />
+                <Button type="submit" loading={followUp.isPending} disabled={!more.trim()}>
+                  Send message
+                </Button>
+              </form>
+            </CardBody>
+          </Card>
+        ) : null}
         {q.status !== 'closed' ? (
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="secondary" onClick={() => setConfirm(true)}>
               {q.response ? 'My question is answered' : 'Withdraw my question'}
             </Button>
-            <p className="text-xs text-ink-muted">
-              Need to add something? Ask a new question and mention this one.
-            </p>
           </div>
-        ) : null}
+        ) : (
+          <p className="text-sm text-ink-muted">
+            This question is closed.{' '}
+            <Link to="/queries/new" className="font-medium text-brand-700 hover:underline">
+              Ask a new question
+            </Link>
+          </p>
+        )}
       </div>
       <ConfirmDialog
         open={confirm}

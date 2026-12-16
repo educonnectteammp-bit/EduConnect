@@ -4,12 +4,14 @@ import {
   LoginPage,
   RequireAuth,
   ResetPasswordPage,
+  SignUpPage,
   AccountPage,
 } from '@educonnect/screens';
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import { AppRoot } from './AppRoot';
 import { lazyPage } from './components/lazyPage';
 import { brand } from './lib/api';
+import { env } from './lib/env';
 import { ClassRosterPage } from './pages/ClassRosterPage';
 import { MyClassesPage } from './pages/MyClassesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -20,6 +22,7 @@ import { StaffLayout } from './StaffLayout';
 import { RequireAnyPermission } from './components/RequireAnyPermission';
 import { RequireInstitution } from './components/RequireInstitution';
 import { HomePage } from './pages/HomePage';
+import { AiAdminPage } from './pages/admin/AiPage';
 
 const StudentDetailPage = lazyPage(() =>
   import('./pages/StudentDetailPage').then((m) => m.StudentDetailPage),
@@ -41,6 +44,13 @@ const AuditLogPage = lazyPage(() =>
 const ImportPage = lazyPage(() => import('./pages/admin/ImportPage').then((m) => m.ImportPage));
 const ParentDetailPage = lazyPage(() =>
   import('./pages/admin/ParentsPages').then((m) => m.ParentDetailPage),
+);
+const AccountsPage = lazyPage(() =>
+  import('./pages/admin/AccountsPage').then((m) => m.AccountsPage),
+);
+const SignupsPage = lazyPage(() => import('./pages/admin/SignupsPage').then((m) => m.SignupsPage));
+const ClassRequestsPage = lazyPage(() =>
+  import('./pages/admin/ClassRequestsPage').then((m) => m.ClassRequestsPage),
 );
 const ParentsPage = lazyPage(() => import('./pages/admin/ParentsPages').then((m) => m.ParentsPage));
 const InstitutionPage = lazyPage(() =>
@@ -182,9 +192,23 @@ export const routes: RouteObject[] = [
     element: <AppRoot />,
     errorElement: <RouteErrorPage />,
     children: [
-      { path: '/login', element: <LoginPage brand={brand} audience={AUDIENCE} /> },
+      {
+        path: '/login',
+        element: (
+          <LoginPage
+            brand={brand}
+            audience={AUDIENCE}
+            signUpPath="/signup"
+            signUpRoles={['teacher']}
+            welcomeUrl={`${env.portalAppUrl}/login`}
+          />
+        ),
+      },
       { path: '/forgot-password', element: <ForgotPasswordPage brand={brand} /> },
       { path: '/reset-password', element: <ResetPasswordPage brand={brand} /> },
+      { path: '/signup', element: <SignUpPage brand={brand} roles={['teacher']} /> },
+      // Dashboard address from the spec; the staff app's home is the teacher dashboard.
+      { path: '/teacher/dashboard', element: <Navigate to="/" replace /> },
       {
         path: '/',
         element: (
@@ -492,10 +516,44 @@ export const routes: RouteObject[] = [
             ),
           },
           {
+            path: 'ai',
+            element: (
+              <RequireAuth roles={ADMINS} permissions={['ai.manage']}>
+                <AiAdminPage />
+              </RequireAuth>
+            ),
+          },
+          {
+            path: 'signups',
+            element: (
+              <RequireAuth permissions={['signups.approve']}>
+                <SignupsPage />
+              </RequireAuth>
+            ),
+          },
+          {
+            // Students who chose their own class (A-195).
+            path: 'class-requests',
+            element: (
+              <RequireAuth roles={ADMINS} permissions={['students.manage']}>
+                <ClassRequestsPage />
+              </RequireAuth>
+            ),
+          },
+          {
             path: 'users',
             element: (
               <RequireAuth permissions={['users.read']}>
                 <UsersPage />
+              </RequireAuth>
+            ),
+          },
+          {
+            // Account Management: email verification, identity and approval (design v3).
+            path: 'accounts',
+            element: (
+              <RequireAuth roles={ADMINS} permissions={['users.read']}>
+                <AccountsPage />
               </RequireAuth>
             ),
           },

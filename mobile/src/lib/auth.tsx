@@ -21,6 +21,11 @@ interface AuthValue {
   /** Shown on the sign-in screen after the server ended the session. */
   notice: string | null;
   signIn(email: string, password: string): Promise<void>;
+  /** The account was just made and the API already returned its session (design v3). */
+  signedUp(user: CurrentUser, welcome: string): Promise<void>;
+  /** "Account Created Successfully! Welcome to EduConnect!" until the home page shows it. */
+  welcome: string | null;
+  clearWelcome(): void;
   signOut(scope?: 'local' | 'global'): Promise<void>;
   refreshUser(): Promise<void>;
 }
@@ -39,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [welcome, setWelcome] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -79,6 +85,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(signedIn);
   }, []);
 
+  const signedUp = useCallback(
+    async (newUser: CurrentUser, message: string) => {
+      setNotice(null);
+      await flushSession(); // the client already holds the tokens; keep them on the phone
+      queryClient.clear();
+      setWelcome(message);
+      setUser(newUser);
+    },
+    [queryClient],
+  );
+  const clearWelcome = useCallback(() => setWelcome(null), []);
+
   const signOut = useCallback(
     async (scope: 'local' | 'global' = 'local') => {
       await push.unregister(api(), 'signed_out').catch(() => undefined);
@@ -95,8 +113,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthValue>(
-    () => ({ ready, user, role: roleOf(user), notice, signIn, signOut, refreshUser }),
-    [ready, user, notice, signIn, signOut, refreshUser],
+    () => ({
+      ready,
+      user,
+      role: roleOf(user),
+      notice,
+      signIn,
+      signedUp,
+      welcome,
+      clearWelcome,
+      signOut,
+      refreshUser,
+    }),
+    [ready, user, notice, signIn, signedUp, welcome, clearWelcome, signOut, refreshUser],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

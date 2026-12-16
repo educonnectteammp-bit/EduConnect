@@ -1,8 +1,15 @@
 /** Parent and student screens: the same data and rules as the web portal (Phase 9). */
-import type { DashboardStudent, PublishedResultBrief } from '@educonnect/api-client';
-import { useQuery } from '@tanstack/react-query';
+import type {
+  DashboardStudent,
+  FeeCategory,
+  PortalPaymentStatus,
+  PublishedResultBrief,
+} from '@educonnect/api-client';
+import { STRINGS, dayPart } from '@educonnect/api-client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
 import {
   Badge,
   Card,
@@ -22,6 +29,8 @@ import {
 } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { config } from '@/lib/config';
+import { ChooseClassCard, MY_CLASS_KEY } from '@/screens/chooseClass';
 import {
   errorMessage,
   formatDate,
@@ -76,6 +85,7 @@ export function StudentPicker() {
 
 /** Shared loading / error / no-student handling for the dashboard-driven tabs. */
 function useStudentData() {
+  const queryClient = useQueryClient();
   const students = useStudent();
   const dashboard = useDashboard();
   const student = dashboard.data?.student ?? null;
@@ -93,6 +103,7 @@ function useStudentData() {
     refresh: () => {
       students.refetch();
       void dashboard.refetch();
+      void queryClient.invalidateQueries({ queryKey: MY_CLASS_KEY });
     },
   };
 }
@@ -131,9 +142,18 @@ export function FamilyHome() {
   const data = useStudentData();
   const { student, dashboard } = data;
   const first = user?.full_name.split(' ')[0] ?? '';
+  const days = student?.attendance.days;
+  const messages = dashboard.data?.notifications;
+  const events = dashboard.data?.events ?? [];
   return (
     <Screen refreshing={data.refreshing} onRefresh={data.refresh}>
-      <Header title={`Hello, ${first}`} subtitle={user?.institution?.name ?? 'EduConnect'} />
+      <Header
+        title={STRINGS.home.greeting(dayPart(), first)}
+        subtitle={`${
+          user?.role === 'PARENT' ? STRINGS.home.overviewParent : STRINGS.home.overviewStudent
+        } ${user?.institution?.name ?? ''}`.trim()}
+      />
+      <ChooseClassCard />
       <StudentPicker />
       {data.state !== 'ready' || !student ? (
         <Gate {...data} label="Loading your dashboard" />
@@ -159,7 +179,11 @@ export function FamilyHome() {
               icon="calendar-outline"
               label="Attendance"
               value={percent(student.attendance.overall?.percentage)}
-              detail={`Required ${student.attendance.threshold}%`}
+              detail={
+                days?.working
+                  ? `${days.present}/${days.working} days · need ${student.attendance.threshold}%`
+                  : `Required ${student.attendance.threshold}%`
+              }
               tone={attendanceTone(student.attendance)}
               onPress={() => router.navigate('/attendance')}
             />
@@ -183,6 +207,32 @@ export function FamilyHome() {
               onPress={() => router.push('/forms')}
             />
           </Row>
+          {days?.working ? (
+            <T variant="small">
+              {STRINGS.home.attendanceDays(days.working, days.present, days.absent)}
+              {days.leave ? ` · ${STRINGS.home.leaveDays(days.leave)}` : ''}
+            </T>
+          ) : null}
+          <Card title={STRINGS.home.quickActions} icon="flash-outline">
+            {student.fees.visibility === 'hidden' ? null : (
+              <ListRow
+                icon="wallet-outline"
+                title={STRINGS.actions.fees}
+                onPress={() => router.push('/fees')}
+              />
+            )}
+            <ListRow
+              icon="clipboard-outline"
+              title={STRINGS.actions.forms}
+              onPress={() => router.push('/forms')}
+            />
+            <ListRow
+              icon="chatbubbles-outline"
+              title={STRINGS.actions.askOffice}
+              subtitle="Opens the web portal"
+              onPress={() => void Linking.openURL(`${config.portalUrl}/queries/new`)}
+            />
+          </Card>
           <Card title="Coming up" icon="time-outline">
             {student.deadlines.length === 0 ? (
               <T variant="muted">Nothing due in the next few weeks.</T>
@@ -222,7 +272,49 @@ export function FamilyHome() {
                   />
                 ))
             )}
-            <ListRow title="All notices and events" onPress={() => router.push('/notices')} />
+            <ListRow title="All notices" onPress={() => router.push('/notices')} />
+          </Card>
+          <Card title={STRINGS.home.events} icon="calendar-number-outline">
+            {events.length === 0 ? (
+              <T variant="muted">{STRINGS.home.noEvents}</T>
+            ) : (
+              events
+                .slice(0, 3)
+                .map((e) => (
+                  <ListRow
+                    key={e.id}
+                    title={e.title}
+                    subtitle={`${formatDateTime(e.event_starts_at)}${
+                      e.event_venue ? ` · ${e.event_venue}` : ''
+                    }`}
+                    onPress={() => router.push({ pathname: '/notices/[id]', params: { id: e.id } })}
+                  />
+                ))
+            )}
+            <ListRow title={STRINGS.home.allEvents} onPress={() => router.push('/events')} />
+          </Card>
+          <Card
+            title={STRINGS.home.recentMessages}
+            icon="mail-outline"
+            action={
+              messages?.unread ? <Badge label={`${messages.unread} unread`} tone="brand" /> : null
+            }
+          >
+            {(messages?.items ?? []).length === 0 ? (
+              <T variant="muted">No messages yet.</T>
+            ) : (
+              messages?.items
+                .slice(0, 3)
+                .map((n) => (
+                  <ListRow
+                    key={n.id}
+                    title={n.title}
+                    subtitle={formatDateTime(n.created_at)}
+                    unread={!n.read_at}
+                    onPress={() => router.navigate('/inbox')}
+                  />
+                ))
+            )}
           </Card>
         </>
       )}
@@ -250,7 +342,7 @@ function FeeStat({ student }: { student: DashboardStudent }) {
             : 'Nothing overdue'
       }
       tone={s.overdue_count ? 'danger' : 'success'}
-      onPress={() => router.navigate('/fees')}
+      onPress={() => router.push('/fees')}
     />
   );
 }
@@ -263,95 +355,253 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   approved_leave: { label: 'Approved leave', tone: 'info' },
 };
 
-export function FamilyAttendance() {
-  const data = useStudentData();
-  const a = data.student?.attendance;
+/** Small horizontal choice chips (filters). */
+export function Chips<V extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: V;
+  options: { value: V; label: string }[];
+  onChange(value: V): void;
+}) {
+  const { c, radius } = useTheme();
   return (
-    <Screen refreshing={data.refreshing} onRefresh={data.refresh}>
-      <Header title="Attendance" subtitle={data.student?.profile.full_name} />
+    <View style={{ gap: 6 }}>
+      <T variant="label">{label}</T>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel={label}
+          style={{ flexDirection: 'row', gap: 8 }}
+        >
+          {options.map((o) => {
+            const on = o.value === value;
+            return (
+              <Pressable
+                key={o.value}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                onPress={() => onChange(o.value)}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: radius.control,
+                  borderWidth: 1,
+                  borderColor: on ? c.brand[700] : c.line,
+                  backgroundColor: on ? c.subtle : c.surface,
+                }}
+              >
+                <T variant="label" color={on ? c.brand[700] : c['ink-muted']}>
+                  {o.label}
+                </T>
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** First and last day of a month, `offset` months before the given day. */
+function monthRange(today: string, offset: number) {
+  const [y, m] = today.split('-').map(Number) as [number, number];
+  const d = new Date(y, m - 1 - offset, 1);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return {
+    from: `${ym}-01`,
+    to: `${ym}-${String(last).padStart(2, '0')}`,
+    label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}`,
+  };
+}
+
+export function FamilyAttendance() {
+  const { user } = useAuth();
+  const { selectedId } = useStudent();
+  const data = useStudentData();
+  const t = STRINGS.attendance;
+  const own = user?.role === 'STUDENT';
+  const [month, setMonth] = useState('all');
+  const [subject, setSubject] = useState('all');
+  const [status, setStatus] = useState('all');
+  const today = data.student?.attendance.today ?? new Date().toISOString().slice(0, 10);
+  const months = [0, 1, 2, 3, 4, 5].map((i) => ({ key: String(i), ...monthRange(today, i) }));
+  const range = months.find((m) => m.key === month);
+  const report = useQuery({
+    queryKey: ['portal', 'attendance', selectedId, range?.from ?? null],
+    queryFn: ({ signal }) =>
+      api().attendance.reports.student(
+        selectedId!,
+        range ? { from: range.from, to: range.to } : {},
+        signal,
+      ),
+    enabled: selectedId !== null,
+    placeholderData: (previous) => previous,
+  });
+  const refresh = () => {
+    data.refresh();
+    void report.refetch();
+  };
+  const r = report.data;
+  const threshold = r?.policy.threshold ?? 75;
+  const short = (r?.subjects ?? []).filter((s) => s.is_short);
+  const history = (r?.history ?? []).filter(
+    (h) =>
+      (subject === 'all' || h.subject_code === subject) &&
+      (status === 'all' || h.status === status),
+  );
+  return (
+    <Screen refreshing={report.isRefetching} onRefresh={refresh}>
+      <Header title={own ? t.title : 'Attendance'} subtitle={data.student?.profile.full_name} />
       <StudentPicker />
-      {data.state !== 'ready' || !a ? (
+      {data.state !== 'ready' ? (
         <Gate {...data} label="Loading attendance" />
-      ) : !a.overall ? (
-        <EmptyState
-          icon="calendar-outline"
-          title="No attendance recorded yet"
-          detail="Lectures appear here once teachers mark them."
-        />
+      ) : report.isPending ? (
+        <LoadingCards label="Loading attendance" />
+      ) : report.error || !r ? (
+        <ErrorState message={errorMessage(report.error)} onRetry={refresh} />
       ) : (
         <>
-          <Card>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <T variant="number">{percent(a.overall.percentage)}</T>
-              <Badge
-                label={a.is_short ? 'Below required' : 'On track'}
-                tone={a.is_short ? 'danger' : 'success'}
-              />
-            </Row>
-            <Meter
-              value={a.overall.percentage}
-              target={a.threshold}
-              label={`Overall attendance ${percent(a.overall.percentage)}, required ${a.threshold}%`}
-              tone={a.is_short ? 'danger' : undefined}
+          <Chips
+            label={t.month}
+            value={month}
+            onChange={setMonth}
+            options={[
+              { value: 'all', label: 'Whole semester' },
+              ...months.map((m) => ({ value: m.key, label: m.label })),
+            ]}
+          />
+          {!r.overall || r.overall.counted + r.overall.approved_leave === 0 ? (
+            <EmptyState
+              icon="calendar-outline"
+              title="No attendance recorded"
+              detail="Lectures appear here once teachers mark them."
             />
-            <T variant="small">
-              {a.overall.attended} of {a.overall.counted} lectures · required {a.threshold}%
-            </T>
-          </Card>
-          {a.short_subjects.length ? (
-            <StatusNote
-              tone="warning"
-              icon="warning-outline"
-              title="Below the required attendance in"
-              detail={a.short_subjects
-                .map((s) => `${s.name} (${percent(s.percentage)})`)
-                .join(', ')}
-            />
-          ) : null}
-          <Card title="Subject-wise" icon="book-outline">
-            {a.subjects.map((s, i) => (
-              <View key={s.id} style={{ gap: 6 }}>
-                {i ? <Divider /> : null}
-                <Row style={{ justifyContent: 'space-between', gap: 8 }}>
-                  <T variant="body" style={{ flex: 1 }}>
-                    {s.name}
-                  </T>
-                  <T variant="label" color={s.is_short ? undefined : undefined}>
-                    {percent(s.percentage)}
-                  </T>
+          ) : (
+            <>
+              {r.overall.is_short || short.length ? (
+                <StatusNote
+                  tone="danger"
+                  icon="warning-outline"
+                  title={own ? t.belowLimit : t.belowLimitFor(r.student.full_name)}
+                  detail={[
+                    t.currentAndRequired(r.overall.percentage, threshold),
+                    short.length
+                      ? t.subjectsBelow(
+                          short.map((s) => `${s.code} (${percent(s.percentage)})`).join(', '),
+                        )
+                      : '',
+                    t.guidance,
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                />
+              ) : null}
+              <Card>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <T variant="number">{percent(r.overall.percentage)}</T>
+                  <Badge
+                    label={r.overall.is_short ? 'Below required' : 'On track'}
+                    tone={r.overall.is_short ? 'danger' : 'success'}
+                  />
                 </Row>
                 <Meter
-                  value={s.percentage}
-                  target={a.threshold}
-                  label={`${s.name} ${percent(s.percentage)}`}
-                  tone={s.is_short ? 'danger' : undefined}
+                  value={r.overall.percentage}
+                  target={threshold}
+                  label={`Overall attendance ${percent(r.overall.percentage)}, required ${threshold}%`}
+                  tone={r.overall.is_short ? 'danger' : undefined}
                 />
+                {r.days?.working ? (
+                  <T variant="body">
+                    {STRINGS.home.attendanceDays(r.days.working, r.days.present, r.days.absent)}
+                    {r.days.leave ? ` · ${STRINGS.home.leaveDays(r.days.leave)}` : ''}
+                  </T>
+                ) : null}
                 <T variant="small">
-                  {s.attended} of {s.counted} lectures
+                  {r.overall.attended} of {r.overall.counted} lectures · required {threshold}%
                 </T>
-              </View>
-            ))}
-          </Card>
-          <Card title="Recent lectures" icon="time-outline">
-            {a.recent.length === 0 ? (
-              <T variant="muted">No recent lectures.</T>
+              </Card>
+              <Card title="Subject-wise" icon="book-outline">
+                {r.subjects.map((s, i) => (
+                  <View key={s.id} style={{ gap: 6 }}>
+                    {i ? <Divider /> : null}
+                    <Row style={{ justifyContent: 'space-between', gap: 8 }}>
+                      <T variant="body" style={{ flex: 1 }}>
+                        {s.code} · {s.name}
+                      </T>
+                      <T variant="label">{percent(s.percentage)}</T>
+                    </Row>
+                    <Meter
+                      value={s.percentage}
+                      target={threshold}
+                      label={`${s.name} ${percent(s.percentage)}`}
+                      tone={s.is_short ? 'danger' : undefined}
+                    />
+                    <T variant="small">
+                      {s.attended} of {s.counted} lectures · {t.missed(s.absent)}
+                    </T>
+                  </View>
+                ))}
+              </Card>
+            </>
+          )}
+          <Card title="Day by day" icon="time-outline">
+            <Chips
+              label="Subject"
+              value={subject}
+              onChange={setSubject}
+              options={[
+                { value: 'all', label: 'All' },
+                ...r.subjects.map((s) => ({ value: s.code, label: s.code })),
+              ]}
+            />
+            <Chips
+              label="Status"
+              value={status}
+              onChange={setStatus}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'present', label: 'Present' },
+                { value: 'absent', label: 'Absent' },
+                { value: 'approved_leave', label: 'Leave' },
+              ]}
+            />
+            {history.length === 0 ? (
+              <T variant="muted">{t.noMatch}</T>
             ) : (
-              a.recent
-                .slice(0, 15)
+              history
+                .slice(0, 60)
                 .map((e) => (
                   <ListRow
                     key={`${e.session_id}`}
                     title={`${e.subject_code} · Period ${e.period_no}`}
                     subtitle={formatDate(e.session_date)}
                     right={
-                      <Badge
-                        label={STATUS[e.status]?.label ?? sentence(e.status)}
-                        tone={STATUS[e.status]?.tone ?? 'neutral'}
-                      />
+                      e.session_status === 'cancelled' ? (
+                        <Badge label="Cancelled" tone="neutral" />
+                      ) : (
+                        <Badge
+                          label={STATUS[e.status]?.label ?? sentence(e.status)}
+                          tone={STATUS[e.status]?.tone ?? 'neutral'}
+                        />
+                      )
                     }
                   />
                 ))
             )}
+          </Card>
+          <Card title={t.howTitle} icon="information-circle-outline">
+            {t.how(r.policy.leave_policy, threshold, r.policy.min_sessions).map((line) => (
+              <T key={line} variant="small">
+                • {line}
+              </T>
+            ))}
           </Card>
         </>
       )}
@@ -373,6 +623,17 @@ export function FamilyResults() {
     data.refresh();
     void results.refetch();
   };
+  const t = STRINGS.results;
+  const [year, setYear] = useState('all');
+  const [semester, setSemester] = useState('all');
+  const all = results.data?.results ?? [];
+  const years = [...new Set(all.map((x) => x.academic_year))];
+  const semesters = [...new Set(all.map((x) => x.semester_number))].sort((a, b) => a - b);
+  const shown = all.filter(
+    (x) =>
+      (year === 'all' || x.academic_year === year) &&
+      (semester === 'all' || String(x.semester_number) === semester),
+  );
   return (
     <Screen refreshing={results.isRefetching} onRefresh={refresh}>
       <Header title="Results" subtitle={data.student?.profile.full_name} />
@@ -402,14 +663,38 @@ export function FamilyResults() {
             </Row>
           ) : null}
           <Card title="Published results" icon="ribbon-outline">
-            {results.data.results.length === 0 ? (
+            {all.length > 1 ? (
+              <>
+                <Chips
+                  label={t.academicYear}
+                  value={year}
+                  onChange={setYear}
+                  options={[
+                    { value: 'all', label: t.allYears },
+                    ...years.map((y) => ({ value: y, label: y })),
+                  ]}
+                />
+                <Chips
+                  label={t.semester}
+                  value={semester}
+                  onChange={setSemester}
+                  options={[
+                    { value: 'all', label: t.allSemesters },
+                    ...semesters.map((n) => ({ value: String(n), label: t.semesterN(n) })),
+                  ]}
+                />
+              </>
+            ) : null}
+            {all.length === 0 ? (
               <EmptyState
                 icon="ribbon-outline"
                 title="No results published yet"
                 detail="Results appear here when the college publishes them."
               />
+            ) : shown.length === 0 ? (
+              <T variant="muted">{t.noMatch}</T>
             ) : (
-              results.data.results.map((r) => (
+              shown.map((r) => (
                 <ResultRow key={r.examination_id} result={r} studentId={selectedId!} />
               ))
             )}
@@ -522,12 +807,43 @@ const FEE_STATUS: Record<string, { label: string; tone: Tone }> = {
   cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
 
+const CATEGORY_WORD: Partial<Record<FeeCategory, string>> = {
+  tuition: 'Tuition',
+  exam: 'Examination',
+  laboratory: 'Laboratory',
+  development: 'Development',
+  library: 'Library',
+  hostel: 'Hostel',
+  transport: 'Transport',
+  other: 'Other',
+};
+
+const PAYMENT_TONE: Record<PortalPaymentStatus, Tone> = {
+  paid: 'success',
+  pending: 'warning',
+  failed: 'danger',
+  refunded: 'neutral',
+};
+
 export function FamilyFees() {
+  const { selectedId } = useStudent();
   const data = useStudentData();
   const fees = data.student?.fees;
+  const t = STRINGS.fees;
+  // The full fee view: breakdown by category and every payment (S-35, S-37).
+  const full = useQuery({
+    queryKey: ['portal', 'fees', selectedId],
+    queryFn: ({ signal }) => api().fees.portal.student(selectedId!, signal),
+    enabled: selectedId !== null && fees?.visibility === 'full',
+  });
+  const view = full.data?.visibility === 'full' ? full.data : null;
+  const refresh = () => {
+    data.refresh();
+    void full.refetch();
+  };
   return (
-    <Screen refreshing={data.refreshing} onRefresh={data.refresh}>
-      <Header title="Fees" subtitle={data.student?.profile.full_name} />
+    <Screen edges={[]} refreshing={data.refreshing} onRefresh={refresh}>
+      {data.student ? <T variant="muted">{data.student.profile.full_name}</T> : null}
       <StudentPicker />
       {data.state !== 'ready' || !fees ? (
         <Gate {...data} label="Loading fees" />
@@ -599,29 +915,54 @@ export function FamilyFees() {
               ))
             )}
           </Card>
-          <Card title="Recent payments" icon="checkmark-done-outline">
-            {fees.recent_payments.length === 0 ? (
+          {view?.by_category?.length ? (
+            <Card title={t.breakdown} icon="pie-chart-outline">
+              {view.by_category.map((g) => (
+                <ListRow
+                  key={g.category}
+                  title={CATEGORY_WORD[g.category] ?? sentence(g.category)}
+                  subtitle={`${t.total} ${formatMoney(g.total)} · ${t.paid} ${formatMoney(g.paid)}`}
+                  right={<T variant="label">{formatMoney(g.balance)}</T>}
+                  accessibilityLabel={`${CATEGORY_WORD[g.category] ?? g.category}: ${t.total} ${formatMoney(g.total)}, ${t.paid} ${formatMoney(g.paid)}, ${t.outstanding} ${formatMoney(g.balance)}`}
+                />
+              ))}
+            </Card>
+          ) : null}
+          <Card title="Payment history" icon="checkmark-done-outline">
+            {full.isPending && fees.visibility === 'full' ? (
+              <LoadingCards label="Loading payments" count={1} />
+            ) : !view || view.payments.length === 0 ? (
               <T variant="muted">No payments recorded yet.</T>
             ) : (
-              fees.recent_payments.map((p) => (
-                <ListRow
-                  key={p.id}
-                  title={`${formatMoney(p.amount)} · ${p.fee_name}`}
-                  subtitle={`Receipt ${p.receipt_no} · ${formatDate(p.paid_at)} · ${sentence(p.method)}`}
-                  right={
-                    p.status !== 'verified' ? (
-                      <Badge label={sentence(p.status)} tone="warning" />
-                    ) : null
-                  }
-                  onPress={() =>
-                    router.push({
-                      pathname: '/receipt/[id]',
-                      params: { id: p.id, no: p.receipt_no },
-                    })
-                  }
-                  accessibilityLabel={`Payment of ${formatMoney(p.amount)} for ${p.fee_name}, receipt ${p.receipt_no}. Open the receipt`}
-                />
-              ))
+              view.payments.map((p) => {
+                const word = p.payment_status ?? 'paid';
+                const canOpen = p.has_receipt ?? word === 'paid';
+                return (
+                  <ListRow
+                    key={p.id}
+                    title={`${formatMoney(p.amount)} · ${p.fee_name}`}
+                    subtitle={[
+                      formatDate(p.paid_at),
+                      sentence(p.method),
+                      p.reference_no ? `Ref. ${p.reference_no}` : `Receipt ${p.receipt_no}`,
+                      canOpen ? '' : t.noReceipt,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    right={<Badge label={t.paymentStatus[word]} tone={PAYMENT_TONE[word]} />}
+                    onPress={
+                      canOpen
+                        ? () =>
+                            router.push({
+                              pathname: '/receipt/[id]',
+                              params: { id: p.id, no: p.receipt_no },
+                            })
+                        : undefined
+                    }
+                    accessibilityLabel={`Payment of ${formatMoney(p.amount)} for ${p.fee_name}, ${t.paymentStatus[word]}.${canOpen ? ' Open the receipt' : ` ${t.paymentStatusHint[word]}`}`}
+                  />
+                );
+              })
             )}
           </Card>
         </>

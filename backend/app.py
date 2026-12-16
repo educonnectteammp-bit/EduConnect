@@ -17,10 +17,14 @@ from database import Database
 from middleware import init_cors, init_request_context, init_security_headers
 from middleware.rate_limit import RateLimiter
 from routes import register_blueprints
+from services.ai.groq_client import ChatClient
+from services.ai.groq_client import build_client as build_ai_client
 from services.auth.provider import AuthProvider
 from services.auth.supabase import SupabaseAuthProvider
 from services.auth.tokens import TokenVerifier
 from services.background import start_background_jobs
+from services.email_codes import Mailer, provider_mailer
+from services.notifications.providers import build_providers
 from services.storage import StorageBackend, build_storage
 from utils.errors import register_error_handlers
 from utils.logging import configure_logging
@@ -52,6 +56,8 @@ def create_app(
     auth_provider: AuthProvider | None = None,
     token_verifier: TokenVerifier | None = None,
     storage: StorageBackend | None = None,
+    account_mailer: Mailer | None = None,
+    ai_client: ChatClient | None = None,
 ) -> Flask:
     """Build the app. Tests inject a fake auth provider and its token verifier, and may
     inject a file storage backend."""
@@ -86,6 +92,12 @@ def create_app(
     app.extensions["token_verifier"] = token_verifier
     app.extensions["rate_limiter"] = RateLimiter(settings.ratelimit_storage_uri)
     app.extensions["storage"] = storage or build_storage(settings)
+    # Sign-up codes and account notices go out at once (not through the notification queue).
+    app.extensions["account_mailer"] = account_mailer or provider_mailer(
+        build_providers(settings).email
+    )
+    # EduConnect AI (S-81): None until GROQ_API_KEY and GROQ_MODEL are set. Tests inject one.
+    app.extensions["ai_client"] = ai_client or build_ai_client(settings)
     atexit.register(database.close)
 
     init_request_context(app)
@@ -94,7 +106,9 @@ def create_app(
     register_error_handlers(app)
     register_blueprints(app, settings)
     # Free hosting without workers/cron: jobs run in a thread here (ADR-054).
-    app.extensions["background"] = None if settings.testing else start_background_jobs(settings)
+    app.extensions["background"] = (
+        None if settings.testing else start_background_jobs(settings, app.app_context)
+    )
 
     logger.info(
         "app_started",

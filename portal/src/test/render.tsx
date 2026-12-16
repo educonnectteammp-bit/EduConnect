@@ -84,6 +84,11 @@ function makeUser(role: Role, overrides: Partial<CurrentUser> = {}): CurrentUser
     student_id: role === 'STUDENT' ? 'student-1' : null,
     parent_id: role === 'PARENT' ? 'parent-1' : null,
     permissions: [],
+    email_verified: true,
+    email_verified_at: '2026-01-05T09:00:00Z',
+    pending_email: null,
+    limited: false,
+    signup: null,
     ...overrides,
   };
 }

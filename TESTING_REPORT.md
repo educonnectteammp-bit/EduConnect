@@ -121,10 +121,12 @@ DBM, division A, 12 Dec 2026, lecture 1: Demo Student One absent (remark "Produc
 
 | Integration | Status |
 | --- | --- |
-| Email (Brevo) | **Not set up.** No API key; email deliveries are skipped with reason `provider_disabled` (114 so far). Not working until a real delivery test succeeds |
-| WhatsApp (Meta) | **Not set up.** Channel off for the college; deliveries skipped with `college_channel_off` |
+| Email (Brevo) | **Configured 13 Dec, not yet proven.** Sender verified, API key and webhook on Render, API started with them, webhook refuses requests without the token (401). No email has been sent: email is switched off for both demo colleges because every demo address is undeliverable (`@educonnect.test`). Not working until a real delivery test succeeds |
+| Password-reset email (Supabase via Brevo SMTP) | **Configured 13 Dec, not yet proven.** Custom SMTP saved (Brevo relay, verified sender, SMTP key "Supabase auth" active, unused); reset template links to the EduConnect reset page with the token hash. Not tested: every account has an undeliverable `@educonnect.test` address |
+| WhatsApp (Meta) | **Pass, 16 Dec.** Test number, permanent system-user token and app secret on Render; the webhook is verified by Meta and refuses a wrong verify token (403) and an unsigned post (401). All 13 templates approved by Meta (10 Utility, 3 Marketing) and marked approved in EduConnect by admin → Check WhatsApp approval. WhatsApp switched on for DEMO-POLY only; parent1 set the owner's verified test number and opted in from the portal. One approved test (`exam_result_published`, notification `e536e51b…`) was accepted by Meta on the first attempt and arrived on the phone. The first try (`de479201…`) failed with #133010 "Account not registered" until the test number was registered (`/register` with a two-step PIN). Delivery status stays "accepted": while the Meta app is unpublished only test webhooks are sent, so delivered/read updates do not arrive |
 | Delivery webhooks | Not testable until the providers are set up; both endpoints currently refuse every request (503) |
-| Push (Expo) and Android build | **Not done.** Needs EAS project, Firebase and a signed build |
+| Android app (signed APK) | **Pass.** EAS build `d725fe06` (preview profile, 1.0.0 build 1, keystore held by EAS) in `@educonnectteammps-team/educonnect`; build log shows the production API and portal, the Firebase file and `pushConfigured: true`. Installed on an Android phone (model 23124RN87I); parent1 signed in through the production API (06:56 UTC) |
+| Push (Expo + FCM V1) | **Pass.** After the user switched push on in the app, the phone registered (Android, Expo token, 07:01 UTC). One approved test message to parent1 (`system_push_test`, notification `a5574ea5…`): email and WhatsApp skipped (`college_channel_off`), push accepted by Expo on the first attempt, the notification arrived on the phone, and tapping it opened the message in the app's Inbox. The delivery log keeps showing "accepted": Expo receipts are not polled by design (register A‑131), so push never shows as delivered there |
 | In-app inbox | Pass: fee reminders, payment confirmation and result messages arrived |
 
 Dashboard note: "Failed notifications 108" is correct. Those messages went to the
@@ -135,20 +137,22 @@ email and WhatsApp are off, so nobody was reached.
 
 | Id | Severity | Finding | Proposed action |
 | --- | --- | --- | --- |
-| F‑1 | Medium | Publishing results took 11.95 s on the server against a 15 s client limit. A larger college would exceed it: the dashboard would say "The server took too long to respond" while the publish succeeds. Cause: about 165 one-by-one database statements (53 results, 56 messages, 56 recipients), each waiting ~70 ms for Supabase in Mumbai | **Fixed in code, not yet deployed** (section 10) |
+| F‑1 | Medium | Publishing results took 11.95 s on the server against a 15 s client limit. A larger college would exceed it: the dashboard would say "The server took too long to respond" while the publish succeeds. Cause: about 165 one-by-one database statements (53 results, 56 messages, 56 recipients), each waiting ~70 ms for Supabase in Mumbai | **Fixed and deployed** 13 Dec 2026 (section 10); publish time to re-measure on the next real publication |
 | F‑2 | Low | One publish attempt failed with "Could not reach the EduConnect server" (a network failure, not a timeout) before reaching the API: no server log, nothing written | Watch for repeats; retrying was safe, and a second publish is refused (409) |
 | F‑3 | Low | Attendance badge stays "Not taken yet" after saving until reload | Refresh the session state after a successful save |
 | F‑4 | High before launch | Demo accounts with a known password, including a super admin, on the public site | Delete demo data and accounts, then run `tasks.bootstrap_admin` |
 | F‑5 | Info | Demo form "Scholarship documents" has no fields | None (demo data) |
-| F‑6 | Low | Two backend tests (`test_fee_reports_add_up_to_the_ledger`, `test_dashboard_counts_log_and_report`) fail when run just after midnight IST, with and without the F‑1 change. Cause not yet found: the daily delivery statistics already convert to the college's time zone, so it may be the tests' own timestamps or another date comparison | Diagnose: re-run after 05:30 IST, then find which date comparison crosses the IST/UTC boundary; fix the code if a college would see wrong figures, otherwise the tests |
+| F‑6 | Low | Two backend tests (`test_fee_reports_add_up_to_the_ledger`, `test_dashboard_counts_log_and_report`) fail when run just after midnight IST, with and without the F‑1 change. All three pass when re-run at 10:45 IST, so the failure depends on the time of day. Cause not yet found: the daily delivery statistics already convert to the college's time zone, so it may be the tests' own timestamps or another date comparison | Diagnose: then find which date comparison crosses the IST/UTC boundary; fix the code if a college would see wrong figures, otherwise the tests |
 
 ## 9. Not covered by this run
 
-Teacher and student roles in the UI, signed-in pages at phone width, parent upload
-through a form, email, WhatsApp, delivery webhooks, push notifications and the Android
-build. Each is listed above with its reason.
+Teacher and student roles in the UI, signed-in pages at phone width in a browser,
+parent upload through a form, a real email (Brevo and password reset are configured but
+every address is a demo `.test` address), and delivery webhooks with real traffic
+(WhatsApp status updates need a published Meta app). Push notifications and the Android
+APK were tested on 13 December and WhatsApp on 16 December (section 7). Each item is listed above with its reason.
 
-## 10. Fix for F‑1 (13 December 2026, not yet deployed)
+## 10. Fix for F‑1 (deployed 13 December 2026)
 
 * `backend/services/result_service.py`: results, messages and message recipients are
   written with pipelined `executemany` batches instead of one statement per row. The
@@ -166,7 +170,10 @@ build. Each is listed above with its reason.
   `test_dashboard_counts_log_and_report`), and both fail identically with the original
   `result_service.py`, so they are not caused by this change. Both compare
   against "today" and the run was just after midnight IST; the cause is not yet found
-  (finding F‑6). The integration journey test failed once and passed on the re-run.
-* To take effect: commit and push, then **Manual Deploy** on Render (the API) and let
-  Vercel rebuild the staff dashboard. The publish time should then be re-measured on the
-  next real publication.
+  (finding F‑6). The integration journey test failed once and passed on the re-run. At
+  10:45 IST all three passed.
+* Deployed: commit `5c3eeb3`. Vercel rebuilt the staff dashboard (the live bundle's
+  publish call carries the 60 s limit). Render manual deploy at 10:43 am IST: "Deploy
+  succeeded"; readiness ok, 21 of 21 migrations, none pending; the new instance took over
+  the background jobs at 05:15:07 UTC, one minute after starting. The publish time has
+  not been re-measured in production: that needs a real publication.

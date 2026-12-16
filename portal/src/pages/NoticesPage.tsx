@@ -110,13 +110,13 @@ export function NoticesPage() {
     <>
       <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Notices' }]} />
       <PageHeader
-        title="Notices and events"
+        title="Notices"
         description="Announcements, college notices, examination schedules and events from the college."
       />
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <NoticeFeed basePath="/notices" />
         <div className="flex flex-col gap-6">
-          <EventList basePath="/notices" />
+          <EventList basePath="/events" />
           <Inbox />
         </div>
       </div>

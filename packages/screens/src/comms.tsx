@@ -4,6 +4,7 @@ import {
   type ExamTimetable,
   type NoticeDetail,
   type SubmissionEvent,
+  STRINGS,
 } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import {
@@ -209,6 +210,16 @@ export function NoticeContent({ notice }: { notice: NoticeDetail }) {
               <span className="inline-flex items-center gap-2">
                 <MapPin className="size-4" aria-hidden />
                 {notice.event_venue}
+              </span>
+            ) : null}
+            {notice.event_organizer ? (
+              <span>
+                {STRINGS.events.organizer}: {notice.event_organizer}
+              </span>
+            ) : null}
+            {notice.event_registration ? (
+              <span className="whitespace-pre-line">
+                {STRINGS.events.registration}: {notice.event_registration}
               </span>
             ) : null}
           </span>

@@ -61,6 +61,14 @@ export default defineConfig({
         `${python} -m tasks.local_demo --port 5066 --server ${server} ` +
         `--staff-url ${STAFF} --portal-url ${PORTAL}`,
       cwd: '../backend',
+      // EduConnect AI is "set up" with a placeholder that points nowhere, so the journeys
+      // never call Groq (they ask only what the backend answers itself) and never use a
+      // real key from backend/.env.
+      env: {
+        GROQ_API_KEY: 'e2e-placeholder-not-a-key',
+        GROQ_MODEL: 'e2e-model',
+        GROQ_BASE_URL: 'http://127.0.0.1:9/v1',
+      },
       url: `${API}/api/v1/health`,
       reuseExistingServer: false,
       timeout: 180_000,

@@ -25,6 +25,7 @@ CATEGORY_LABELS = {
     "exam": "Results and examinations",
     "form": "Forms",
     "announcement": "Announcements and events",
+    "account": "Account and sign-up",
 }
 STUDENT_CATEGORIES = ("exam", "form", "announcement")
 
@@ -142,6 +143,28 @@ TRIGGERS: dict[str, Trigger] = {
             staff_email=True,
             whatsapp_needs_priority=True,
         ),
+        # Self sign-up (ADR-055). Applicants are addressed by their login, so the
+        # staff rule applies to them too; email is the only external channel.
+        Trigger(
+            "account_decision",
+            "Sign-up and parent link decisions",
+            "An applicant's account is approved or rejected, or a parent's request to be "
+            "linked to a student is decided.",
+            "account",
+            ("email",),
+            student_email=True,
+            staff_email=True,
+        ),
+        Trigger(
+            "signup_received",
+            "New sign-up to review",
+            "An applicant verified their email, or a parent asked to be linked to a "
+            "student. In-app only unless the college switches email on.",
+            "account",
+            (),
+            student_email=False,
+            staff_email=True,
+        ),
     )
 }
 
@@ -257,7 +280,7 @@ TEMPLATES: dict[str, TemplateCode] = {
                 "educonnect_attendance_shortage",
                 "Dear {{1}}, this is to inform you that your child {{2}} currently has {{3}}% "
                 "attendance in {{4}}. The required attendance percentage is {{5}}%. Please "
-                "contact the college for further information. - {{6}}",
+                "contact the college for further information. - {{6}} via EduConnect.",
                 (
                     "parent_name",
                     "student_name",
@@ -313,7 +336,7 @@ TEMPLATES: dict[str, TemplateCode] = {
             whatsapp=WhatsAppSuggestion(
                 "educonnect_fee_pending",
                 "Dear {{1}}, the {{2}} for {{3}} was due on {{4}}. Amount outstanding: {{5}}. "
-                "Please pay at the college office. - {{6}}",
+                "Please pay at the college office. - {{6}} via EduConnect.",
                 (
                     "parent_name",
                     "fee_name",
@@ -353,7 +376,7 @@ TEMPLATES: dict[str, TemplateCode] = {
             whatsapp=WhatsAppSuggestion(
                 "educonnect_result_published",
                 "Dear {{1}}, the result of {{2}} for {{3}} is published: {{4}}. The "
-                "subject-wise marks are in the EduConnect portal. - {{5}}",
+                "subject-wise marks are in the EduConnect portal. - {{5}} via EduConnect.",
                 (
                     "recipient_name",
                     "examination_name",
@@ -373,7 +396,8 @@ TEMPLATES: dict[str, TemplateCode] = {
             whatsapp=WhatsAppSuggestion(
                 "educonnect_result_revised",
                 "Dear {{1}}, the result of {{2}} for {{3}} has been revised after a correction "
-                "of marks: {{4}}. The details are in the EduConnect portal. - {{5}}",
+                "of marks: {{4}}. The details are in the EduConnect portal. - {{5}} via "
+                "EduConnect.",
                 (
                     "recipient_name",
                     "examination_name",
@@ -393,7 +417,7 @@ TEMPLATES: dict[str, TemplateCode] = {
             whatsapp=WhatsAppSuggestion(
                 "educonnect_form_assigned",
                 'Dear {{1}}, a new form "{{2}}" for {{3}} is ready to fill in. Closing date: '
-                "{{4}}. Please submit it in EduConnect. - {{5}}",
+                "{{4}}. Please submit it in EduConnect. - {{5}} via EduConnect.",
                 ("recipient_name", "form_title", "student_name", "due_date", "college_name"),
             ),
         ),
@@ -411,7 +435,7 @@ TEMPLATES: dict[str, TemplateCode] = {
             whatsapp=WhatsAppSuggestion(
                 "educonnect_form_incomplete",
                 'Dear {{1}}, the form "{{2}}" for {{3}} is not complete yet. Closing date: '
-                "{{4}}. Please submit it in EduConnect. - {{5}}",
+                "{{4}}. Please submit it in EduConnect. - {{5}} via EduConnect.",
                 ("recipient_name", "form_title", "student_name", "due_date", "college_name"),
             ),
         ),
@@ -436,7 +460,7 @@ TEMPLATES: dict[str, TemplateCode] = {
             whatsapp=WhatsAppSuggestion(
                 "educonnect_form_overdue",
                 'Dear {{1}}, the form "{{2}}" for {{3}} was due on {{4}} and is not complete. '
-                "It can still be submitted, marked late. - {{5}}",
+                "It can still be submitted, marked late. - {{5}} via EduConnect.",
                 ("recipient_name", "form_title", "student_name", "due_date", "college_name"),
             ),
         ),
@@ -450,7 +474,7 @@ TEMPLATES: dict[str, TemplateCode] = {
             whatsapp=WhatsAppSuggestion(
                 "educonnect_form_correction",
                 'Dear {{1}}, the form "{{2}}" for {{3}} was returned for correction: {{4}}. '
-                "Please submit it again in EduConnect. - {{5}}",
+                "Please submit it again in EduConnect. - {{5}} via EduConnect.",
                 ("recipient_name", "form_title", "student_name", "review_remarks", "college_name"),
             ),
         ),
@@ -499,7 +523,8 @@ TEMPLATES: dict[str, TemplateCode] = {
             featured=True,
             whatsapp=WhatsAppSuggestion(
                 "educonnect_announcement",
-                "Dear {{1}}, {{2}} from {{3}}: {{4}}. Please read it in EduConnect.",
+                "Dear {{1}}, {{2}} from {{3}}: {{4}}. Please open the EduConnect app or portal "
+                "to read the full message from the college.",
                 ("recipient_name", "announcement_kind", "college_name", "announcement_title"),
             ),
         ),
@@ -512,7 +537,8 @@ TEMPLATES: dict[str, TemplateCode] = {
             "{{message_body}}\n\nRead it in full in EduConnect.",
             whatsapp=WhatsAppSuggestion(
                 "educonnect_academic_update",
-                "Dear {{1}}, academic update from {{2}}: {{3}}. Please read it in EduConnect.",
+                "Dear {{1}}, academic update from {{2}}: {{3}}. Please open the EduConnect app "
+                "or portal to read the full message from the college.",
                 ("recipient_name", "college_name", "announcement_title"),
             ),
         ),
@@ -525,7 +551,8 @@ TEMPLATES: dict[str, TemplateCode] = {
             GENERIC_BODY,
             whatsapp=WhatsAppSuggestion(
                 "educonnect_event_reminder",
-                "Reminder: {{1}} starts on {{2}} at {{3}}. - {{4}}",
+                "Reminder: {{1}} starts on {{2}} at {{3}}. Please plan to attend on time and "
+                "check EduConnect for any changes. - {{4}} via EduConnect.",
                 ("announcement_title", "event_date", "event_venue", "college_name"),
             ),
         ),
@@ -538,8 +565,8 @@ TEMPLATES: dict[str, TemplateCode] = {
             "{{message_body}}",
             whatsapp=WhatsAppSuggestion(
                 "educonnect_schedule_changed",
-                "Dear {{1}}, {{2}} has changed: now on {{3}} at {{4}}. Please check "
-                "EduConnect. - {{5}}",
+                "Dear {{1}}, {{2}} has changed: it is now on {{3}} at {{4}}. Please check "
+                "EduConnect for the updated details. - {{5}} via EduConnect.",
                 (
                     "recipient_name",
                     "announcement_title",
@@ -560,7 +587,8 @@ TEMPLATES: dict[str, TemplateCode] = {
             "{{exam_time}}, at {{venue}}." + _SIGN,
             whatsapp=WhatsAppSuggestion(
                 "educonnect_exam_timetable",
-                "Dear {{1}}, the {{2}} paper of {{3}} is now on {{4}}, {{5}}, at {{6}}. - {{7}}",
+                "Dear {{1}}, the {{2}} paper of {{3}} is now on {{4}}, {{5}}, at {{6}}. Please "
+                "note the new date and time in your exam schedule. - {{7}} via EduConnect.",
                 (
                     "recipient_name",
                     "subject_name",
@@ -571,6 +599,54 @@ TEMPLATES: dict[str, TemplateCode] = {
                     "college_name",
                 ),
             ),
+        ),
+        TemplateCode(
+            "signup_approved",
+            "account_decision",
+            "Account approved",
+            (),
+            GENERIC_SUBJECT,
+            GENERIC_BODY + "\n\nSign in at {{portal_url}}" + _SIGN,
+        ),
+        TemplateCode(
+            "signup_rejected",
+            "account_decision",
+            "Application not approved",
+            (),
+            GENERIC_SUBJECT,
+            GENERIC_BODY + _SIGN,
+        ),
+        TemplateCode(
+            "signup_needs_info",
+            "account_decision",
+            "College needs more information",
+            (),
+            GENERIC_SUBJECT,
+            GENERIC_BODY + _SIGN,
+        ),
+        TemplateCode(
+            "link_approved",
+            "account_decision",
+            "Parent link approved",
+            (),
+            GENERIC_SUBJECT,
+            GENERIC_BODY + "\n\n{{portal_url}}" + _SIGN,
+        ),
+        TemplateCode(
+            "link_rejected",
+            "account_decision",
+            "Parent link not approved",
+            (),
+            GENERIC_SUBJECT,
+            GENERIC_BODY + _SIGN,
+        ),
+        TemplateCode(
+            "signup_received",
+            "signup_received",
+            "New sign-up to review",
+            (),
+            GENERIC_SUBJECT,
+            GENERIC_BODY + "\n\n{{portal_url}}",
         ),
     )
 }

@@ -1,5 +1,6 @@
 import type {
   ContactChangeRow,
+  CorrectionField,
   PortalDashboard,
   PortalProfile,
   PortalQueries,
@@ -54,6 +55,7 @@ import type {
   GuardianLinkInput,
   ImportReport,
   ImportResult,
+  InboxCategory,
   InboxNotification,
   InstitutionDetail,
   InstitutionSettings,
@@ -173,6 +175,49 @@ import type {
   SyncResult,
 } from './comms-types';
 import type { AuthTokens, SessionStore } from './session';
+import type {
+  LinkRequest,
+  LinkRequestStatus,
+  MyLinkRequest,
+  ResetPasswordResult,
+  SignupApplication,
+  ClassChoice,
+  ClassRequest,
+  MyClass,
+  MyClassRequest,
+  SignupApproval,
+  SignupCollege,
+  SignupRequest,
+  SignupRequestStatus,
+  SignupRole,
+  SignupSettings,
+  SignupCreated,
+  SignupSummary,
+  AccountFilters,
+  AccountRow,
+  EmailLinkResult,
+  EmailStatus,
+  ReminderHistory,
+  ReminderResult,
+  VerificationSummary,
+  StudentLinkCode,
+  GuardianRemovalRow,
+  GuardianRemovalStatus,
+  MyGuardians,
+} from './signup-types';
+import type {
+  AiChatReply,
+  AiConversation,
+  AiConversationSummary,
+  AiFeedback,
+  AiKnowledgeDetail,
+  AiKnowledgeDocument,
+  AiKnowledgeFields,
+  AiKnowledgeList,
+  AiSettings,
+  AiStatus,
+  AiUsage,
+} from './ai-types';
 import type {
   ApiEnvelope,
   ChildSummary,
@@ -1040,6 +1085,8 @@ export function createApiClient(options: ApiClientOptions) {
 
   /** Uploads get a minute: a 10 MB file on a slow college connection takes a while. */
   const UPLOAD_TIMEOUT_MS = 60_000;
+  // The server may retry the model twice before answering (S-94).
+  const AI_TIMEOUT_MS = 75_000;
   /**
    * Actions that write one row per student (publishing results, importing students)
    * get a minute too: the 15 s default is for ordinary requests, and the server's own
@@ -1120,6 +1167,15 @@ export function createApiClient(options: ApiClientOptions) {
           timeoutMs: UPLOAD_TIMEOUT_MS,
         });
       },
+      /** Save the answers so far without submitting (S-49). */
+      saveDraft: (id: string, response: Record<string, string | number | boolean>) =>
+        request<{
+          id: string;
+          draft: Record<string, string | number | boolean>;
+          draft_saved_at: string;
+        }>(`/portal/forms/${enc(id)}/draft`, { method: 'PUT', body: { response } }),
+      discardDraft: (id: string) =>
+        request<{ discarded: boolean }>(`/portal/forms/${enc(id)}/draft`, { method: 'DELETE' }),
     },
   };
 
@@ -1234,9 +1290,13 @@ export function createApiClient(options: ApiClientOptions) {
     },
     read: (id: string, signal?: AbortSignal) =>
       request<NoticeDetail>(`/announcements/feed/${enc(id)}`, { signal }),
-    events: (query: { past?: boolean } = {}, signal?: AbortSignal) =>
+    events: (query: { past?: boolean; q?: string; category?: string } = {}, signal?: AbortSignal) =>
       request<EventItem[]>(
-        `/announcements/events${toQuery({ past: query.past ? 'true' : undefined })}`,
+        `/announcements/events${toQuery({
+          past: query.past ? 'true' : undefined,
+          q: query.q?.trim() || undefined,
+          category: query.category || undefined,
+        })}`,
         { signal },
       ),
     attachmentFile: (attachmentId: string, signal?: AbortSignal) =>
@@ -1255,11 +1315,23 @@ export function createApiClient(options: ApiClientOptions) {
 
   const notifications = {
     async list(
-      query: { unread?: boolean; page?: number; page_size?: number } = {},
+      query: {
+        unread?: boolean;
+        page?: number;
+        page_size?: number;
+        q?: string;
+        category?: InboxCategory;
+        archived?: boolean;
+      } = {},
       signal?: AbortSignal,
     ) {
       const { data, meta } = await requestEnvelope<InboxNotification[]>(
-        `/me/notifications${toQuery({ ...query, unread: query.unread ? 'true' : undefined })}`,
+        `/me/notifications${toQuery({
+          ...query,
+          unread: query.unread ? 'true' : undefined,
+          archived: query.archived ? 'true' : undefined,
+          q: query.q?.trim() || undefined,
+        })}`,
         { signal },
       );
       return {
@@ -1274,6 +1346,17 @@ export function createApiClient(options: ApiClientOptions) {
       request<{ read: boolean }>(`/me/notifications/${enc(id)}/read`, { method: 'POST', body: {} }),
     markAllRead: () =>
       request<{ updated: number }>('/me/notifications/read-all', { method: 'POST', body: {} }),
+    /** File a message away (it is also marked read), or bring it back (S-41). */
+    archive: (id: string) =>
+      request<{ archived: boolean }>(`/me/notifications/${enc(id)}/archive`, {
+        method: 'POST',
+        body: {},
+      }),
+    unarchive: (id: string) =>
+      request<{ archived: boolean }>(`/me/notifications/${enc(id)}/unarchive`, {
+        method: 'POST',
+        body: {},
+      }),
 
     /** Own email categories and WhatsApp consent (guardians, students, staff). */
     preferences: (signal?: AbortSignal) =>
@@ -1362,12 +1445,27 @@ export function createApiClient(options: ApiClientOptions) {
       ),
   };
 
+  /** Sign-up answers with a session (stored here) unless the email must be verified first. */
+  async function createAccount(path: string, body: object): Promise<SignupCreated> {
+    const result = await request<
+      | (LoginResult & { message: string })
+      | Extract<SignupCreated, { email_verification_required: true }>
+    >(path, { method: 'POST', body, auth: false });
+    if ('access_token' in result) {
+      const { user, message, ...tokens } = result;
+      session?.set(tokens);
+      return { message, user };
+    }
+    return result;
+  }
+
   const auth = {
     /** Signs in and stores the session. Throws ApiClientError on failure. */
     async login(email: string, password: string, app: SignInApp): Promise<CurrentUser> {
       const result = await request<LoginResult>('/auth/login', {
         method: 'POST',
-        body: { email, password, app },
+        // `login` takes an email or a mobile number (the API finds the account).
+        body: { login: email, password, app },
         auth: false,
       });
       const { user, ...tokens } = result;
@@ -1393,8 +1491,32 @@ export function createApiClient(options: ApiClientOptions) {
         auth: false,
       }),
 
+    /** Forgot password, step 1: a 6-digit code to the account's email. */
+    forgotPasswordCode: (login: string) =>
+      request<{ message: string }>('/auth/password/forgot-code', {
+        method: 'POST',
+        body: { login },
+        auth: false,
+      }),
+
+    /** Step 2: is the code right? (It stays usable for step 3.) */
+    checkResetCode: (login: string, code: string) =>
+      request<{ valid: boolean }>('/auth/password/check-code', {
+        method: 'POST',
+        body: { login, code },
+        auth: false,
+      }),
+
+    /** Step 3: the new password. */
+    resetPasswordWithCode: (login: string, code: string, newPassword: string) =>
+      request<{ message: string }>('/auth/password/reset-code', {
+        method: 'POST',
+        body: { login, code, new_password: newPassword },
+        auth: false,
+      }),
+
     resetPassword: (tokenHash: string, newPassword: string) =>
-      request<{ message: string }>('/auth/password/reset', {
+      request<ResetPasswordResult>('/auth/password/reset', {
         method: 'POST',
         body: { token_hash: tokenHash, new_password: newPassword },
         auth: false,
@@ -1408,9 +1530,61 @@ export function createApiClient(options: ApiClientOptions) {
 
     sessions: (signal?: AbortSignal) => request<SessionInfo[]>('/auth/sessions', { signal }),
 
+    /** Self sign-up (ADR-055): colleges taking applications. */
+    signupColleges: (signal?: AbortSignal) =>
+      request<SignupCollege[]>('/auth/signup/colleges', { signal, auth: false }),
+
+    /** Create the account and sign in at once (design v3); stores the session. */
+    signup: (application: SignupApplication) => createAccount('/auth/signup', application),
+
+    /** The same as signup, at the per-role address the spec names (POST /auth/<role>/register). */
+    register: (role: SignupApplication['role'], application: Omit<SignupApplication, 'role'>) =>
+      createAccount(`/auth/${encodeURIComponent(role)}/register`, application),
+
+    /** A waiting applicant answers "The college needs more information" (Phase 2). */
+    replyToCollege: (message: string) =>
+      request<{ id: string; status: 'pending'; replied_at: string }>('/me/signup/reply', {
+        method: 'POST',
+        body: { message },
+      }),
+
+    /** Who is signed in, at /auth/me (the same answer as /me). */
+    currentUser: (signal?: AbortSignal) => request<CurrentUser>('/auth/me', { signal }),
+
+    /** Email verification, read from the sign-in service. */
+    emailStatus: (signal?: AbortSignal) => request<EmailStatus>('/auth/email-status', { signal }),
+
+    /** Email a verification link to the signed-in person (they stay signed in). */
+    sendVerification: () =>
+      request<{ message: string; email: string }>('/auth/send-verification', { method: 'POST' }),
+
+    /** The link from the email: the sign-in service checks the token. */
+    verifyEmail: (tokenHash: string, type: string, profileHint?: string | null) =>
+      request<EmailLinkResult>('/auth/verify-email-callback', {
+        method: 'POST',
+        body: { token_hash: tokenHash, type, ...(profileHint ? { u: profileHint } : {}) },
+        auth: false,
+      }),
+
+    /** A new email address; it replaces the login only after its link is used. */
+    changeEmail: (newEmail: string, password: string) =>
+      request<{ message: string; pending_email: string }>('/auth/email/change', {
+        method: 'POST',
+        body: { new_email: newEmail, password },
+      }),
+
+    cancelEmailChange: () => request<EmailStatus>('/auth/email/change', { method: 'DELETE' }),
+
     revokeSession: (id: string) =>
       request<{ revoked: boolean }>(`/auth/sessions/${encodeURIComponent(id)}`, {
         method: 'DELETE',
+      }),
+
+    /** Signs out every other device; this one stays signed in (S-73). */
+    signOutOthers: () =>
+      request<{ signed_out: boolean; sessions: number }>('/auth/logout', {
+        method: 'POST',
+        body: { scope: 'others' },
       }),
   };
 
@@ -1506,6 +1680,11 @@ export function createApiClient(options: ApiClientOptions) {
         request<PortalProfile>('/portal/profile/email-request', { method: 'POST', body }),
       withdrawEmailChange: () =>
         request<PortalProfile>('/portal/profile/email-request', { method: 'DELETE' }),
+      /** Students ask the office to correct their name, date of birth or email (S-56). */
+      requestCorrection: (body: { field: CorrectionField; value: string; note?: string }) =>
+        request<PortalProfile>('/portal/profile/corrections', { method: 'POST', body }),
+      withdrawCorrection: (id: string) =>
+        request<PortalProfile>(`/portal/profile/corrections/${enc(id)}`, { method: 'DELETE' }),
       queries: {
         list: (signal?: AbortSignal) => request<PortalQueries>('/portal/queries', { signal }),
         get: (id: string, signal?: AbortSignal) =>
@@ -1514,6 +1693,23 @@ export function createApiClient(options: ApiClientOptions) {
           request<PortalQuery>('/portal/queries', { method: 'POST', body }),
         close: (id: string) =>
           request<PortalQuery>(`/portal/queries/${enc(id)}/close`, { method: 'POST', body: {} }),
+        /** Write again on an open or answered question (S-54). */
+        followUp: (id: string, message: string) =>
+          request<PortalQuery>(`/portal/queries/${enc(id)}/messages`, {
+            method: 'POST',
+            body: { message },
+          }),
+        attach: (id: string, file: File | Blob) => {
+          const form = new FormData();
+          form.append('file', file, file instanceof File ? file.name : 'file');
+          return request<PortalQuery>(`/portal/queries/${enc(id)}/attachments`, {
+            method: 'POST',
+            body: form,
+            timeoutMs: UPLOAD_TIMEOUT_MS,
+          });
+        },
+        attachmentFile: (attachmentId: string, signal?: AbortSignal) =>
+          download(`/portal/queries/attachments/${enc(attachmentId)}/file`, signal),
       },
     },
 
@@ -1539,6 +1735,8 @@ export function createApiClient(options: ApiClientOptions) {
       },
       options: (signal?: AbortSignal) =>
         request<StaffQueryOptions>('/staff/queries/options', { signal }),
+      attachmentFile: (attachmentId: string, signal?: AbortSignal) =>
+        download(`/staff/queries/attachments/${enc(attachmentId)}/file`, signal),
       get: (id: string, signal?: AbortSignal) =>
         request<StaffQueryDetail>(`/staff/queries/${enc(id)}`, { signal }),
       assign: (id: string, body: { assigned_to: string | null; priority?: string }) =>
@@ -1586,6 +1784,214 @@ export function createApiClient(options: ApiClientOptions) {
           method: 'POST',
           body: { note },
         }),
+    },
+
+    /** The student's class: choose one once the email is verified; an admin confirms. */
+    myClass: {
+      get: (signal?: AbortSignal) => request<MyClass>('/me/class', { signal }),
+      request: (choice: ClassChoice) =>
+        request<{ id: string; state: 'requested'; request: MyClassRequest }>('/me/class-request', {
+          method: 'POST',
+          body: choice,
+        }),
+      withdraw: () =>
+        request<{ id: string; status: 'withdrawn' }>('/me/class-request', { method: 'DELETE' }),
+    },
+    /** Admins: students' class requests (A-195). */
+    classRequests: {
+      list: (status?: ClassRequest['status'], signal?: AbortSignal) =>
+        request<ClassRequest[]>(`/admin/class-requests${toQuery({ status })}`, { signal }),
+      approve: (id: string, changes: Partial<ClassChoice> = {}) =>
+        request<{ id: string; status: 'approved'; enrollment_id: string }>(
+          `/admin/class-requests/${encodeURIComponent(id)}/approve`,
+          { method: 'POST', body: changes },
+        ),
+      reject: (id: string, reason?: string) =>
+        request<{ id: string; status: 'rejected' }>(
+          `/admin/class-requests/${encodeURIComponent(id)}/reject`,
+          { method: 'POST', body: reason ? { reason } : {} },
+        ),
+    },
+
+    /** The signed-in student's parent link code, and the parent's link requests. */
+    linkCode: {
+      get: (signal?: AbortSignal) => request<StudentLinkCode>('/me/link-code', { signal }),
+      regenerate: () =>
+        request<StudentLinkCode>('/me/link-code/regenerate', { method: 'POST', body: {} }),
+    },
+    /** The student's linked guardians and requests to remove one (S-70). */
+    /** EduConnect AI for students (S-81..S-95). */
+    ai: {
+      status: (signal?: AbortSignal) => request<AiStatus>('/student/ai/status', { signal }),
+      chat: (message: string, conversationId?: string) =>
+        request<AiChatReply>('/student/ai/chat', {
+          method: 'POST',
+          body: conversationId ? { message, conversation_id: conversationId } : { message },
+          timeoutMs: AI_TIMEOUT_MS,
+        }),
+      conversations: (signal?: AbortSignal) =>
+        request<AiConversationSummary[]>('/student/ai/conversations', { signal }),
+      conversation: (id: string, signal?: AbortSignal) =>
+        request<AiConversation>(`/student/ai/conversations/${enc(id)}`, { signal }),
+      deleteConversation: (id: string) =>
+        request<{ deleted: boolean }>(`/student/ai/conversations/${enc(id)}`, {
+          method: 'DELETE',
+        }),
+      feedback: (messageId: string, feedback: AiFeedback | null) =>
+        request<{ id: string; feedback: AiFeedback | null }>(
+          `/student/ai/messages/${enc(messageId)}/feedback`,
+          { method: 'POST', body: { feedback } },
+        ),
+    },
+    /** EduConnect AI for college admins (ai.manage). */
+    aiAdmin: {
+      settings: (signal?: AbortSignal) => request<AiSettings>('/admin/ai/settings', { signal }),
+      updateSettings: (body: { ai_enabled?: boolean; ai_daily_limit?: number }) =>
+        request<AiSettings>('/admin/ai/settings', { method: 'PUT', body }),
+      usage: (days = 30, signal?: AbortSignal) =>
+        request<AiUsage>(`/admin/ai/usage${toQuery({ days })}`, { signal }),
+      knowledge: (signal?: AbortSignal) =>
+        request<AiKnowledgeList>('/admin/ai/knowledge', { signal }),
+      knowledgeSource: (id: string, signal?: AbortSignal) =>
+        request<AiKnowledgeDetail>(`/admin/ai/knowledge/${enc(id)}`, { signal }),
+      /** Add a source as pasted text. */
+      addText: (body: AiKnowledgeFields & { title: string; content: string }) =>
+        request<AiKnowledgeDocument>('/admin/ai/knowledge', { method: 'POST', body }),
+      /** Add a source from a PDF, TXT or Markdown file. */
+      addFile: (file: File | Blob, fields: Record<string, string> = {}) =>
+        request<AiKnowledgeDocument>('/admin/ai/knowledge', {
+          method: 'POST',
+          body: uploadForm(file, file instanceof File ? file.name : 'source.txt', fields),
+          timeoutMs: UPLOAD_TIMEOUT_MS,
+        }),
+      updateSource: (id: string, body: AiKnowledgeFields) =>
+        request<AiKnowledgeDocument>(`/admin/ai/knowledge/${enc(id)}`, { method: 'PATCH', body }),
+      deleteSource: (id: string) =>
+        request<{ deleted: boolean }>(`/admin/ai/knowledge/${enc(id)}`, { method: 'DELETE' }),
+      reindex: (id: string) =>
+        request<AiKnowledgeDocument>(`/admin/ai/knowledge/${enc(id)}/reindex`, {
+          method: 'POST',
+          body: {},
+        }),
+    },
+    guardians: {
+      mine: (signal?: AbortSignal) => request<MyGuardians>('/me/guardians', { signal }),
+      requestRemoval: (parentId: string, reason: string) =>
+        request<MyGuardians>(`/me/guardians/${encodeURIComponent(parentId)}/removal-request`, {
+          method: 'POST',
+          body: { reason },
+        }),
+      withdrawRemoval: (id: string) =>
+        request<MyGuardians>(`/me/guardian-removals/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        }),
+    },
+    linkRequests: {
+      mine: (signal?: AbortSignal) => request<MyLinkRequest[]>('/me/link-requests', { signal }),
+      /** Add a child by their 6-digit code (a string) or { admission_no }. */
+      submit: (child: string | { code?: string; admission_no?: string }, relationship: string) =>
+        request<{ id: string; status: string }>('/me/link-requests', {
+          method: 'POST',
+          body: { ...(typeof child === 'string' ? { code: child } : child), relationship },
+        }),
+      withdraw: (id: string) =>
+        request<{ withdrawn: boolean }>(`/me/link-requests/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        }),
+    },
+
+    /** Account Management: email, identity and approval status; reminders (design v3). */
+    accounts: {
+      list: (query: AccountFilters = {}, signal?: AbortSignal) =>
+        page<AccountRow>('/admin/accounts', query, signal),
+      summary: (
+        query: Pick<AccountFilters, 'since' | 'until' | 'institution_id'> = {},
+        signal?: AbortSignal,
+      ) =>
+        request<VerificationSummary>(`/admin/accounts/verification-summary${toQuery(query)}`, {
+          signal,
+        }),
+      /** The same list, unverified emails only. */
+      unverified: (query: Omit<AccountFilters, 'email'> = {}, signal?: AbortSignal) =>
+        page<AccountRow>('/admin/accounts/unverified', query, signal),
+      sendReminder: (id: string) =>
+        request<ReminderResult>(
+          `/admin/accounts/${encodeURIComponent(id)}/send-verification-reminder`,
+          { method: 'POST' },
+        ),
+      reminderHistory: (id: string, signal?: AbortSignal) =>
+        request<ReminderHistory>(`/admin/accounts/${encodeURIComponent(id)}/reminder-history`, {
+          signal,
+        }),
+    },
+
+    /** Approval queues for admins and anyone with signups.approve. */
+    signups: {
+      list: (
+        query: {
+          status?: SignupRequestStatus;
+          role?: SignupRole;
+          page?: number;
+          page_size?: number;
+        } = {},
+        signal?: AbortSignal,
+      ) => page<SignupRequest>('/admin/signup-requests', query, signal),
+      summary: (signal?: AbortSignal) =>
+        request<SignupSummary>('/admin/signup-requests/summary', { signal }),
+      get: (id: string, signal?: AbortSignal) =>
+        request<SignupRequest>(`/admin/signup-requests/${encodeURIComponent(id)}`, { signal }),
+      approve: (id: string, body: SignupApproval = {}) =>
+        request<{ id: string; status: string }>(
+          `/admin/signup-requests/${encodeURIComponent(id)}/approve`,
+          { method: 'POST', body },
+        ),
+      reject: (id: string, reason?: string) =>
+        request<{ id: string; status: string }>(
+          `/admin/signup-requests/${encodeURIComponent(id)}/reject`,
+          { method: 'POST', body: reason ? { reason } : {} },
+        ),
+      /** Send the application back with a question; the applicant applies again. */
+      requestInfo: (id: string, message: string) =>
+        request<{ id: string; status: string }>(
+          `/admin/signup-requests/${encodeURIComponent(id)}/request-info`,
+          { method: 'POST', body: { message } },
+        ),
+      links: (
+        query: { status?: LinkRequestStatus; page?: number; page_size?: number } = {},
+        signal?: AbortSignal,
+      ) => page<LinkRequest>('/admin/link-requests', query, signal),
+      approveLink: (
+        id: string,
+        body: { is_primary?: boolean; receives_notifications?: boolean } = {},
+      ) =>
+        request<{ id: string; status: string }>(
+          `/admin/link-requests/${encodeURIComponent(id)}/approve`,
+          { method: 'POST', body },
+        ),
+      rejectLink: (id: string, reason?: string) =>
+        request<{ id: string; status: string }>(
+          `/admin/link-requests/${encodeURIComponent(id)}/reject`,
+          { method: 'POST', body: reason ? { reason } : {} },
+        ),
+      removals: (
+        query: { status?: GuardianRemovalStatus; page?: number; page_size?: number } = {},
+        signal?: AbortSignal,
+      ) => page<GuardianRemovalRow>('/admin/guardian-removals', query, signal),
+      /** Removes the guardian link (S-70). */
+      approveRemoval: (id: string, note?: string) =>
+        request<{ id: string; status: string }>(
+          `/admin/guardian-removals/${encodeURIComponent(id)}/approve`,
+          { method: 'POST', body: note ? { note } : {} },
+        ),
+      rejectRemoval: (id: string, note?: string) =>
+        request<{ id: string; status: string }>(
+          `/admin/guardian-removals/${encodeURIComponent(id)}/reject`,
+          { method: 'POST', body: note ? { note } : {} },
+        ),
+      settings: (signal?: AbortSignal) =>
+        request<SignupSettings>('/admin/signup-settings', { signal }),
+      updateSettings: (body: Partial<SignupSettings>) =>
+        request<SignupSettings>('/admin/signup-settings', { method: 'PUT', body }),
     },
 
     users: {

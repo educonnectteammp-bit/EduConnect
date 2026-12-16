@@ -14,6 +14,10 @@ are for staff only (register §11).
              POST /portal/queries                {category, subject, message, student_id}
              GET  /portal/queries/<id>
              POST /portal/queries/<id>/close     the sender is satisfied
+             POST /portal/queries/<id>/messages  {message} follow-up (not when closed)
+             POST /portal/queries/<id>/attachments   multipart: file (PDF, JPG, PNG)
+             GET  /portal/queries/attachments/<id>/file
+             GET  /staff/queries/attachments/<id>/file
     staff    GET  /staff/queries                 admins: the college's queue;
                                                  teachers: queries assigned to them
              GET  /staff/queries/options         teachers and admins an admin may assign to
@@ -38,11 +42,12 @@ import uuid
 from typing import Any
 
 import psycopg
+from flask import Response, request
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from models.auth import CurrentUser
-from services import audit_service, scope
+from services import audit_service, scope, storage
 from services.admin_common import db, institution_scope, like, page_meta, serialise
 from services.permissions import Role
 from utils.errors import ConflictError, NotFoundError, ValidationError
@@ -53,6 +58,8 @@ CATEGORIES = {
     "attendance": "Attendance",
     "fee": "Fees",
     "exam": "Examinations and results",
+    "admission": "Admission",
+    "documents": "Documents and certificates",
     "technical": "Portal or sign-in problem",
     "general": "General question",
     "complaint": "Complaint",
@@ -61,7 +68,16 @@ CATEGORIES = {
 STATUSES = ("open", "in_progress", "resolved", "closed")
 PRIORITIES = ("low", "normal", "high")
 # What a family sees of the history: never internal notes or assignments.
-FAMILY_EVENTS = ("submitted", "reply", "status", "closed", "reopened")
+FAMILY_EVENTS = ("submitted", "reply", "follow_up", "status", "closed", "reopened")
+# The spec's words for the sender (S-54, A-204).
+STATUS_WORDS = {
+    "open": "Submitted",
+    "in_progress": "In progress",
+    "resolved": "Answered",
+    "closed": "Closed",
+}
+MAX_ATTACHMENTS = 3
+MB = 1024 * 1024
 
 _SELECT = """
     select q.id::text as id, q.institution_id::text as institution_id, q.category, q.subject,
@@ -88,6 +104,7 @@ _SELECT = """
 def _shape(row: dict[str, Any], *, staff: bool) -> dict[str, Any]:
     out = {k: v for k, v in row.items() if k not in ("_total", "institution_id")}
     out["category_label"] = CATEGORIES.get(row["category"], row["category"])
+    out["status_label"] = STATUS_WORDS.get(row["status"], row["status"])
     if not staff:
         # Families see who answered, not the internal assignment.
         out.pop("assigned_to", None)
@@ -149,7 +166,7 @@ def _history(conn: psycopg.Connection, query_id: str, *, staff: bool) -> list[di
     if not staff:
         for r in rows:
             # Families see who replied, not who in the office changed a status.
-            if r["kind"] not in ("submitted", "reply"):
+            if r["kind"] not in ("submitted", "reply", "follow_up"):
                 r["actor_name"] = None
             r.pop("assigned_to", None)
             r.pop("assigned_to_name", None)
@@ -186,11 +203,169 @@ def my_queries(user: CurrentUser) -> dict[str, Any]:
     }
 
 
+def _attachments(conn: psycopg.Connection, query_id: str) -> list[dict[str, Any]]:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "select id::text as id, original_name, mime_type, size_bytes, created_at "
+            "from public.feedback_query_attachments where query_id = %s order by created_at",
+            (query_id,),
+        )
+        return serialise(cur.fetchall())
+
+
+def _family_view(conn: psycopg.Connection, user: CurrentUser, query_id: str) -> dict[str, Any]:
+    row = _own(conn, user, query_id)
+    out = _shape(row, staff=False)
+    out["history"] = _history(conn, query_id, staff=False)
+    out["attachments"] = _attachments(conn, query_id)
+    out["can_follow_up"] = row["status"] != "closed"
+    out["can_attach"] = row["status"] != "closed" and len(out["attachments"]) < MAX_ATTACHMENTS
+    return out
+
+
 def my_query(user: CurrentUser, query_id: str) -> dict[str, Any]:
     with db().connection() as conn:
-        out = _shape(_own(conn, user, query_id), staff=False)
-        out["history"] = _history(conn, query_id, staff=False)
-        return out
+        return _family_view(conn, user, query_id)
+
+
+def follow_up(user: CurrentUser, query_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    """The sender writes again (S-54). An answered question goes back to the office's
+    queue as open; a closed one cannot take more messages (ask a new question)."""
+    errors = Errors()
+    message = string_field(body, "message", errors, max_length=5000, strip=False)
+    if message is not None and not message.strip():
+        errors.add("message", "This field is required.")
+    errors.raise_if_any()
+    with db().connection() as conn:
+        row = _own(conn, user, query_id)
+        if row["status"] == "closed":
+            raise ConflictError(
+                "This question is closed. Ask a new question instead.", code="closed"
+            )
+        reopen = row["status"] == "resolved"
+        if reopen:
+            conn.execute(
+                "update public.feedback_queries set status = 'open', resolved_at = null "
+                "where id = %s",
+                (query_id,),
+            )
+        _event(
+            conn,
+            user,
+            row,
+            "follow_up",
+            body=message,
+            from_status=row["status"],
+            to_status="open" if reopen else row["status"],
+        )
+        audit_service.record(
+            conn,
+            "query.follow_up",
+            actor_profile_id=user.profile_id,
+            actor_role=user.role.value,
+            institution_id=row["institution_id"],
+            entity_type="feedback_query",
+            entity_id=query_id,
+            metadata={"reopened": reopen},
+        )
+        return _family_view(conn, user, query_id)
+
+
+def add_attachment(user: CurrentUser, query_id: str) -> dict[str, Any]:
+    """One file (PDF, JPG or PNG, the college's size limit) on the sender's question."""
+    from services.institution_service import load_settings
+
+    written: list[str] = []
+    try:
+        with db().connection() as conn:
+            row = _own(conn, user, query_id)
+            if row["status"] == "closed":
+                raise ConflictError("This question is closed.", code="closed")
+            count = conn.execute(
+                "select count(*) from public.feedback_query_attachments where query_id = %s",
+                (query_id,),
+            ).fetchone()
+            if count and count[0] >= MAX_ATTACHMENTS:
+                raise ConflictError(
+                    f"A question can have at most {MAX_ATTACHMENTS} files.", code="too_many"
+                )
+            institution = row["institution_id"]
+            max_bytes = load_settings(conn, institution)["upload_max_mb"] * MB
+            request.max_content_length = max_bytes + MB
+            upload = storage.validate_upload(request.files.get("file"), max_bytes)
+            path = storage.object_path(institution, "query_files", query_id, upload.extension)
+            storage.save(upload, path)
+            written.append(path)
+            new = conn.execute(
+                """
+                insert into public.feedback_query_attachments
+                    (institution_id, query_id, storage_bucket, storage_path, original_name,
+                     mime_type, size_bytes, checksum_sha256, uploaded_by)
+                values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                returning id::text
+                """,
+                (
+                    institution,
+                    query_id,
+                    storage.storage().bucket,
+                    path,
+                    upload.original_name,
+                    upload.mime_type,
+                    upload.size,
+                    upload.sha256,
+                    user.profile_id,
+                ),
+            ).fetchone()
+            assert new is not None
+            audit_service.record(
+                conn,
+                "query.attachment_added",
+                actor_profile_id=user.profile_id,
+                actor_role=user.role.value,
+                institution_id=institution,
+                entity_type="feedback_query",
+                entity_id=query_id,
+                metadata={"attachment_id": new[0], "size": upload.size},
+            )
+            return _family_view(conn, user, query_id)
+    except BaseException:
+        storage.discard(written)
+        raise
+
+
+def attachment_file(user: CurrentUser, attachment_id: str, *, staff: bool) -> Response:
+    """The sender, the college's administrators and the assigned staff member may open
+    a question's file; anyone else gets 404."""
+    from services.document_service import file_response
+
+    with db().connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            select a.storage_path, a.mime_type, a.original_name, q.id::text as query_id,
+                   q.institution_id::text as institution_id,
+                   q.submitted_by::text as submitted_by, q.assigned_to::text as assigned_to
+            from public.feedback_query_attachments a
+            join public.feedback_queries q on q.id = a.query_id and q.deleted_at is null
+            where a.id = %s
+            """,
+            (attachment_id,),
+        )
+        att = cur.fetchone()
+        if att is None:
+            raise NotFoundError("File not found.")
+        if staff:
+            allowed = (
+                user.is_admin and att["institution_id"] == institution_scope(user, conn)
+            ) or att["assigned_to"] == user.profile_id
+        else:
+            allowed = att["submitted_by"] == user.profile_id
+        if not allowed:
+            raise NotFoundError("File not found.")
+    try:
+        data = storage.load(att["storage_path"])
+    except FileNotFoundError as exc:
+        raise NotFoundError("The file is missing from storage.") from exc
+    return file_response(data, att["mime_type"], att["original_name"])
 
 
 def submit(user: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
@@ -424,6 +599,7 @@ def staff_get(user: CurrentUser, query_id: str) -> dict[str, Any]:
                 )
                 out["guardians"] = cur.fetchall()
         out["history"] = _history(conn, query_id, staff=True)
+        out["attachments"] = _attachments(conn, query_id)
         return serialise(out)
 
 

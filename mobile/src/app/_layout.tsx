@@ -27,6 +27,8 @@ function makeQueryClient() {
 
 function Navigator() {
   const { ready, user, role } = useAuth();
+  // EduConnect AI is for students (A-208); the server checks this too.
+  const isStudent = user?.role === 'STUDENT' && !user.limited;
   const { c, dark } = useTheme();
   useNotificationRouting(Boolean(user));
   useEffect(() => {
@@ -58,21 +60,27 @@ function Navigator() {
       <StatusBar style={dark ? 'light' : 'dark'} />
       <Stack screenOptions={screen}>
         <Stack.Protected guard={role === null}>
-          <Stack.Screen name="(auth)/sign-in" options={{ headerShown: false }} />
+          <Stack.Screen name="(auth)/welcome" options={{ headerShown: false }} />
+          <Stack.Screen name="(auth)/sign-in" options={{ title: '' }} />
           <Stack.Screen name="(auth)/forgot-password" options={{ title: 'Reset password' }} />
+          <Stack.Screen name="(auth)/sign-up" options={{ title: '' }} />
         </Stack.Protected>
         <Stack.Protected guard={role !== null}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
         </Stack.Protected>
         <Stack.Protected guard={role === 'family'}>
+          <Stack.Screen name="fees" options={{ title: 'Fees' }} />
           <Stack.Screen name="forms" options={{ title: 'Forms' }} />
-          <Stack.Screen name="documents" options={{ title: 'Documents' }} />
           <Stack.Screen name="result/[student]/[exam]" options={{ title: 'Result' }} />
           <Stack.Screen name="receipt/[id]" options={{ title: 'Receipt' }} />
         </Stack.Protected>
+        <Stack.Protected guard={isStudent}>
+          <Stack.Screen name="ai" options={{ title: 'EduConnect AI' }} />
+        </Stack.Protected>
         <Stack.Protected guard={role !== null}>
           <Stack.Screen name="inbox/[id]" options={{ title: 'Message' }} />
-          <Stack.Screen name="notices/index" options={{ title: 'Notices and events' }} />
+          <Stack.Screen name="notices/index" options={{ title: 'Notices' }} />
+          <Stack.Screen name="events" options={{ title: 'Events' }} />
           <Stack.Screen name="notices/[id]" options={{ title: 'Notice' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="password" options={{ title: 'Change password' }} />

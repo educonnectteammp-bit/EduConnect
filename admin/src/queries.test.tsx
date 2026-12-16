@@ -283,10 +283,10 @@ describe('email change requests', () => {
     });
     renderRoute('/contact-requests');
 
-    const table = await screen.findByRole('table', { name: 'Email change requests' });
+    const table = await screen.findByRole('table', { name: 'Change requests' });
     expect(within(table).getAllByText(/parent of Neha Patil, Rohan Patil/)).toHaveLength(2);
     await userEvent.click(within(table).getAllByRole('button', { name: 'Approve' })[0]!);
-    expect(await screen.findByText('Email changed')).toBeInTheDocument();
+    expect(await screen.findByText('Approved')).toBeInTheDocument();
     expect(requestsMade(fetch)).toContain('POST /api/v1/admin/contact-requests/ccr-1/approve');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Reject' }));

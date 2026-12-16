@@ -307,7 +307,7 @@ export type TemplatePreview =
   | { channel: 'email'; subject: string; text: string; html: string }
   | { channel: 'whatsapp'; parameters: string[]; text: string };
 
-export type PreferenceCategory = 'attendance' | 'fee' | 'exam' | 'form' | 'announcement';
+export type PreferenceCategory = 'attendance' | 'fee' | 'exam' | 'form' | 'announcement' | 'event';
 
 export interface CommunicationPreferences {
   kind: 'guardian' | 'student' | 'staff';

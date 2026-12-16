@@ -19,6 +19,12 @@ The college's rules (register §10, 2026-12-11):
     POST   /admin/contact-requests/<id>/approve   {note}
     POST   /admin/contact-requests/<id>/reject    {note}   (note required)
 
+Students (Phase 8, S-56, A-204) ask the office to correct what they cannot change
+themselves: their name, date of birth or email. The same office queue decides it.
+
+    POST   /portal/profile/corrections        {field, value, note}   (students)
+    DELETE /portal/profile/corrections/<id>   withdraw a waiting request
+
 A field the caller may not change is refused with 422, never silently ignored. Every
 change and decision is audited with the old and new value.
 """
@@ -37,13 +43,15 @@ from services.admin_common import db, institution_scope, page_meta, serialise
 from services.auth.provider import AuthProviderError, UserAlreadyExistsError
 from services.permissions import Role
 from utils.errors import ConflictError, NotFoundError, ServiceUnavailableError, ValidationError
-from utils.validation import Errors, email_field, phone_field, string_field
+from utils.validation import Errors, date_field, email_field, phone_field, string_field
 
 EDITABLE: dict[Role, tuple[str, ...]] = {
     Role.PARENT: ("phone", "whatsapp_phone"),
     Role.STUDENT: ("phone", "address"),
 }
 REQUEST_STATUSES = ("pending", "approved", "rejected", "cancelled")
+# What a student asks the office to correct (S-56, A-204).
+CORRECTABLE = {"full_name": "Full name", "date_of_birth": "Date of birth", "email": "Email"}
 
 
 def _parent(conn: psycopg.Connection, user: CurrentUser) -> dict[str, Any]:
@@ -142,8 +150,118 @@ def my_profile(user: CurrentUser) -> dict[str, Any]:
                 "editable": list(EDITABLE[Role.STUDENT]),
                 "email_request": None,
                 "last_decision": None,
+                "correctable": [{"value": k, "label": v} for k, v in CORRECTABLE.items()],
+                "corrections": _corrections(conn, student["id"]),
             }
         )
+
+
+def _corrections(conn: psycopg.Connection, student_id: str) -> list[dict[str, Any]]:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            select id::text as id, field, old_value, new_value, note, status, created_at,
+                   decided_at, decision_note
+            from public.contact_change_requests
+            where student_id = %s
+            order by (status = 'pending') desc, created_at desc limit 20
+            """,
+            (student_id,),
+        )
+        rows = cur.fetchall()
+    for r in rows:
+        r["field_label"] = CORRECTABLE.get(r["field"], r["field"])
+    return rows
+
+
+def request_correction(user: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
+    """A student asks the office to correct their name, date of birth or email."""
+    if user.role is not Role.STUDENT:
+        raise NotFoundError("Not found.")
+    errors = Errors()
+    field = body.get("field")
+    if field not in CORRECTABLE:
+        errors.add("field", "Choose what to correct.")
+        errors.raise_if_any()
+    value: str | None
+    if field == "email":
+        value = email_field(body, "value", errors)
+    elif field == "date_of_birth":
+        value = date_field(body, "value", errors)
+    else:
+        value = string_field(body, "value", errors, max_length=200)
+        if value is not None and len(value) < 2:
+            errors.add("value", "Use at least 2 characters.")
+    note = string_field(body, "note", errors, required=False, max_length=500)
+    errors.raise_if_any()
+    assert value is not None
+    with db().connection() as conn:
+        student = _student(conn, user)
+        current = student.get(field)
+        old = current.isoformat() if hasattr(current, "isoformat") else current
+        if old is not None and str(old).strip().lower() == value.strip().lower():
+            raise ValidationError(details={"value": ["This is already what the college has."]})
+        try:
+            with conn.transaction():
+                row = conn.execute(
+                    """
+                    insert into public.contact_change_requests
+                        (institution_id, requested_by, student_id, field, old_value, new_value,
+                         note)
+                    values (%s, %s, %s, %s, %s, %s, %s)
+                    returning id::text
+                    """,
+                    (
+                        student["institution_id"],
+                        user.profile_id,
+                        student["id"],
+                        field,
+                        None if old is None else str(old),
+                        value,
+                        note,
+                    ),
+                ).fetchone()
+        except psycopg.errors.UniqueViolation as exc:
+            raise ConflictError(
+                "A request to correct this is already waiting for the office.",
+                code="request_pending",
+            ) from exc
+        assert row is not None
+        audit_service.record(
+            conn,
+            "portal.correction_requested",
+            actor_profile_id=user.profile_id,
+            actor_role=user.role.value,
+            institution_id=student["institution_id"],
+            entity_type="contact_change_request",
+            entity_id=row[0],
+            metadata={"field": field, "from": old, "to": value},
+        )
+    return my_profile(user)
+
+
+def withdraw_correction(user: CurrentUser, request_id: str) -> dict[str, Any]:
+    if user.role is not Role.STUDENT:
+        raise NotFoundError("No request is waiting.")
+    with db().connection() as conn:
+        student = _student(conn, user)
+        row = conn.execute(
+            "update public.contact_change_requests set status = 'cancelled' "
+            "where id = %s and student_id = %s and status = 'pending' returning id::text",
+            (request_id, student["id"]),
+        ).fetchone()
+        if row is None:
+            raise NotFoundError("No request is waiting.")
+        audit_service.record(
+            conn,
+            "portal.correction_withdrawn",
+            actor_profile_id=user.profile_id,
+            actor_role=user.role.value,
+            institution_id=student["institution_id"],
+            entity_type="contact_change_request",
+            entity_id=row[0],
+        )
+    return my_profile(user)
 
 
 def update_profile(user: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
@@ -286,7 +404,11 @@ def list_requests(
             """
             select r.id::text as id, r.field, r.old_value, r.new_value, r.note, r.status,
                    r.created_at, r.decided_at, r.decision_note,
-                   pa.id::text as parent_id, pa.full_name as parent_name, pa.phone,
+                   pa.id::text as parent_id, pa.full_name as parent_name,
+                   coalesce(pa.phone, st.phone) as phone,
+                   st.id::text as student_id, st.full_name as student_name, st.enrollment_no,
+                   case when r.student_id is null then 'parent' else 'student' end
+                       as requester_kind,
                    dp.full_name as decided_by_name,
                    (select string_agg(s.full_name, ', ' order by s.full_name)
                       from public.student_parents sp
@@ -294,7 +416,8 @@ def list_requests(
                      where sp.parent_id = pa.id) as children,
                    count(*) over () as _total
             from public.contact_change_requests r
-            join public.parents pa on pa.id = r.parent_id
+            left join public.parents pa on pa.id = r.parent_id
+            left join public.students st on st.id = r.student_id
             left join public.profiles dp on dp.id = r.decided_by
             where r.institution_id = %(i)s and (%(status)s::text is null or r.status = %(status)s)
             order by (r.status = 'pending') desc, r.created_at desc
@@ -315,6 +438,8 @@ def list_requests(
         ).fetchone()
     meta: dict[str, Any] = page_meta(page, page_size, rows)
     meta["pending"] = int(pending[0]) if pending else 0
+    for r in rows:
+        r["field_label"] = CORRECTABLE.get(r["field"], r["field"])
     return [serialise(r) for r in rows], meta
 
 
@@ -324,10 +449,12 @@ def _load_request(conn: psycopg.Connection, user: CurrentUser, request_id: str) 
         cur.execute(
             """
             select r.id::text as id, r.institution_id::text as institution_id, r.status,
-                   r.new_value, r.old_value, r.parent_id::text as parent_id,
-                   pa.profile_id::text as profile_id
+                   r.field, r.new_value, r.old_value, r.parent_id::text as parent_id,
+                   r.student_id::text as student_id,
+                   coalesce(pa.profile_id, st.profile_id)::text as profile_id
             from public.contact_change_requests r
-            join public.parents pa on pa.id = r.parent_id
+            left join public.parents pa on pa.id = r.parent_id
+            left join public.students st on st.id = r.student_id
             where r.id = %s and r.institution_id = %s
             for update of r
             """,
@@ -370,6 +497,9 @@ def approve(user: CurrentUser, request_id: str, body: dict[str, Any]) -> dict[st
     errors.raise_if_any()
     with db().connection() as conn:
         row = _load_request(conn, user, request_id)
+        if row["student_id"] is not None:
+            _approve_student(conn, user, row, note)
+            return {"id": request_id, "status": "approved"}
         email = row["new_value"]
         taken = conn.execute(
             """
@@ -416,6 +546,47 @@ def approve(user: CurrentUser, request_id: str, body: dict[str, Any]) -> dict[st
                     "The sign-in service did not accept the change. Try again later."
                 ) from exc
     return {"id": request_id, "status": "approved"}
+
+
+def _approve_student(
+    conn: psycopg.Connection, user: CurrentUser, row: dict[str, Any], note: str | None
+) -> None:
+    """Apply a student's correction. A new email goes through the login email change
+    (A-196): the student verifies it again. That step runs last, so if the sign-in
+    service refuses, nothing changes."""
+    from services import accounts_service
+
+    field, value = row["field"], row["new_value"]
+    if field == "full_name":
+        conn.execute(
+            "update public.students set full_name = %s where id = %s", (value, row["student_id"])
+        )
+        if row["profile_id"]:
+            conn.execute(
+                "update public.profiles set full_name = %s where id = %s",
+                (value, row["profile_id"]),
+            )
+    elif field == "date_of_birth":
+        conn.execute(
+            "update public.students set date_of_birth = %s where id = %s",
+            (value, row["student_id"]),
+        )
+    _decide(conn, user, row, "approved", note)
+    if field == "email":
+        if row["profile_id"]:
+            accounts_service.change_login_email(
+                conn,
+                row["profile_id"],
+                value,
+                actor_profile_id=user.profile_id,
+                actor_role=user.role.value,
+                institution_id=row["institution_id"],
+            )
+        else:  # pragma: no cover - a student request always comes from a login
+            conn.execute(
+                "update public.students set email = %s where id = %s",
+                (value, row["student_id"]),
+            )
 
 
 def reject(user: CurrentUser, request_id: str, body: dict[str, Any]) -> dict[str, Any]:

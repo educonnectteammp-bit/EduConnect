@@ -490,7 +490,7 @@ function QuestionsCard({
                 onChange={(e) => update(index, { type: e.target.value as FieldType })}
               />
             </div>
-            {field.type === 'select' ? (
+            {field.type === 'select' || field.type === 'radio' ? (
               <TextAreaField
                 label="Choices"
                 hint="One per line, 2 to 30."

@@ -6,7 +6,7 @@ All requests and responses are JSON (file uploads use `multipart/form-data`, fil
 
 ## Conventions
 
-**Authentication.** `POST /auth/login` with `{"email", "password", "app"}` where `app` is `staff` (admin dashboard), `portal` (parents and students) or `mobile` (parents, students, teachers). It returns an access token and a refresh token. Send `Authorization: Bearer <access_token>` on every other call; refresh with `POST /auth/refresh` before it expires. A token is only valid for the app it was issued for, and each user role may only use certain apps (for example a parent is refused by `staff`). `POST /auth/logout` ends the session (`scope: "global"` ends every session).
+**Authentication.** `POST /auth/login` with `{"email", "password", "app"}` where `app` is `staff` (admin dashboard), `portal` (parents and students) or `mobile` (parents, students, teachers). It returns an access token and a refresh token. Send `Authorization: Bearer <access_token>` on every other call; refresh with `POST /auth/refresh` before it expires. A token is only valid for the app it was issued for, and each user role may only use certain apps (for example a parent is refused by `staff`). `POST /auth/logout` ends the session (`scope: "global"` ends every session; `scope: "others"` ends every other session, keeps this one and sends a security notice; the reply says how many). `GET /auth/sessions` names each device (`device_name`, `device_type`, `client`); the phone app sends its model as `X-Device-Name` when signing in.
 
 **Authorization.** Every endpoint checks the caller's role, institution and permission on the server (`services/permissions.py`). A parent sees only their linked children; a student only themselves; a teacher only their assigned divisions and subjects; a college admin only their college. Database row-level security repeats these rules as a second line of defence.
 
@@ -39,7 +39,7 @@ All requests and responses are JSON (file uploads use `multipart/form-data`, fil
 
 **Webhooks.** `/webhooks/brevo` requires an `Authorization` header carrying `BREVO_WEBHOOK_SECRET`, as a Bearer token or as the password of HTTP Basic auth (set in Brevo's webhook settings). `/webhooks/whatsapp` answers Meta's `GET` verification with `WHATSAPP_VERIFY_TOKEN` and accepts `POST` only with a valid `X-Hub-Signature-256` made with `WHATSAPP_APP_SECRET`.
 
-## Endpoints (238)
+## Endpoints (309)
 
 Generated from the application's registered routes; the description is the handler's name. Path parameters are shown as `<name>`.
 
@@ -54,14 +54,84 @@ Generated from the application's registered routes; the description is the handl
 
 | Method | Path | Description |
 | --- | --- | --- |
-| POST | `/auth/login` | Login |
+| POST | `/auth/login` | Login. `{login, password, app}`: `login` is an email or a mobile number (10+ digits; the last 10 are compared). `email` is still accepted. A number shared by two accounts gives `409 phone_ambiguous` |
 | POST | `/auth/logout` | Logout |
 | POST | `/auth/password/change` | Change password |
-| POST | `/auth/password/forgot` | Forgot password |
+| POST | `/auth/password/forgot` | Forgot password (emailed link; kept for older apps) |
+| POST | `/auth/password/forgot-code` | `{login}`: email a 6-digit reset code. Same answer whether or not the account exists |
+| POST | `/auth/password/check-code` | `{login, code}`: check the code before the new-password screen (does not use it up) |
+| POST | `/auth/password/reset-code` | `{login, code, password}`: set the new password and end every session. `"Your password has been updated successfully."` |
 | POST | `/auth/password/reset` | Reset password |
 | POST | `/auth/refresh` | Refresh |
 | GET | `/auth/sessions` | Sessions |
 | DELETE | `/auth/sessions/<session_id>` | Revoke session |
+| GET | `/auth/me` | The signed-in user (same answer as `/me`), with `email_verified`, `email_verified_at`, `pending_email`, `limited` (waiting for approval) and `signup` `{status, note, created_at}` |
+| GET | `/auth/email-status` | `{email, verified, verified_at, pending_email}`, read from Supabase Auth (the only source of truth) |
+| POST | `/auth/send-verification` | Email a verification link to the signed-in person. `409 already_verified` when done. 3 an hour, 10 a day |
+| POST | `/auth/verify-email-callback` | Public. `{token_hash, type, u?}` from the emailed link; Supabase Auth checks the token. `{status: "verified" \| "waiting", message}`; a wrong, used or expired link is `400 invalid_link`. 30 an hour per IP |
+| POST | `/auth/email/change` | `{new_email, password}`: sends a link to the new address (and a notice to the old one); the login email changes only when the link is opened |
+| DELETE | `/auth/email/change` | Cancel a waiting email change |
+
+**Email verification is optional (design v3).** Nobody has to verify an email to log in
+or to use the app. The app can only ask for a link; it can never mark an email verified,
+and the backend never trusts a "verified" flag from a client. Accounts the college office
+creates count as verified (the office checked the address).
+
+### Self sign-up and parent links (ADR-055, design v3)
+
+Sign-up is off until a college admin turns it on; the form lists the colleges that have it on.
+Creating an account signs the person in at once ("Account Created Successfully! Welcome to
+EduConnect!"). The account is `pending`: until a staff member with `signups.approve`
+approves it, only the routes marked **pending ok** below work (profile, settings, email,
+notifications and parent link requests); every other route answers `403 account_pending`.
+Every new account waits for a person to approve it; nothing is approved automatically.
+
+| Method | Path | Who | Description |
+| --- | --- | --- | --- |
+| GET | `/auth/signup/colleges` | Public | Colleges taking accounts: `[{id, name, departments}]` (empty when none) |
+| POST | `/auth/signup` | Public | `{college_id, role, app?, full_name, email, phone, password, …}`. `app` is `portal` (default), `staff` (teachers) or `mobile`. Student: `enrollment_no?` (admission number). Teacher: `employee_no?`, `department_id?`, `designation?`. Parent: `children?: [{admission_no \| code, relationship}]` (max 4). Only `full_name`, `email`, `phone` and `password` are required. `201` with a session: `{access_token, refresh_token, …, user, message}`. If Supabase Auth refuses unverified emails (register A-176), `201` `{email_verification_required: true, email, message}` and the link is emailed instead. `422` on `email` or `phone` when it already belongs to an account. Limited to 20 an hour and 100 a day per IP, and 6 a day per email |
+| POST | `/auth/<role>/register` | Public | The same, with the role in the path (`student`, `parent`, `teacher`) |
+| GET | `/me/link-code` | Student | Parent / Guardian Access: the code (null once expired), `status`, `expires_at`, `valid_hours`, `generations_left`, guardians linked (max 4) |
+| POST | `/me/link-code/regenerate` | Student | New code; the old one stops working (429 `link_code_limit` after 5 in 24 hours) |
+| GET | `/me/guardians` | Student | Linked guardians (name, relationship, since) and removal requests |
+| POST | `/me/guardians/<parent_id>/removal-request` | Student | `{reason}` ask the college to remove a guardian (409 if one is waiting) |
+| DELETE | `/me/guardian-removals/<request_id>` | Student | Withdraw a waiting removal request |
+| GET | `/me/link-requests` | Parent | The parent's link requests; the student's name appears only after approval |
+| POST | `/me/link-requests` | Parent | `{code, relationship}` or `{admission_no, relationship}`. A wrong code is `422`; 5 wrong codes an hour or 10 a day give `429 link_code_locked` |
+| DELETE | `/me/link-requests/<request_id>` | Parent | Withdraw a pending request |
+| GET | `/me/class` | Student | Their class: `state` = `enrolled` (with `current_class`), `requested` (with `request`), `verify_email` or `choose` (with the `semesters` of their course and their divisions) (A-195) |
+| POST | `/me/class-request` | Student | `{semester_id, division_id, roll_no}`: ask for a class. Needs a verified email and no class yet (`409 email_not_verified`, `409 already_enrolled`, `409 request_pending`); the division must belong to the semester of their course and the roll number be free (`422`). Admins get an in-app notice. 10 an hour |
+| DELETE | `/me/class-request` | Student | Withdraw the waiting class request |
+| GET | `/admin/class-requests` | `students.manage` (admins) | `?status=pending|approved|rejected|withdrawn` |
+| POST | `/admin/class-requests/<request_id>/approve` | `students.manage` (admins) | `{semester_id?, division_id?, roll_no?}`: accept, with changes if needed; creates the enrollment and tells the student |
+| POST | `/admin/class-requests/<request_id>/reject` | `students.manage` (admins) | `{reason?}`: the student is told and can choose again |
+| POST | `/me/signup/reply` | Pending applicant | `{message}` (1–1,000 characters): answer the college's "needs more information" question. The request goes back to `pending` with the answer; approvers get an in-app notice. `409 nothing_to_answer` when no question is open. 10 an hour |
+| GET | `/admin/signup-requests` | `signups.approve` | Queue (`status` = `pending`, `approved`, `needs_info`, `rejected`; `role`, `q`, paging), with possible matching records, `email_verified` and `auto_approved` (only on applications approved before v3) |
+| GET | `/admin/signup-requests/summary` | `signups.approve` | Counts: `accounts`, `accounts_ready` (waiting for a decision), `links` |
+| GET | `/admin/signup-requests/<request_id>` | `signups.approve` | One application |
+| POST | `/admin/signup-requests/<request_id>/approve` | `signups.approve` | Student: `{student_id}`, or `{course_id, enrollment_no, date_of_birth?}` to create the student record from the application (`409 duplicate` when the admission number or email is already a student's); parent: `{parent_id}` or nothing for a new record; teacher: `{employee_no, designation?}`. An unverified email does not block approval. Sends the person an email |
+| POST | `/admin/signup-requests/<request_id>/reject` | `signups.approve` | `{reason?}`; the person gets an email and can apply again |
+| POST | `/admin/signup-requests/<request_id>/request-info` | `signups.approve` | `{message}` (required): ask for more information. The account stays pending; the person sees the question in `/auth/me` (`signup.note`) and answers with `POST /me/signup/reply` |
+| GET | `/admin/link-requests` | `signups.approve` | Parent link queue; `method` says whether the parent used the child's `code` or only the `admission_no` |
+| POST | `/admin/link-requests/<request_id>/approve` | `signups.approve` | `{is_primary, receives_notifications}`; needs the parent's account approved first (`409 account_not_approved`) |
+| POST | `/admin/link-requests/<request_id>/reject` | `signups.approve` | `{reason?}` |
+| GET | `/admin/guardian-removals` | `signups.approve` | `?status=pending\|approved\|rejected\|cancelled&page=` |
+| POST | `/admin/guardian-removals/<request_id>/approve` | `signups.approve` | `{note?}` removes the link; the student is told |
+| POST | `/admin/guardian-removals/<request_id>/reject` | `signups.approve` | `{note?}` keeps the link; the student is told |
+| GET | `/admin/signup-settings` | `signups.approve` | `{signup_enabled, verification_auto_reminders, verification_first_after_hours, verification_second_after_hours, verification_final_after_hours, verification_cooldown_hours, verification_max_reminders}` |
+| PUT | `/admin/signup-settings` | College admin (`users.manage`) | Any of those. Hours 1-720, reminders 1-10, first < second < final. Automatic reminders are off by default (24 h, 72 h, 7 days; 24 h apart; at most 3) |
+| GET | `/admin/accounts` | Admins (`users.read`) | Account Management: `role` (`student`, `parent`, `teacher`), `email` (`verified`, `unverified`), `approval` (`pending`, `approved`, `rejected`, `needs_info`), `status`, `q` (name, email, student ID, employee ID), `since`, `until`, `institution_id` (super admin), paging. Each row has the email status, `identity_status` (`verified`, `pending`, `rejected`, `not_needed`), `approval_status`, registration and last login dates and the reminder count |
+| GET | `/admin/accounts/unverified` | Admins (`users.read`) | The same list, unverified emails only |
+| GET | `/admin/accounts/verification-summary` | Admins (`users.read`) | `{total, verified, unverified, pending_approval, active, by_role}` with the same date and college filters |
+| POST | `/admin/accounts/<profile_id>/send-verification-reminder` | Admins (`users.manage`) | Send a reminder now. `409 already_verified`; `409 reminder_limit` inside the cooldown or at the cap. A reminder the email service refused is recorded with its reason and can be retried (it does not count) |
+| GET | `/admin/accounts/<profile_id>/reminder-history` | Admins (`users.read`) | Every reminder: when, kind (`manual`, `auto_first`, `auto_second`, `auto_final`), by whom, to which address, accepted or failed |
+
+**Approval and verification are separate.** After a rejection the login answers
+`403 account_rejected`, and after **Ask for more information** `403 account_needs_info`,
+each with the reason. Approval never needs a verified email, and verifying an email never
+approves an account. Admins get one notification per new account ("New Account – Email
+Not Verified"). Invitation links (`/auth/password/reset` with a token) still work.
+Every step is in the audit log (`signup.*`, `auth.email_verification_*`, `auth.email_change_*`, `account.verification_reminder`, `link_request.*`, `link_code.*`).
 
 ### Current user (profile, sessions, push devices)
 
@@ -70,8 +140,10 @@ Generated from the application's registered routes; the description is the handl
 | GET | `/me` | Me |
 | GET | `/me/notification-preferences` | My notification preferences |
 | PUT | `/me/notification-preferences` | Update my notification preferences |
-| GET | `/me/notifications` | My notifications |
+| GET | `/me/notifications` | My notifications (`?unread=true&q=&category=&archived=true`); every message has a `link`, an in-app path such as `/fees` (push payloads carry the same `data.link`) |
 | POST | `/me/notifications/<recipient_id>/read` | Mark notification read |
+| POST | `/me/notifications/<recipient_id>/archive` | Archive a notification (also marks it read) |
+| POST | `/me/notifications/<recipient_id>/unarchive` | Move a notification back to the inbox |
 | POST | `/me/notifications/read-all` | Mark all notifications read |
 | DELETE | `/me/push-devices` | Remove push device |
 | GET | `/me/push-devices` | My push devices |
@@ -89,6 +161,7 @@ Generated from the application's registered routes; the description is the handl
 | --- | --- | --- |
 | GET | `/staff/queries` | Staff list |
 | GET | `/staff/queries/<query_id>` | Staff get |
+| GET | `/staff/queries/attachments/<attachment_id>/file` | Open a sender's file (admins, assignee) |
 | POST | `/staff/queries/<query_id>/assign` | Assign |
 | POST | `/staff/queries/<query_id>/notes` | Add note |
 | POST | `/staff/queries/<query_id>/respond` | Respond |
@@ -214,7 +287,7 @@ Generated from the application's registered routes; the description is the handl
 | POST | `/announcements/<announcement_id>/schedule` | Schedule |
 | POST | `/announcements/<announcement_id>/unschedule` | Unschedule |
 | GET | `/announcements/attachments/<attachment_id>/file` | Attachment file |
-| GET | `/announcements/events` | Events |
+| GET | `/announcements/events` | Events (`?past=true&q=&category=`) |
 | GET | `/announcements/feed` | Feed |
 | GET | `/announcements/feed/<announcement_id>` | Read |
 | GET | `/announcements/options` | Options |
@@ -226,16 +299,39 @@ Generated from the application's registered routes; the description is the handl
 | GET | `/portal/dashboard` | Dashboard |
 | GET | `/portal/forms` | Portal overview |
 | GET | `/portal/forms/<assignment_id>` | Portal detail |
-| POST | `/portal/forms/<assignment_id>/submit` | Portal submit |
+| POST | `/portal/forms/<assignment_id>/submit` | Portal submit (clears the draft) |
+| PUT | `/portal/forms/<assignment_id>/draft` | Save answers as a draft (`{response}`) |
+| DELETE | `/portal/forms/<assignment_id>/draft` | Discard the draft |
 | GET | `/portal/profile` | Profile |
 | PATCH | `/portal/profile` | Update profile |
 | DELETE | `/portal/profile/email-request` | Withdraw email change |
 | POST | `/portal/profile/email-request` | Request email change |
+| POST | `/portal/profile/corrections` | Students: ask to correct name, date of birth or email |
+| DELETE | `/portal/profile/corrections/<request_id>` | Withdraw a waiting correction |
 | GET | `/portal/queries` | My queries |
 | POST | `/portal/queries` | Submit query |
 | GET | `/portal/queries/<query_id>` | My query |
 | POST | `/portal/queries/<query_id>/close` | Close query |
+| POST | `/portal/queries/<query_id>/messages` | Follow-up `{message}` (not when closed) |
+| POST | `/portal/queries/<query_id>/attachments` | Add a file (multipart `file`; PDF, JPG, PNG; up to 3) |
+| GET | `/portal/queries/attachments/<attachment_id>/file` | Open a file (sender) |
 | GET | `/portal/students` | Students |
+
+### EduConnect AI (students; A‑208)
+
+Approved students only. Errors: 403 `ai_disabled` (the college has not turned it on),
+429 `ai_limit_reached` (the college's daily limit) or `rate_limited`, 503
+`ai_unavailable` (no Groq key or model on the server, or Groq is down; nothing is
+stored, so the question can be sent again).
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/student/ai/status` | `{enabled, configured, available, daily_limit, used_today, remaining_today}` |
+| POST | `/student/ai/chat` | `{message (≤1,000), conversation_id?}` → `{conversation_id, conversation_title, question, message}`; `message` has `content`, `sources[]` (`kind` data/guide/college, `title`, `link?`), `answer_kind` (model, cache, refusal, not_found) |
+| GET | `/student/ai/conversations` | The student's conversations, newest first (50) |
+| GET | `/student/ai/conversations/<id>` | One conversation with its messages |
+| DELETE | `/student/ai/conversations/<id>` | Delete it and its messages |
+| POST | `/student/ai/messages/<id>/feedback` | `{feedback: helpful \| unhelpful \| null}` on an answer |
 
 ### Parent
 
@@ -272,7 +368,7 @@ Generated from the application's registered routes; the description is the handl
 | POST | `/admin/assignments/<assignment_id>/end` | End assignment |
 | GET | `/admin/audit-logs` | Audit logs |
 | GET | `/admin/audit-logs/facets` | Audit facets |
-| GET | `/admin/contact-requests` | Contact requests |
+| GET | `/admin/contact-requests` | Change requests: guardians' emails and students' corrections |
 | POST | `/admin/contact-requests/<request_id>/approve` | Approve |
 | POST | `/admin/contact-requests/<request_id>/reject` | Reject |
 | GET | `/admin/dashboard` | Dashboard |
@@ -358,7 +454,7 @@ Generated from the application's registered routes; the description is the handl
 | GET | `/admin/roles` | Roles |
 | GET | `/admin/search` | Search |
 | POST | `/admin/students` | Create student |
-| PATCH | `/admin/students/<student_id>` | Update student |
+| PATCH | `/admin/students/<student_id>` | Update student. Changing the `email` of a student with a login changes the login email too (A-196): the new address counts as not verified until the student opens a verification link sent to it; the student gets an in-app notice. The same holds for `PATCH /admin/parents/<id>` and `PATCH /admin/teachers/<id>`. `409 duplicate` when another account uses the address |
 | POST | `/admin/students/<student_id>/enrollments` | Add enrollment |
 | PATCH | `/admin/students/<student_id>/enrollments/<enrollment_id>` | Update enrollment |
 | POST | `/admin/students/<student_id>/guardians` | Link guardian |
@@ -377,6 +473,20 @@ Generated from the application's registered routes; the description is the handl
 | PUT | `/admin/users/<profile_id>/permissions` | Set grants |
 | POST | `/admin/users/<user_id>/activate` | Activate |
 | POST | `/admin/users/<user_id>/deactivate` | Deactivate |
+
+### EduConnect AI (college admins, `ai.manage`)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/admin/ai/settings` | `{ai_enabled, ai_daily_limit, configured, model}` (never the key) |
+| PUT | `/admin/ai/settings` | `{ai_enabled?, ai_daily_limit? (1–500)}` (audited) |
+| GET | `/admin/ai/usage` | `?days=1..90` questions and tokens per day, answer counts; no message text |
+| GET | `/admin/ai/knowledge` | Knowledge sources |
+| POST | `/admin/ai/knowledge` | Multipart `file` (PDF, TXT, Markdown; 5 MB) with `title?, source_type, status, expires_at?`, or JSON with `content`; 409 `duplicate_knowledge` for the same text |
+| GET | `/admin/ai/knowledge/<id>` | One source with its extracted text |
+| PATCH | `/admin/ai/knowledge/<id>` | `{title?, source_type?, status?, expires_at?, content?}`; new text re-indexes |
+| DELETE | `/admin/ai/knowledge/<id>` | Delete a source and its index |
+| POST | `/admin/ai/knowledge/<id>/reindex` | Rebuild its searchable parts |
 
 ### Provider webhooks (no login; signature-checked)
 

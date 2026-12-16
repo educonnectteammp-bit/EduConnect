@@ -6,7 +6,8 @@ import type {
   PublishedResultBrief,
 } from '@educonnect/api-client';
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 import { fail, healthy, mockApi, ok, renderRoute, startSignedIn, users } from './test/render';
 
 const me = (user: CurrentUser) => () => ok(user);
@@ -229,6 +230,55 @@ describe('results', () => {
     expect(within(table).getByText('10 / 30')).toBeInTheDocument();
     expect(within(table).getByText('AB / 70')).toBeInTheDocument();
     expect(screen.getByText('0 of 1 subjects passed')).toBeInTheDocument();
+  });
+
+  it('filters published results by year, semester and examination', async () => {
+    startSignedIn();
+    const older: PublishedResultBrief = {
+      ...BRIEF,
+      examination_id: 'ex-0',
+      examination_name: 'Term End May',
+      semester_number: 2,
+      academic_year: '2025-26',
+    };
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/results/students/stu-1': () => ok({ ...VIEW, results: [BRIEF, older] }),
+      '/api/v1/results/students/stu-1/progress': () => ok(PROGRESS),
+    });
+    renderRoute('/results/stu-1');
+    const table = await screen.findByRole('table', { name: 'Published results' });
+    expect(within(table).getByRole('link', { name: 'Term End May' })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Academic year'), '2026-27');
+    expect(within(table).queryByRole('link', { name: 'Term End May' })).toBeNull();
+    expect(within(table).getByRole('link', { name: 'Term End December' })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Semester'), '2');
+    expect(screen.getByText('No published results match these filters.')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Academic year'), '');
+    await userEvent.selectOptions(screen.getByLabelText('Examination'), 'ex-0');
+    expect(within(table).getByRole('link', { name: 'Term End May' })).toBeInTheDocument();
+  });
+
+  it('offers printing only when the college allows it', async () => {
+    startSignedIn();
+    let printable = false;
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.student),
+      '/api/v1/results/students/stu-1/exams/ex-1': () => ok({ ...EXAM, printable }),
+    });
+    const first = renderRoute('/results/stu-1/ex-1');
+    await screen.findByRole('table', { name: 'Subject-wise marks' });
+    expect(screen.queryByRole('button', { name: 'Print' })).toBeNull();
+    first.unmount();
+
+    printable = true;
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    renderRoute('/results/stu-1/ex-1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Print' }));
+    expect(print).toHaveBeenCalledOnce();
+    print.mockRestore();
   });
 
   it('does not show a result that is not published', async () => {

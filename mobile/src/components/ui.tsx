@@ -14,10 +14,14 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Dimensions,
+  Keyboard,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -25,6 +29,7 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
   type StyleProp,
   type TextInputProps,
   type TextStyle,
@@ -97,6 +102,44 @@ export function T({
 
 // ------------------------------------------------------------------ layout
 
+/**
+ * Android draws apps edge to edge, so the window no longer shrinks for the keyboard and
+ * the lower fields of a form stay hidden under it. While the keyboard is open, leave
+ * room under the content and scroll the focused field into view. (iOS uses
+ * KeyboardAvoidingView in the form screens.)
+ */
+function useAndroidKeyboardRoom(
+  scrollRef: RefObject<ScrollViewInstance | null>,
+  offset: RefObject<number>,
+): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const show = Keyboard.addListener('keyboardDidShow', (event) => {
+      const keyboardHeight = event.endCoordinates.height;
+      setHeight(keyboardHeight);
+      const input = TextInput.State.currentlyFocusedInput();
+      if (!input) return;
+      // After the padding is laid out, lift the focused field above the keyboard.
+      setTimeout(() => {
+        input.measureInWindow((_x, y, _w, h) => {
+          const visibleBottom = Dimensions.get('window').height - keyboardHeight - 24;
+          const overlap = y + h - visibleBottom;
+          if (overlap > 0) {
+            scrollRef.current?.scrollTo({ y: offset.current + overlap, animated: true });
+          }
+        });
+      }, 50);
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [scrollRef, offset]);
+  return height;
+}
+
 export function Screen({
   children,
   refreshing,
@@ -109,10 +152,21 @@ export function Screen({
   edges?: ('top' | 'bottom')[];
 }) {
   const { c } = useTheme();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const keyboardHeight = useAndroidKeyboardRoom(scrollRef, offset);
   return (
     <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: c.canvas }}>
       <ScrollView
-        contentContainerStyle={styles.screen}
+        ref={scrollRef}
+        onScroll={(event) => {
+          offset.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
+        contentContainerStyle={[
+          styles.screen,
+          keyboardHeight ? { paddingBottom: keyboardHeight + 32 } : null,
+        ]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           onRefresh ? (

@@ -167,10 +167,8 @@ def _clean(body: dict[str, Any], *, partial: bool) -> dict[str, Any]:
 
     if want("full_name"):
         values["full_name"] = string_field(body, "full_name", errors, max_length=200)
-    if not partial:
+    if want("email"):
         values["email"] = email_field(body, "email", errors)
-    elif "email" in body:
-        errors.add("email", "Email changes are not supported yet. Contact support.")
     if want("phone"):
         values["phone"] = phone_field(body, "phone", errors, required=False)
     if want("employee_no"):
@@ -326,6 +324,16 @@ def update_teacher(user: CurrentUser, teacher_id: str, body: dict[str, Any]) -> 
                 for k, v in {**profile_changes, **teacher_changes}.items()
                 if serialise(existing.get(k)) != serialise(v)
             }
+            if "email" in values and existing["profile_id"]:
+                # The login follows (A-196); the provider may still refuse (rolls back).
+                accounts_service.change_login_email(
+                    conn,
+                    existing["profile_id"],
+                    values["email"],
+                    actor_profile_id=user.profile_id,
+                    actor_role=user.role.value,
+                    institution_id=institution,
+                )
             if changed:
                 audit_service.record(
                     conn,

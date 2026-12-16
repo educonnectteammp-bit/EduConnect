@@ -18,6 +18,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'EduConnect',
   slug: 'educonnect',
+  // The Expo account that owns the EAS project (builds, credentials, push).
+  owner: 'educonnectteammps-team',
   version: '1.0.0',
   orientation: 'portrait',
   scheme: 'educonnect',

@@ -1,0 +1,9 @@
+drop table public.ai_answer_cache;
+drop table public.ai_usage;
+drop table public.ai_knowledge_chunks;
+drop table public.ai_knowledge_documents;
+drop table public.ai_messages;
+drop table public.ai_conversations;
+alter table public.institutions
+    drop column ai_daily_limit,
+    drop column ai_enabled;

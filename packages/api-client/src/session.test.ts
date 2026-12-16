@@ -217,4 +217,26 @@ describe('session store', () => {
     expect(store.get()).toBeNull();
     expect(seen.map((t) => t?.access_token ?? null)).toEqual(['access-a', null]);
   });
+
+  it('keeps a session without "Remember me" only until the browser closes', () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const store = createSessionStore('r');
+    store.setPersistent?.(false);
+    store.set(tokens('tab'));
+    expect(localStorage.getItem('r')).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem('r')!).access_token).toBe('access-tab');
+    // A reload of this tab finds it again.
+    expect(createSessionStore('r').get()?.access_token).toBe('access-tab');
+
+    // Remembered next time: moves to lasting storage, the tab copy goes.
+    store.setPersistent?.(true);
+    store.set(tokens('kept'));
+    expect(JSON.parse(localStorage.getItem('r')!).access_token).toBe('access-kept');
+    expect(sessionStorage.getItem('r')).toBeNull();
+
+    store.clear();
+    expect(localStorage.getItem('r')).toBeNull();
+    expect(sessionStorage.getItem('r')).toBeNull();
+  });
 });

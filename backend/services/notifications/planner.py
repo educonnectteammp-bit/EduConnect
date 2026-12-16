@@ -292,9 +292,11 @@ def _plan_channel(
         reason = "contact_invalid"
     if reason is None:
         reason = (
-            recipients.email_rule(prefs, notification["category"])
+            recipients.email_rule(prefs, recipients.preference_category(notification, contact.kind))
             if channel == "email"
-            else recipients.whatsapp_rule(prefs, notification["category"], destination or "")
+            else recipients.whatsapp_rule(
+                prefs, recipients.preference_category(notification, contact.kind), destination or ""
+            )
         )
     if reason is None and _duplicate(
         conn, institution, channel, destination or "", code.code, notification, contact.student_id
@@ -408,6 +410,8 @@ def _plan_push(
                         "notification_id": notification["id"],
                         "recipient_id": recipient["id"],
                         "category": notification["category"],
+                        # Where a tap opens (S-62); the phone falls back to the message.
+                        "link": notification.get("link_path"),
                     },
                 }
             ),
@@ -440,7 +444,7 @@ def plan_pending(
             cur.execute(
                 """
                 select id::text as id, institution_id::text as institution_id, template_code,
-                       category, priority, title, body, data, source_type,
+                       category, priority, title, body, data, source_type, link_path,
                        source_id::text as source_id, created_at
                 from public.notifications
                 where planned_at is null and scheduled_for <= %s

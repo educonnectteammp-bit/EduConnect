@@ -22,6 +22,9 @@ class CurrentUser:
     teacher_id: str | None = None
     student_id: str | None = None
     parent_id: str | None = None
+    # A self sign-up account the college has not approved yet (design v3): it may use
+    # only views declared with require_auth(pending_ok=True).
+    pending: bool = False
 
     @property
     def is_super_admin(self) -> bool:

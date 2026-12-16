@@ -34,13 +34,30 @@ from utils.errors import ConflictError, ForbiddenError, NotFoundError, Validatio
 from utils.validation import Errors, string_field
 
 MB = 1024 * 1024
-RECORD_CATEGORIES = ("identity", "certificate", "marksheet", "photo", "other")
+# The spec's document categories were added in migration 0028 (S-51, A-203).
+RECORD_CATEGORIES = (
+    "identity",
+    "certificate",
+    "marksheet",
+    "photo",
+    "academic",
+    "examination",
+    "administrative",
+    "circular",
+    "study_material",
+    "other",
+)
 CATEGORY_LABELS = {
     "form_upload": "Form upload",
     "identity": "Identity proof",
     "certificate": "Certificate",
     "marksheet": "Marksheet",
     "photo": "Photograph",
+    "academic": "Academic",
+    "examination": "Examination",
+    "administrative": "Administrative",
+    "circular": "Circular",
+    "study_material": "Study material",
     "other": "Other",
 }
 

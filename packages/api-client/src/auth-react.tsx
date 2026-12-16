@@ -25,7 +25,8 @@ export interface AuthContextValue {
   user: CurrentUser | null;
   /** Why the last session ended (e.g. "session_revoked", "account_disabled"). */
   endReason: string | null;
-  signIn(email: string, password: string): Promise<CurrentUser>;
+  /** `remember: false` keeps the session only until the browser closes (web). */
+  signIn(email: string, password: string, options?: { remember?: boolean }): Promise<CurrentUser>;
   signOut(scope?: 'local' | 'global'): Promise<void>;
   /** Re-read /me (after a profile change) or retry after "unavailable". */
   reload(): Promise<void>;
@@ -72,7 +73,10 @@ export function AuthProvider({ api, session, app, children }: AuthProviderProps)
 
   const load = useCallback(async () => {
     if (!session.get()) {
-      signedOut(null);
+      // Nobody signed in yet: nothing cached belongs to a user, so keep the cache.
+      // Clearing it here would drop queries public pages start on mount (sign-up).
+      setUser(null);
+      setStatus('signed_out');
       return;
     }
     setStatus('loading');
@@ -105,7 +109,8 @@ export function AuthProvider({ api, session, app, children }: AuthProviderProps)
   );
 
   const signIn = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, options?: { remember?: boolean }) => {
+      session.setPersistent?.(options?.remember ?? true);
       const signedIn = await api.auth.login(email, password, app);
       queryClient.clear();
       setUser(signedIn);
@@ -113,7 +118,7 @@ export function AuthProvider({ api, session, app, children }: AuthProviderProps)
       setEndReason(null);
       return signedIn;
     },
-    [api, app, queryClient],
+    [api, app, queryClient, session],
   );
 
   const signOut = useCallback(

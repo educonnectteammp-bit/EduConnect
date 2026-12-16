@@ -31,6 +31,8 @@ class ApiHarness:
     db: SeededDatabase
     provider: FakeAuthProvider
     tokens: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Sign-up and password codes "sent" by email: (to, subject, text).
+    emails: list[tuple[str, str, str]] = field(default_factory=list)
 
     @classmethod
     def create(cls, db: SeededDatabase, **settings_overrides: str) -> ApiHarness:
@@ -43,8 +45,30 @@ class ApiHarness:
             LOGIN_RATE_LIMIT=settings_overrides.pop("LOGIN_RATE_LIMIT", "1000 per minute"),
             **settings_overrides,
         )
-        app = create_app(settings, auth_provider=provider, token_verifier=provider.verifier())
-        return cls(app=app, client=app.test_client(), db=db, provider=provider)
+        emails: list[tuple[str, str, str]] = []
+
+        def mailer(to_email: str, _name: str, subject: str, text: str) -> bool:
+            emails.append((to_email, subject, text))
+            return True
+
+        app = create_app(
+            settings,
+            auth_provider=provider,
+            token_verifier=provider.verifier(),
+            account_mailer=mailer,
+        )
+        return cls(app=app, client=app.test_client(), db=db, provider=provider, emails=emails)
+
+    def last_code(self, email: str) -> str:
+        """The 6-digit code in the latest account email to this address."""
+        import re
+
+        for to_email, subject, _text in reversed(self.emails):
+            if to_email == email.lower():
+                match = re.match(r"(\d{6}) is your EduConnect code", subject)
+                assert match, subject
+                return match.group(1)
+        raise AssertionError(f"no code sent to {email}")
 
     def close(self) -> None:
         self.app.extensions["database"].close()

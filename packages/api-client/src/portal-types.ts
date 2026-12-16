@@ -42,6 +42,8 @@ export interface DashboardAttendance {
   is_short: boolean;
   recent: StudentAttendanceEntry[];
   today: string;
+  /** Day counts (A-198): a day counts once, however many lectures it had. */
+  days?: { working: number; present: number; absent: number; leave: number };
 }
 
 export interface DashboardFeeItem {
@@ -179,9 +181,31 @@ export interface StudentDetails {
   academic_year: string | null;
 }
 
+export type CorrectionField = 'full_name' | 'date_of_birth' | 'email';
+
+/** A student's request to the office to correct their details (S-56, A-204). */
+export interface CorrectionRequest {
+  id: string;
+  field: CorrectionField;
+  field_label: string;
+  old_value: string | null;
+  new_value: string;
+  note: string | null;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  created_at: string;
+  decided_at: string | null;
+  decision_note: string | null;
+}
+
 export type PortalProfile = (
   | { kind: 'parent'; details: ParentDetails; editable: ('phone' | 'whatsapp_phone')[] }
-  | { kind: 'student'; details: StudentDetails; editable: ('phone' | 'address')[] }
+  | {
+      kind: 'student';
+      details: StudentDetails;
+      editable: ('phone' | 'address')[];
+      correctable?: { value: CorrectionField; label: string }[];
+      corrections?: CorrectionRequest[];
+    }
 ) & {
   email_request: ContactRequest | null;
   last_decision: ContactDecision | null;
@@ -197,7 +221,13 @@ export interface ProfileUpdate {
 
 export interface ContactChangeRow {
   id: string;
-  field: 'email';
+  field: 'email' | CorrectionField;
+  field_label?: string;
+  /** Who asked: a guardian (email) or a student (name, date of birth, email). */
+  requester_kind?: 'parent' | 'student';
+  student_id?: string | null;
+  student_name?: string | null;
+  enrollment_no?: string | null;
   old_value: string | null;
   new_value: string;
   note: string | null;
@@ -206,16 +236,25 @@ export interface ContactChangeRow {
   decided_at: string | null;
   decision_note: string | null;
   decided_by_name: string | null;
-  parent_id: string;
-  parent_name: string;
-  phone: string;
+  parent_id: string | null;
+  parent_name: string | null;
+  phone: string | null;
   children: string | null;
 }
 
 // ------------------------------------------------------------------ queries
 
 export type QueryCategory =
-  'academic' | 'attendance' | 'fee' | 'exam' | 'technical' | 'general' | 'complaint' | 'suggestion';
+  | 'academic'
+  | 'attendance'
+  | 'fee'
+  | 'exam'
+  | 'admission'
+  | 'documents'
+  | 'technical'
+  | 'general'
+  | 'complaint'
+  | 'suggestion';
 export type QueryStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
 export type QueryPriority = 'low' | 'normal' | 'high';
 
@@ -240,12 +279,34 @@ export interface PortalQuery {
   student_name: string | null;
   enrollment_no: string | null;
   relationship: string | null;
+  /** The spec's word for the status: Submitted, In progress, Answered, Closed (A-204). */
+  status_label?: string;
   /** Every reply and status change in order (Phase 10). Only on a single query. */
   history?: QueryEvent[];
+  /** Files the sender added (Phase 8). Only on a single query. */
+  attachments?: QueryAttachment[];
+  can_follow_up?: boolean;
+  can_attach?: boolean;
+}
+
+export interface QueryAttachment {
+  id: string;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+  created_at: string;
 }
 
 export type QueryEventKind =
-  'submitted' | 'reply' | 'note' | 'assigned' | 'unassigned' | 'status' | 'closed' | 'reopened';
+  | 'submitted'
+  | 'reply'
+  | 'follow_up'
+  | 'note'
+  | 'assigned'
+  | 'unassigned'
+  | 'status'
+  | 'closed'
+  | 'reopened';
 
 /** One entry of a query's history. Families never receive notes or assignments. */
 export interface QueryEvent {

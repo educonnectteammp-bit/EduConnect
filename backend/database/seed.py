@@ -459,6 +459,8 @@ def seed(
     s.link(s3, p1, "father", a, primary=True)
     s.link(s2, p3, "guardian", a, primary=True)
     s.link(sb, pb, "mother", b, primary=True)
+    # Parent link codes are made by the API on the student's first visit: they are
+    # stored as an HMAC and an encrypted copy under the server key (migration 0031).
     return s.result
 
 

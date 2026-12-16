@@ -138,7 +138,12 @@ def test_full_up_down_up_is_repeatable(empty_db: Settings) -> None:
     # + contact_change_requests (0019)
     # + feedback_query_events (0020)
     # + push_devices (0021)
-    assert object_counts(url)[0] == 64
+    # + signup_requests, student_link_codes, parent_link_requests, link_code_failures (0022)
+    # + email_verification_reminders (0023)
+    # + enrollment_requests (0025)
+    # + feedback_query_attachments (0029)
+    # + guardian_removal_requests (0031)
+    assert object_counts(url)[0] == 80
 
     rolled_back = downgrade(empty_db, to_version="0000", **quiet)
     assert rolled_back == sorted(applied, reverse=True)

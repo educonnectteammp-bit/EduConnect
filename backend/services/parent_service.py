@@ -313,12 +313,15 @@ def update_parent(user: CurrentUser, parent_id: str, body: dict[str, Any]) -> di
         with db().connection() as conn:
             institution = institution_scope(user, conn)
             existing = _fetch(conn, institution, parent_id)
-            if (
-                "email" in values
-                and existing["profile_id"]
+            new_login = (
+                values.get("email")
+                if existing["profile_id"]
+                and "email" in values
                 and values["email"] != existing["email"]
-            ):
-                errors.add("email", "This parent signs in with this email; it cannot change here.")
+                else None
+            )
+            if existing["profile_id"] and "email" in values and not values["email"]:
+                errors.add("email", "This parent logs in with this email; it cannot be empty.")
                 errors.raise_if_any()
             hard, _ = find_duplicates(conn, institution, values, exclude=parent_id)
             if hard:
@@ -338,6 +341,16 @@ def update_parent(user: CurrentUser, parent_id: str, body: dict[str, Any]) -> di
                             {**profile, "id": existing["profile_id"]},
                         )
                 _audit(conn, user, institution, "parent.updated", parent_id, fields=sorted(values))
+            if new_login:
+                # Last step: the login follows (A-196); the provider may still refuse.
+                accounts_service.change_login_email(
+                    conn,
+                    existing["profile_id"],
+                    new_login,
+                    actor_profile_id=user.profile_id,
+                    actor_role=user.role.value,
+                    institution_id=institution,
+                )
     except psycopg.IntegrityError as exc:
         raise integrity_error(exc) from exc
     return get_parent(user, parent_id)

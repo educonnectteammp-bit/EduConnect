@@ -17,7 +17,13 @@ import psycopg
 from psycopg.rows import dict_row
 
 from models.auth import CurrentUser
-from services import accounts_service, attendance_policy, audit_service, fee_calc
+from services import (
+    accounts_service,
+    attendance_policy,
+    audit_service,
+    fee_calc,
+    link_code_service,
+)
 from services.admin_common import db, institution_scope, integrity_error, serialise
 from services.permissions import Role
 from utils.errors import ConflictError, NotFoundError
@@ -146,7 +152,7 @@ def duplicate_problems(
     return hard, matches
 
 
-def _check_course(
+def check_course(
     conn: psycopg.Connection, institution: str, course_id: str, errors: Errors
 ) -> None:
     row = conn.execute(
@@ -240,7 +246,7 @@ def create_student(user: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
 
     with db().connection() as conn:
         institution = institution_scope(user, conn)
-        _check_course(conn, institution, values["course_id"], errors)
+        check_course(conn, institution, values["course_id"], errors)
         errors.raise_if_any()
         hard, matches = duplicate_problems(conn, institution, values)
         if hard:
@@ -320,7 +326,7 @@ def update_student(user: CurrentUser, student_id: str, body: dict[str, Any]) -> 
             institution = institution_scope(user, conn)
             existing = _student_exists(conn, institution, student_id)
             if "course_id" in values and values["course_id"] != existing["course_id"]:
-                _check_course(conn, institution, values["course_id"], errors)
+                check_course(conn, institution, values["course_id"], errors)
                 has_enrollment = conn.execute(
                     "select 1 from public.student_enrollments where student_id = %s",
                     (student_id,),
@@ -330,12 +336,15 @@ def update_student(user: CurrentUser, student_id: str, body: dict[str, Any]) -> 
                         "course_id",
                         "The course cannot change once the student has been enrolled.",
                     )
-            if (
-                "email" in values
-                and existing["profile_id"]
+            new_login = (
+                values.get("email")
+                if existing["profile_id"]
+                and "email" in values
                 and values["email"] != existing["email"]
-            ):
-                errors.add("email", "This student signs in with this email; it cannot change here.")
+                else None
+            )
+            if existing["profile_id"] and "email" in values and not values["email"]:
+                errors.add("email", "This student logs in with this email; it cannot be empty.")
             errors.raise_if_any()
             probe = {
                 "full_name": values.get("full_name", existing["full_name"]),
@@ -367,6 +376,16 @@ def update_student(user: CurrentUser, student_id: str, body: dict[str, Any]) -> 
                     )
                 _audit(
                     conn, user, institution, "student.updated", student_id, fields=sorted(values)
+                )
+            if new_login:
+                # Last step: the login follows (A-196); the provider may still refuse.
+                accounts_service.change_login_email(
+                    conn,
+                    existing["profile_id"],
+                    new_login,
+                    actor_profile_id=user.profile_id,
+                    actor_role=user.role.value,
+                    institution_id=institution,
                 )
     except psycopg.IntegrityError as exc:
         raise integrity_error(exc) from exc
@@ -504,6 +523,8 @@ def grant_portal_access(user: CurrentUser, student_id: str) -> dict[str, Any]:
                 "update public.students set profile_id = %s where id = %s",
                 (login.user_id, student_id),
             )
+            # Every student with a login has a parent link code (ADR-055).
+            link_code_service.ensure_code(conn, institution, student_id)
             _audit(conn, user, institution, "student.portal_access_granted", student_id)
     except Exception:
         accounts_service.undo_login(login)

@@ -12,9 +12,32 @@ environment). The API proxies those calls so that:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, Protocol
 
 SignOutScope = Literal["local", "global", "others"]
+# verify: confirm the account's own address; email_change: confirm a new address.
+EmailLinkKind = Literal["verify", "email_change"]
+
+
+@dataclass(frozen=True)
+class ProviderUser:
+    """What the provider knows about a login. email_confirmed_at is the source of
+    truth for "email verified" (design v3)."""
+
+    id: str
+    email: str
+    email_confirmed_at: datetime | None
+    new_email: str | None = None
+
+
+@dataclass(frozen=True)
+class EmailLink:
+    """A one-time token from the provider, sent to the person inside our own link to
+    the portal (never logged). token_type is what the provider's verify call expects."""
+
+    token_hash: str
+    token_type: str
 
 
 @dataclass(frozen=True)
@@ -32,6 +55,11 @@ class AuthProviderError(Exception):
 
 class InvalidCredentialsError(AuthProviderError):
     """Wrong email/password, unknown user or banned user."""
+
+
+class EmailNotConfirmedError(InvalidCredentialsError):
+    """sign_in: the password is right but the provider will not sign in an unconfirmed
+    email (a Supabase project setting, register A-176)."""
 
 
 class InvalidTokenError(AuthProviderError):
@@ -60,7 +88,21 @@ class AuthProvider(Protocol):
     def update_password(self, access_token: str, new_password: str) -> None: ...
 
     # Administrative operations (service-role key; backend only).
-    def admin_create_user(self, email: str, password: str | None) -> str: ...
+    def admin_create_user(
+        self, email: str, password: str | None, *, email_confirmed: bool = True
+    ) -> str: ...
+
+    def admin_get_user(self, user_id: str) -> ProviderUser | None: ...
+
+    def admin_email_link(
+        self, kind: EmailLinkKind, email: str, new_email: str | None = None
+    ) -> EmailLink: ...
+
+    def verify_email_link(self, token_hash: str, token_type: str) -> str | None:
+        """Use a link token; returns the user id (None when the provider accepted it but
+        did not say whose it was). Raises InvalidTokenError when it is
+        wrong, used or expired. Any session the provider opens is closed again."""
+        ...
 
     def admin_find_user_id(self, email: str) -> str | None: ...
 
@@ -69,3 +111,5 @@ class AuthProvider(Protocol):
     def admin_delete_user(self, user_id: str) -> None: ...
 
     def admin_update_email(self, user_id: str, email: str) -> None: ...
+
+    def admin_set_password(self, user_id: str, password: str) -> None: ...

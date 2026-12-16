@@ -108,6 +108,7 @@ def _attendance(user: CurrentUser, student_id: str) -> dict[str, Any]:
         ),
         "recent": report["history"][:LIST_SIZE],
         "today": report["today"],
+        "days": report["days"],
     }
 
 

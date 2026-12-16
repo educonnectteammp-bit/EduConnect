@@ -172,6 +172,42 @@ describe('parent fees', () => {
     );
   });
 
+  it('show the category breakdown, the spec payment words and receipts only once confirmed', async () => {
+    startSignedIn();
+    const [cash, cheque] = FULL.payments;
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/fees/students/stu-1': () =>
+        ok({
+          ...FULL,
+          by_category: [
+            { category: 'tuition', count: 1, total: 25000, paid: 10000, balance: 15000 },
+            { category: 'laboratory', count: 1, total: 500, paid: 0, balance: 500 },
+          ],
+          payments: [
+            { ...cash!, payment_status: 'paid', has_receipt: true },
+            { ...cheque!, payment_status: 'pending', has_receipt: false },
+          ],
+        }),
+    });
+    renderRoute('/fees/stu-1');
+    const breakdown = await screen.findByRole('table', { name: 'Fee breakdown' });
+    expect(within(breakdown).getByText('Laboratory')).toBeInTheDocument();
+    expect(within(breakdown).getByText('₹15,000')).toBeInTheDocument();
+    const history = screen.getByRole('table', { name: 'Payment history' });
+    expect(within(history).getByText('Paid')).toBeInTheDocument();
+    expect(within(history).getByText('Pending')).toBeInTheDocument();
+    expect(within(history).getByText('000123')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Download receipt DEMO/2026-27/000001' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Download receipt DEMO/2026-27/000002' }),
+    ).toBeNull();
+    expect(within(history).getByText('Receipt once confirmed')).toBeInTheDocument();
+  });
+
   it('open the only child directly', async () => {
     startSignedIn();
     mockApi({

@@ -64,7 +64,7 @@ describe('portal sign-in', () => {
     mockApi({
       ...healthy,
       'POST /api/v1/auth/login': ({ body }) => {
-        expect(body).toMatchObject({ app: 'portal' });
+        expect(body).toEqual({ login: '9876543210', password: 'Correct-pass1', app: 'portal' });
         return ok({ ...tokens, user: users.parent });
       },
       '/api/v1/portal/dashboard': () => ok(dashboard([neha])),
@@ -72,12 +72,41 @@ describe('portal sign-in', () => {
     });
     renderRoute('/');
 
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText('Email'), 'parent@college.edu');
-    await userEvent.type(screen.getByLabelText('Password'), 'Correct-pass1');
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    // The portal opens on a card per role; the Teacher card goes to the staff site.
+    expect(
+      await screen.findByRole('heading', { name: 'Welcome to EduConnect' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /I'm a Teacher/ })).toHaveAttribute(
+      'href',
+      'http://localhost:5173/login?role=teacher',
+    );
+    expect(screen.getByRole('link', { name: /I'm a Student/ })).toHaveAttribute(
+      'href',
+      '/login?role=student',
+    );
+    await userEvent.click(screen.getByRole('link', { name: /I'm a Parent/ }));
 
-    expect(await screen.findByRole('heading', { name: 'Hello, Sunil' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Parent Login' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create Account' })).toHaveAttribute(
+      'href',
+      '/signup?role=parent',
+    );
+    expect(screen.getByRole('link', { name: '← Back to role selection' })).toHaveAttribute(
+      'href',
+      '/login',
+    );
+    // Show / Hide the password.
+    const password = screen.getByLabelText('Password');
+    await userEvent.type(password, 'Correct-pass1');
+    expect(password).toHaveAttribute('type', 'password');
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(password).toHaveAttribute('type', 'text');
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), '9876543210');
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
+
+    expect(
+      await screen.findByRole('heading', { name: /^Good (morning|afternoon|evening), Sunil!$/ }),
+    ).toBeInTheDocument();
     expect(session.get()).not.toBeNull();
   });
 
@@ -86,10 +115,13 @@ describe('portal sign-in', () => {
       'POST /api/v1/auth/login': () =>
         fail(403, 'wrong_app', 'Staff accounts sign in through the EduConnect staff app.'),
     });
-    renderRoute('/login');
-    await userEvent.type(screen.getByLabelText('Email'), 'teacher@college.edu');
+    renderRoute('/login?role=student');
+    await userEvent.type(
+      await screen.findByLabelText('Email or mobile number'),
+      'teacher@college.edu',
+    );
     await userEvent.type(screen.getByLabelText('Password'), 'Correct-pass1');
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Staff accounts sign in through the EduConnect staff app.',
     );
@@ -250,13 +282,15 @@ describe('access and status', () => {
       '/results',
       '/fees',
       '/inbox',
-      '/forms',
       '/notices',
+      '/events',
+      '/forms',
       '/documents',
       '/queries',
       '/profile',
-      '/messages',
+      '/ai',
       '/account',
+      '/messages',
       '/status',
     ]);
   });

@@ -84,7 +84,9 @@ export type Permission =
   | 'feedback.read'
   | 'feedback.respond'
   | 'audit.read'
-  | 'reports.read';
+  | 'reports.read'
+  | 'signups.approve'
+  | 'ai.manage';
 
 export interface InstitutionRef {
   id: string;
@@ -99,7 +101,7 @@ export interface CurrentUser {
   full_name: string;
   phone: string | null;
   role: Role;
-  status: 'invited' | 'active' | 'disabled';
+  status: 'invited' | 'active' | 'disabled' | 'pending' | 'rejected';
   last_login_at: string | null;
   institution: InstitutionRef | null;
   teacher_id: string | null;
@@ -107,6 +109,27 @@ export interface CurrentUser {
   parent_id: string | null;
   permissions: Permission[];
   session_id?: string;
+  /** Email verification (Supabase Auth is the source of truth; design v3). */
+  email_verified: boolean;
+  email_verified_at: string | null;
+  /** A new email address waiting for its confirmation link. */
+  pending_email: string | null;
+  /** Waiting for the college's approval: only profile, settings and link requests work. */
+  limited: boolean;
+  /** The latest self sign-up request, if the account was made that way. */
+  signup: {
+    status: 'pending' | 'approved' | 'rejected' | 'needs_info';
+    /** The college's question or decision note. */
+    note: string | null;
+    created_at: string;
+    /** Admission number the applicant gave, if any. */
+    enrollment_no?: string | null;
+    /** The applicant's answer to the college's question (Phase 2). */
+    reply?: string | null;
+    replied_at?: string | null;
+    /** How to reach the college office (only what the college has filled in). */
+    college_contact?: { phone?: string; email?: string; address?: string; website?: string };
+  } | null;
 }
 
 export interface LoginResult {
@@ -123,6 +146,11 @@ export interface SessionInfo {
   app: SignInApp;
   ip_address: string | null;
   user_agent: string | null;
+  /** Plain words from the server (S-72): the phone's model or "Windows computer". */
+  device_name?: string;
+  device_type?: 'phone' | 'tablet' | 'computer' | 'unknown';
+  /** "Chrome browser", "EduConnect app". */
+  client?: string;
   created_at: string;
   last_seen_at: string;
   current: boolean;

@@ -65,6 +65,10 @@ SETTINGS: dict[str, Setting] = {
             "Nothing: fees are shown to parents only",
         ),
     ),
+    # Spec S-33: printing a published result only if the college allows it (A-200).
+    "results_print_enabled": Setting(
+        "bool", False, "Students and parents may print their published results"
+    ),
     "exam_lookahead_days": Setting(
         "int", 30, "Days ahead shown as upcoming examinations", minimum=1, maximum=120
     ),

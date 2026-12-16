@@ -7,3 +7,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
 });
+
+// jsdom has no scrolling; pages call window.scrollTo when a step changes.
+window.scrollTo = (() => undefined) as typeof window.scrollTo;

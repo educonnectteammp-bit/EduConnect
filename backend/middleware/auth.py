@@ -6,6 +6,11 @@ Every API view must declare its access rule with exactly one of:
     @require_auth()                 any signed-in, active user
     @require_auth(Permission.X...)  signed-in and holding every listed permission
     @require_auth(roles={Role.T})   signed-in with one of the listed roles
+    @require_auth(pending_ok=True)  also open to an account waiting for approval
+
+An account waiting for the college's approval (profiles.status 'pending', design v3)
+can log in but reaches only the views marked pending_ok: its own profile, settings,
+email verification, notifications and, for a parent, child link requests.
 
 A view with no declaration is refused (deny by default), so a forgotten decorator
 can never expose an endpoint.
@@ -41,9 +46,13 @@ F = TypeVar("F", bound=Callable[..., Any])
 ACCESS_ATTR = "_educonnect_access"
 ROLES_ATTR = "_educonnect_roles"
 PERMISSIONS_ATTR = "_educonnect_permissions"
+PENDING_ATTR = "_educonnect_pending_ok"
 LAST_SEEN_REFRESH_SECONDS = 300
 
 SESSION_EXPIRED = "Your session has expired. Please sign in again."
+PENDING_MESSAGE = (
+    "Your account is waiting for the college to approve it. You can use this once it is approved."
+)
 
 _LOAD_CALLER_SQL = """
 select p.id::text as profile_id, p.role, p.institution_id::text as institution_id,
@@ -111,7 +120,7 @@ def authenticate() -> CurrentUser:
             raise UnauthorizedError(SESSION_EXPIRED, code="invalid_token")
         if not row["has_session"] or row["revoked_at"] is not None:
             raise UnauthorizedError(SESSION_EXPIRED, code="session_revoked")
-        if row["status"] != "active" or row["deleted_at"] is not None:
+        if row["status"] not in ("active", "pending") or row["deleted_at"] is not None:
             raise UnauthorizedError(
                 "This account has been deactivated. Contact the college office.",
                 code="account_disabled",
@@ -142,6 +151,7 @@ def authenticate() -> CurrentUser:
         teacher_id=row["teacher_id"],
         student_id=row["student_id"],
         parent_id=row["parent_id"],
+        pending=row["status"] == "pending",
     )
 
 
@@ -168,7 +178,9 @@ def _deny(user: CurrentUser, reason: str, detail: dict[str, Any]) -> NoReturn:
     raise ForbiddenError()
 
 
-def require_auth(*permissions: Permission, roles: Iterable[Role] | None = None) -> Callable[[F], F]:
+def require_auth(
+    *permissions: Permission, roles: Iterable[Role] | None = None, pending_ok: bool = False
+) -> Callable[[F], F]:
     allowed_roles = frozenset(roles) if roles else None
 
     def decorator(view: F) -> F:
@@ -176,6 +188,8 @@ def require_auth(*permissions: Permission, roles: Iterable[Role] | None = None) 
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             user = authenticate()
             g.current_user = user
+            if user.pending and not pending_ok:
+                raise ForbiddenError(PENDING_MESSAGE, code="account_pending")
             if allowed_roles is not None and user.role not in allowed_roles:
                 _deny(user, "role", {"required_roles": sorted(r.value for r in allowed_roles)})
             missing = [p.value for p in permissions if p not in user.permissions]
@@ -187,6 +201,7 @@ def require_auth(*permissions: Permission, roles: Iterable[Role] | None = None) 
         # What the route requires, for the access-control sweep in the tests.
         setattr(wrapper, ROLES_ATTR, allowed_roles)
         setattr(wrapper, PERMISSIONS_ATTR, frozenset(permissions))
+        setattr(wrapper, PENDING_ATTR, pending_ok)
         return wrapper  # type: ignore[return-value]
 
     return decorator

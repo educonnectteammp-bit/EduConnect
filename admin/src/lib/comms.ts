@@ -70,6 +70,7 @@ export const FIELD_TYPE_LABEL: Record<string, string> = {
   number: 'Number',
   date: 'Date',
   select: 'Choice from a list',
+  radio: 'One choice (round buttons)',
   checkbox: 'Tick box',
   email: 'Email address',
   phone: 'Phone number',

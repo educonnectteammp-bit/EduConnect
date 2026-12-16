@@ -1,4 +1,6 @@
 import type { StudentAttendanceEntry } from '@educonnect/api-client';
+import { STRINGS } from '@educonnect/api-client';
+import { useAuth } from '@educonnect/api-client/react';
 import { errorMessage, formatDate, formatDateTime } from '@educonnect/screens';
 import {
   Alert,
@@ -14,6 +16,7 @@ import {
   PageHeader,
   SelectField,
   Table,
+  TextField,
   Td,
   Th,
   type Tone,
@@ -106,15 +109,27 @@ export function StudentAttendancePage() {
   const [semester, setSemester] = useState<string | undefined>();
   const [subject, setSubject] = useState('');
   const [status, setStatus] = useState('');
+  const [month, setMonth] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const { user } = useAuth();
+  const t = STRINGS.attendance;
+  const badRange = Boolean(from && to && from > to);
+  const range = badRange ? {} : { ...(from ? { from } : {}), ...(to ? { to } : {}) };
   const students = useQuery({
     queryKey: studentsKey,
     queryFn: ({ signal }) => api.portal.students(signal),
   });
   const report = useQuery({
-    queryKey: ['portal', 'attendance', studentId, semester ?? null],
+    queryKey: ['portal', 'attendance', studentId, semester ?? null, range.from, range.to],
     queryFn: ({ signal }) =>
-      api.attendance.reports.student(studentId, semester ? { semester_id: semester } : {}, signal),
+      api.attendance.reports.student(
+        studentId,
+        { ...(semester ? { semester_id: semester } : {}), ...range },
+        signal,
+      ),
     enabled: Boolean(studentId),
+    placeholderData: (previous) => previous,
   });
   const history = useMemo(
     () =>
@@ -174,12 +189,22 @@ export function StudentAttendancePage() {
   const overall = r.overall;
   const current = r.semesters.find((s) => s.id === r.semester_id);
   const short = r.subjects.filter((s) => s.is_short);
+  // A student's own page is "My Attendance" (spec); a parent sees the child's name.
+  const own = user?.role === 'STUDENT';
+  const pickMonth = (value: string) => {
+    setMonth(value);
+    if (!value) return;
+    const [y, m] = value.split('-').map(Number) as [number, number];
+    const last = new Date(y, m, 0).getDate();
+    setFrom(`${value}-01`);
+    setTo(`${value}-${String(last).padStart(2, '0')}`);
+  };
 
   return (
     <>
       {crumbs}
       <PageHeader
-        title={`Attendance · ${r.student.full_name}`}
+        title={own ? t.title : t.titleFor(r.student.full_name)}
         description={
           current
             ? `${current.course_code} semester ${current.number} (${current.academic_year}), division ${current.division_code}. Required attendance: ${threshold}%.`
@@ -196,15 +221,16 @@ export function StudentAttendancePage() {
       />
 
       {short.length || overall?.is_short ? (
-        <Alert tone="danger" title="Attendance shortage" className="mb-6">
-          {overall?.is_short
-            ? `Overall attendance is ${overall.percentage}%, below the required ${threshold}%. `
-            : ''}
-          {short.length
-            ? `Below ${threshold}% in ${short.map((s) => `${s.code} (${s.percentage}%)`).join(', ')}. `
-            : ''}
-          Students below the requirement may not be allowed to sit examinations. Contact the class
-          teacher if lectures were missed for a valid reason.
+        <Alert
+          tone="danger"
+          title={own ? t.belowLimit : t.belowLimitFor(r.student.full_name)}
+          className="mb-6"
+        >
+          <p>{t.currentAndRequired(overall?.percentage ?? null, threshold)}</p>
+          {short.length ? (
+            <p>{t.subjectsBelow(short.map((s) => `${s.code} (${s.percentage}%)`).join(', '))}</p>
+          ) : null}
+          <p className="mt-1">{t.guidance}</p>
         </Alert>
       ) : null}
 
@@ -247,7 +273,24 @@ export function StudentAttendancePage() {
                     short={overall.is_short}
                   />
                 </div>
-                <dl className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+                {r.days && r.days.working ? (
+                  <dl className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+                    <div className="rounded-control bg-subtle py-2">
+                      <dt className="text-ink-muted">{t.workingDays}</dt>
+                      <dd className="text-base font-semibold text-ink">{r.days.working}</dd>
+                    </div>
+                    <div className="rounded-control bg-success-soft py-2">
+                      <dt className="text-ink-muted">{t.presentDays}</dt>
+                      <dd className="text-base font-semibold text-ink">{r.days.present}</dd>
+                    </div>
+                    <div className="rounded-control bg-danger-soft py-2">
+                      <dt className="text-ink-muted">{t.absentDays}</dt>
+                      <dd className="text-base font-semibold text-ink">{r.days.absent}</dd>
+                    </div>
+                  </dl>
+                ) : null}
+                <p className="mt-4 text-xs font-medium text-ink-muted">Lectures</p>
+                <dl className="mt-1 grid grid-cols-3 gap-2 text-center text-xs">
                   <div className="rounded-control bg-success-soft py-2">
                     <dt className="text-ink-muted">Present</dt>
                     <dd className="text-base font-semibold text-ink">{overall.present}</dd>
@@ -287,7 +330,7 @@ export function StudentAttendancePage() {
                       </span>
                       <span className="flex shrink-0 items-center gap-2">
                         <span className="text-xs text-ink-muted tabular-nums">
-                          {s.attended}/{s.counted}
+                          {s.attended}/{s.counted} · {t.missed(s.absent)}
                         </span>
                         <span
                           className={cx(
@@ -344,7 +387,32 @@ export function StudentAttendancePage() {
 
       <Card className="mt-4">
         <CardHeader title="Attendance history" description="Every lecture marked this semester." />
-        <CardBody className="grid gap-3 sm:grid-cols-2">
+        <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <TextField
+            label={t.month}
+            type="month"
+            value={month}
+            onChange={(e) => pickMonth(e.target.value)}
+          />
+          <TextField
+            label={t.from}
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setMonth('');
+              setFrom(e.target.value);
+            }}
+            error={badRange ? t.badRange : undefined}
+          />
+          <TextField
+            label={t.to}
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setMonth('');
+              setTo(e.target.value);
+            }}
+          />
           <SelectField
             label="Subject"
             value={subject}
@@ -365,10 +433,25 @@ export function StudentAttendancePage() {
               { value: 'approved_leave', label: 'Approved leave' },
             ]}
           />
+          {from || to ? (
+            <div className="sm:col-span-2 lg:col-span-5">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setMonth('');
+                  setFrom('');
+                  setTo('');
+                }}
+              >
+                {t.clearDates}
+              </Button>
+            </div>
+          ) : null}
         </CardBody>
         {history.length === 0 ? (
           <CardBody>
-            <p className="text-sm text-ink-muted">No lectures match.</p>
+            <p className="text-sm text-ink-muted">{t.noMatch}</p>
           </CardBody>
         ) : (
           <Table caption="Attendance history">
@@ -404,6 +487,17 @@ export function StudentAttendancePage() {
             </tbody>
           </Table>
         )}
+      </Card>
+
+      <Card className="mt-4">
+        <CardHeader title={t.howTitle} />
+        <CardBody>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-ink-muted">
+            {t.how(r.policy.leave_policy, threshold, r.policy.min_sessions).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </CardBody>
       </Card>
     </>
   );

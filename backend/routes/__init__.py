@@ -12,12 +12,15 @@ from config import Settings
 from middleware.auth import enforce_declared_access
 from routes import (
     academics,
+    admin_accounts,
     admin_people,
     admin_system,
     admin_users,
+    ai,
     announcements,
     attendance,
     auth,
+    class_requests,
     documents,
     exams,
     fees,
@@ -28,6 +31,7 @@ from routes import (
     people,
     portal,
     reports,
+    signup,
 )
 
 API_BLUEPRINT = "api_v1"
@@ -38,7 +42,9 @@ def register_blueprints(app: Flask, settings: Settings) -> None:
     api_v1.register_blueprint(health.bp)
     api_v1.register_blueprint(auth.bp)
     api_v1.register_blueprint(me.bp)
+    api_v1.register_blueprint(class_requests.bp)
     api_v1.register_blueprint(admin_users.bp)
+    api_v1.register_blueprint(admin_accounts.bp)
     api_v1.register_blueprint(people.bp)
     api_v1.register_blueprint(academics.bp)
     api_v1.register_blueprint(admin_people.bp)
@@ -58,6 +64,8 @@ def register_blueprints(app: Flask, settings: Settings) -> None:
     api_v1.register_blueprint(notifications.admin_bp)
     api_v1.register_blueprint(notifications.webhook_bp)
     api_v1.register_blueprint(portal.bp)
+    api_v1.register_blueprint(signup.bp)
+    api_v1.register_blueprint(ai.bp)
     api_v1.register_blueprint(portal.staff_bp)
     api_v1.register_blueprint(portal.admin_bp)
     api_v1.register_blueprint(reports.bp)

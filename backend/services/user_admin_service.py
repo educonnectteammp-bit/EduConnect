@@ -63,6 +63,8 @@ def list_users(
             from public.profiles p
             left join public.institutions i on i.id = p.institution_id
             where p.deleted_at is null
+              -- Applicants are in the sign-up queue, not the user list (ADR-055).
+              and p.status not in ('pending', 'rejected')
               and (%(institution)s::uuid is null or p.institution_id = %(institution)s::uuid)
               and (%(role)s::text is null or p.role = %(role)s)
               and (%(status)s::text is null or p.status = %(status)s)

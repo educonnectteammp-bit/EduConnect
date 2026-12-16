@@ -6,9 +6,9 @@
 | Backend API (Flask + gunicorn) | Render web service `educonnect-api`, Singapore | Free | https://educonnect-api-k5fw.onrender.com |
 | Staff dashboard (`admin/`) | Vercel project `educonnect-admin` | Hobby | https://educonnect-admin-two.vercel.app |
 | Parent/student portal (`portal/`) | Vercel project `educonnect-portal` | Hobby | https://educonnect-portal-vert.vercel.app |
-| Email | Brevo | Free | sender: _SENDER_ |
-| WhatsApp | Meta WhatsApp Cloud API (test number) | Free tier | _WHATSAPP_ |
-| Android app | Expo EAS build | Free | _APK_ |
+| Email | Brevo | Free | sender: `EduConnect <educonnect.team.mp@gmail.com>` |
+| WhatsApp | Meta WhatsApp Cloud API (test number +1 555 632 3939) | Free tier | Working: 13 templates approved, test message received 16 Dec (test number must be registered once with a PIN) |
+| Android app | Expo EAS build | Free | APK: https://expo.dev/artifacts/eas/ItvSwVMMaj3sP-Hbfp46kck2U9RYeJQiVQ_vs0S7P6o.apk (build `d725fe06`) |
 
 Variables are listed in `ENVIRONMENT_VARIABLES.md`; the database in
 `DATABASE_SETUP.md`. **Secrets are typed only into the provider dashboards** (Render
@@ -81,49 +81,130 @@ For each of `admin` and `portal`:
 
 ## Email (Brevo)
 
-1. Brevo account → **Senders, domains & dedicated IPs → Senders** → add the sender
-   address and confirm the code Brevo emails to it. Without an own domain the sender
-   is a Gmail address: Brevo shows a warning, and some mail may land in spam (Gmail's
-   DMARC policy). With a domain, authenticate it (SPF, DKIM, DMARC records).
-2. **SMTP & API → API keys** → create a key → paste it as `BREVO_API_KEY` on Render;
-   set `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`.
-3. Choose a long random `BREVO_WEBHOOK_SECRET` and set it on Render.
-4. **Transactional → Settings → Webhooks** → add
-   `https://<api>/api/v1/webhooks/brevo`, events delivered, soft bounce, hard bounce,
-   blocked, spam, invalid, opened (optional); authentication **Bearer token** = the
-   secret.
-5. **SMTP & API → SMTP**: use these SMTP credentials in Supabase → Authentication →
-   SMTP Settings (host `smtp-relay.brevo.com`, port 587) so password-reset emails work.
+Set up 13 Dec 2026 in this order. **The API refuses to start in production if
+`BREVO_API_KEY` is set without `BREVO_SENDER_EMAIL` and `BREVO_WEBHOOK_SECRET`**, so add
+the key last, in the save that deploys.
+
+1. Brevo account → **Settings → Senders, domains, IPs → Add sender**. Without an own
+   domain the sender is a Gmail address: Brevo warns "freemail domain is not
+   recommended" and some mail may land in spam (Gmail's DMARC policy). Confirm the
+   6-digit code Brevo emails to it. With a domain, authenticate it (SPF, DKIM, DMARC).
+2. Render → Environment → add `BREVO_SENDER_EMAIL` (the verified sender) and
+   `BREVO_WEBHOOK_SECRET` (use Render's **Generate** button), then **Save only**.
+   `BREVO_SENDER_NAME` already comes from the blueprint (`EduConnect`).
+3. Brevo → **Settings → Webhook** (Plugins & Integrations → Webhooks) → **Add webhook →
+   Outbound**: URL `https://<api>/api/v1/webhooks/brevo`, authentication **Token** =
+   the `BREVO_WEBHOOK_SECRET` value (copy it from Render), event category
+   **Transactional email**, all events on (the API uses delivered, bounces, blocked,
+   invalid, error, deferred, opens and clicks, unsubscribed and complaints; others are
+   ignored).
+4. Brevo → **Settings → SMTP & API → API keys → Generate API key**: access
+   **Restricted**, permission **Transactional email: All**, everything else None (the
+   API only calls `POST /v3/smtp/email`). Leave Brevo's IP blocking off: Render's
+   outgoing addresses change. Paste the key as `BREVO_API_KEY` on Render → **Save,
+   rebuild, and deploy**.
+5. Check: the webhook answers 401 to a request without the token (503 means the secret
+   is not live).
+6. Brevo → **SMTP & API → SMTP → Generate SMTP key** (a separate key from the API key).
+   Supabase → **Authentication → Emails → SMTP Settings** → enable custom SMTP: sender
+   the verified address, name `EduConnect`, host `smtp-relay.brevo.com`, port 587,
+   username the SMTP **Login** Brevo shows (`…@smtp-brevo.com`), password the SMTP key.
+   Supabase's sign-in email limit rises from 2 to 30 an hour.
+7. Only then can the templates be edited: **Emails → Templates → Reset password** must
+   link to `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery` (see
+   `DATABASE_SETUP.md`). Supabase's default `{{ .ConfirmationURL }}` link does not work
+   with the EduConnect reset page.
+
+While the database holds the demo colleges, their **Email notifications** setting is
+off: every demo address is `@educonnect.test`, which cannot receive mail, and sending to
+it would count as invalid or bounced sends against the new Brevo account. Switch it on
+(staff dashboard → Settings) for real colleges only.
 
 ## WhatsApp (Meta Cloud API)
 
-1. developers.facebook.com → create an app (type Business) → add **WhatsApp**.
-2. API Setup gives a **test phone number**, its Phone number ID and the WhatsApp
-   Business Account ID. Add up to 5 recipient numbers and verify each with the code
-   Meta sends.
-3. Token: create a **system user** in Business Settings with the WhatsApp permissions
-   and generate a permanent token (the API Setup token expires after 24 hours).
-4. App settings → Basic → **App secret**.
-5. On Render: `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
-   `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_SECRET`, and a random
-   `WHATSAPP_VERIFY_TOKEN`.
-6. WhatsApp → Configuration → Webhook: callback `https://<api>/api/v1/webhooks/whatsapp`,
-   verify token = `WHATSAPP_VERIFY_TOKEN`; subscribe to **messages**.
-7. Templates: create the EduConnect templates in WhatsApp Manager; Meta reviews them
-   (minutes to days). The admin **Notifications → Templates** page syncs approvals.
+What production uses (set up 13 Dec 2026):
 
-Needs Meta's manual approval before real use: business verification, an own phone
-number with display-name review, and template review. Until then only the test number
-and verified recipients work.
+| Item | Value |
+|---|---|
+| Business portfolio | EduConnect (id 29367452219584709), unverified |
+| Meta app | EduConnect (app id 2162087905181461), WhatsApp use case, unpublished |
+| Test number | +1 555 632 3939, Phone number ID `1495019057029123` |
+| WhatsApp Business Account | `28727911026883666` ("Test WhatsApp Account") |
+| Token | System user **EduConnect API** (Admin), full control of the app and the WhatsApp account; token never expires |
+| Webhook | `https://educonnect-api-k5fw.onrender.com/api/v1/webhooks/whatsapp`, verified; subscribed to messages, template status and quality, account and phone-number updates |
+
+Steps, in the order that works:
+
+1. business.facebook.com → create the **business portfolio** (a brand-new Facebook
+   account must wait about an hour first).
+2. developers.facebook.com → **Create app** → use case "Connect with customers through
+   WhatsApp" → pick the portfolio.
+3. Use cases → Customise → **Step 1. Try it out** → Continue (accepts Meta's WhatsApp
+   terms) → copy the test number's **Phone number ID** and **WhatsApp Business Account
+   ID**.
+4. On Render add `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID` and
+   `WHATSAPP_VERIFY_TOKEN` (Generate), **Save only**. WhatsApp stays off: the provider
+   switches to `meta` only once `WHATSAPP_ACCESS_TOKEN` is set.
+5. Business settings → **System users** → Add (accept the non-discrimination policy) →
+   Admin → **Assign assets**: the app (Manage app) and the WhatsApp account
+   (Everything) → **Generate token**: expiry Never, `whatsapp_business_messaging` and
+   `whatsapp_business_management`. Do not use the Try-it-out token: it expires in 24 h.
+6. App settings → Basic → **App secret** → Show.
+7. On Render add `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_APP_SECRET` → **Save, rebuild,
+   and deploy**. Check: the API starts (all five values are required in production),
+   a wrong verify token gets 403 and an unsigned webhook post 401.
+8. Step 2. Production setup → **Configure Webhooks**: the callback above, verify token
+   = `WHATSAPP_VERIFY_TOKEN` → Verify and save.
+9. WhatsApp Manager → Message templates → **Create template**, language English (`en`),
+   one per EduConnect template (texts in `backend/services/notifications/catalogue.py`).
+   Meta's editor turns `{{` into the next numbered variable. Meta refuses a text that
+   ends with a variable or has "too many variables for its length", so the texts end
+   "– {{college}} via EduConnect." 10 are **Utility**; form incomplete, announcement
+   and academic update were flagged as marketing by Meta and are **Marketing**
+   (higher price, need the recipient's opt-in, and Meta may limit them in India).
+10. When approved: in each college, admin **Notifications → Templates** → map each
+    template (Meta name, language `en`, parameters in order) → **Check WhatsApp
+    approval**; switch the WhatsApp channel on in Settings.
+11. Add up to 5 recipient numbers (Step 1 → To → Manage phone number list), each
+    verified with a code.
+
+Limits while the app is unpublished and the business unverified: only the test number
+and verified recipients work, and Meta sends only test webhooks, so delivered/read
+updates do not reach the API (the delivery log stays at "accepted"). Publishing the app
+needs a privacy policy URL; an own number needs business verification and display-name
+review.
 
 ## Android app (Expo EAS)
 
-See `mobile/README.md`. In short: `eas init` (EAS project id), Firebase project with
-an Android app `org.educonnect.mobile` → `google-services.json` (EAS file variable) and
-an FCM V1 service-account key (`eas credentials`), `EXPO_PUBLIC_API_BASE_URL` and
-`EXPO_PUBLIC_PORTAL_URL` in the `production` profile, then
-`eas build -p android --profile production` (AAB for Play) or `--profile preview` (APK).
-EAS creates and stores the upload keystore.
+Set up 13 Dec 2026. See also `mobile/README.md`.
+
+| Part | Value |
+| --- | --- |
+| Expo project | `@educonnectteammps-team/educonnect`, id `4637161f-68d2-49c0-bf17-bb42cdca44f0` (in `eas.json` as `EAS_PROJECT_ID`; `owner` in `app.config.ts`) |
+| Android package | `org.educonnect.mobile` |
+| Firebase project | `educonnect-5c1f6` (Spark, no Analytics) |
+| Signing | upload keystore created and stored by EAS (Credentials → Android) |
+| Push | FCM V1 service-account key uploaded to the Expo project; the API's `NOTIFY_PUSH_PROVIDER` defaults to `expo` in production |
+
+Steps, for a new setup:
+
+1. `npx eas login` (the account that should own the app), then
+   `npx eas init --account <account>`. `app.config.ts` is dynamic, so put the printed
+   id in `eas.json` (`EAS_PROJECT_ID` in every profile) and set `owner`.
+2. The `preview` (APK) and `production` (AAB) profiles carry
+   `EXPO_PUBLIC_API_BASE_URL`, `EXPO_PUBLIC_PORTAL_URL` and `EAS_PROJECT_ID`, and name
+   their EAS `environment`.
+3. Firebase → new project → add the Android app `org.educonnect.mobile` → download
+   `google-services.json` into `mobile/` (git-ignored) →
+   `eas env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json
+   --environment preview --environment production --visibility sensitive`
+   (commands outside `eas build` need `EAS_PROJECT_ID` set in the shell).
+4. Firebase → Project settings → Service accounts → **Generate new private key** →
+   expo.dev → project → Credentials → Android → **FCM V1 service account key** →
+   upload; delete the downloaded file.
+5. `eas build -p android --profile preview` (APK to install directly) or
+   `--profile production` (AAB for Google Play). Check with
+   `eas config --profile preview --platform android` that `pushConfigured` is true.
 
 ## Rolling back
 

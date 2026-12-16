@@ -877,7 +877,8 @@ def _load_assignment(
             select a.id::text as id, a.form_id::text as form_id, a.student_id::text as student_id,
                    a.status, a.is_late, a.submission_count, a.submitted_at, a.reviewed_at,
                    a.review_notes, a.reopened_until, a.reopen_reason, a.reopened_at,
-                   a.assigned_at, a.institution_id::text as institution_id
+                   a.assigned_at, a.institution_id::text as institution_id,
+                   a.review_started_at
             from public.student_form_assignments a where a.id = %s
             """,
             (assignment_id,),
@@ -941,6 +942,17 @@ def assignment_detail(user: CurrentUser, assignment_id: str) -> dict[str, Any]:
     _can_read(user)
     with db().connection() as conn:
         assignment, form, managed = _load_assignment(conn, user, assignment_id)
+        if managed and assignment["status"] == "submitted" and not assignment["review_started_at"]:
+            # A reviewer opened it: the family now sees "Under review" and can no longer
+            # change it unless asked to (S-50, A-203).
+            started = conn.execute(
+                "update public.student_form_assignments set review_started_at = now(), "
+                "review_started_by = %s where id = %s and review_started_at is null "
+                "returning review_started_at",
+                (user.profile_id, assignment_id),
+            ).fetchone()
+            if started is not None:
+                assignment["review_started_at"] = started[0]
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """

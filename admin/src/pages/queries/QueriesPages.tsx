@@ -6,7 +6,13 @@ import {
   type StaffQueryQuery,
 } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
-import { formatDateTime, roleLabel, titleCase } from '@educonnect/screens';
+import {
+  DownloadButton,
+  fileSize,
+  formatDateTime,
+  roleLabel,
+  titleCase,
+} from '@educonnect/screens';
 import {
   Alert,
   Badge,
@@ -322,6 +328,21 @@ export function QueryDetailPage() {
                   <CardHeader title="Message" />
                   <CardBody>
                     <p className="text-sm whitespace-pre-line text-ink">{q.message}</p>
+                    {q.attachments?.length ? (
+                      <ul className="mt-3 space-y-2" aria-label="Files from the sender">
+                        {q.attachments.map((a) => (
+                          <li key={a.id} className="flex flex-wrap items-center gap-2 text-sm">
+                            <span className="text-ink">{a.original_name}</span>
+                            <span className="text-xs text-ink-muted">{fileSize(a.size_bytes)}</span>
+                            <DownloadButton
+                              label="Open"
+                              fileName={a.original_name}
+                              fetchFile={() => api.staffQueries.attachmentFile(a.id)}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </CardBody>
                 </Card>
                 <Card>
@@ -522,6 +543,7 @@ export function QueryDetailPage() {
 const EVENT_TEXT: Record<QueryEvent['kind'], string> = {
   submitted: 'Query received',
   reply: 'Reply sent',
+  follow_up: 'Sender wrote again',
   note: 'Internal note',
   assigned: 'Assigned',
   unassigned: 'Returned to the office',
@@ -541,7 +563,7 @@ function QueryTimeline({ events }: { events: QueryEvent[] }) {
           className={
             e.kind === 'note'
               ? 'rounded-md border border-line bg-warning-soft p-3'
-              : e.kind === 'reply' || e.kind === 'submitted'
+              : e.kind === 'reply' || e.kind === 'submitted' || e.kind === 'follow_up'
                 ? 'rounded-md border border-line p-3'
                 : 'px-3 text-xs text-ink-muted'
           }
@@ -561,7 +583,7 @@ function QueryTimeline({ events }: { events: QueryEvent[] }) {
   );
 }
 
-/** Guardians' email change requests: the office approves or rejects each one. */
+/** Guardians' email changes and students' corrections: the office approves or rejects. */
 export function ContactRequestsPage() {
   const { api } = useAuth();
   const client = useQueryClient();
@@ -580,7 +602,7 @@ export function ContactRequestsPage() {
   const approve = useMutation({
     mutationFn: (id: string) => api.contactRequests.approve(id),
     onSuccess: () => {
-      toast.success('Email changed', 'The guardian signs in with the new email from now on.');
+      toast.success('Approved', 'The change is saved. A new email must be verified by its owner.');
       refresh();
     },
     onError: (e) => toast.error('Could not approve', problemText(e)),
@@ -599,9 +621,9 @@ export function ContactRequestsPage() {
   return (
     <>
       <AdminHeader
-        crumbs={[{ label: 'Parents', to: '/parents' }, { label: 'Email change requests' }]}
-        title="Email change requests"
-        description="Guardians change their phone numbers in the portal themselves. An email is also their sign-in, so the office confirms the new address with the guardian before approving."
+        crumbs={[{ label: 'Parents', to: '/parents' }, { label: 'Change requests' }]}
+        title="Change requests"
+        description="Guardians and students change their phone numbers in the portal themselves. A guardian's email, and a student's name, date of birth or email, wait here: check them against the college's records before approving. An approved email must be verified again by its owner."
       />
       <div className="mb-4 max-w-xs">
         <SelectField
@@ -627,16 +649,14 @@ export function ContactRequestsPage() {
               <EmptyState
                 icon={<MessageSquare className="size-5" aria-hidden />}
                 title="No requests"
-                description={
-                  status === 'pending' ? 'No email change is waiting.' : 'Nothing to show.'
-                }
+                description={status === 'pending' ? 'No change is waiting.' : 'Nothing to show.'}
               />
             ) : (
               <>
-                <Table caption="Email change requests">
+                <Table caption="Change requests">
                   <thead>
                     <tr>
-                      <Th>Guardian</Th>
+                      <Th>Who</Th>
                       <Th>Change</Th>
                       <Th>Requested</Th>
                       <Th>Decision</Th>
@@ -646,18 +666,37 @@ export function ContactRequestsPage() {
                     {data.items.map((r) => (
                       <Tr key={r.id}>
                         <Td>
-                          <Link
-                            to={`/parents/${r.parent_id}`}
-                            className="font-medium text-ink hover:underline"
-                          >
-                            {r.parent_name}
-                          </Link>
-                          <p className="text-xs text-ink-muted">
-                            {r.phone}
-                            {r.children ? ` · parent of ${r.children}` : ''}
-                          </p>
+                          {r.requester_kind === 'student' ? (
+                            <>
+                              <Link
+                                to={`/students/${r.student_id}`}
+                                className="font-medium text-ink hover:underline"
+                              >
+                                {r.student_name}
+                              </Link>
+                              <p className="text-xs text-ink-muted">
+                                Student{r.enrollment_no ? ` · ${r.enrollment_no}` : ''}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <Link
+                                to={`/parents/${r.parent_id}`}
+                                className="font-medium text-ink hover:underline"
+                              >
+                                {r.parent_name}
+                              </Link>
+                              <p className="text-xs text-ink-muted">
+                                {r.phone}
+                                {r.children ? ` · parent of ${r.children}` : ''}
+                              </p>
+                            </>
+                          )}
                         </Td>
                         <Td>
+                          <p className="text-xs font-medium text-ink-muted">
+                            {r.field_label ?? 'Email'}
+                          </p>
                           <span className="text-ink-muted line-through">
                             {r.old_value ?? 'none'}
                           </span>

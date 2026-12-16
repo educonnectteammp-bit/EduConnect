@@ -92,3 +92,10 @@ services:
         sync: false
       - key: EXPO_ACCESS_TOKEN
         sync: false
+      # EduConnect AI (A-208): a free Groq key from console.groq.com and a model from its
+      # current list (openai/gpt-oss-120b on 2026-12-16). Without both the assistant
+      # shows "temporarily unavailable" and nothing else changes.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        sync: false

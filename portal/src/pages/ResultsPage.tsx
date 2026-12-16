@@ -1,4 +1,4 @@
-import { ApiClientError, type PublishedResultBrief } from '@educonnect/api-client';
+import { ApiClientError, STRINGS, type PublishedResultBrief } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import {
   RESULT_LABEL,
@@ -22,6 +22,7 @@ import {
   cx,
   EmptyState,
   PageHeader,
+  SelectField,
   StatCard,
   Table,
   Td,
@@ -35,10 +36,11 @@ import {
   ChevronRight,
   FileDown,
   FileSpreadsheet,
+  Printer,
   NotebookPen,
   TrendingUp,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { api } from '../lib/api';
 
@@ -172,11 +174,24 @@ export function ResultsPage() {
 /** One student: upcoming timetables, every published result and the progress report. */
 export function StudentResultsPage() {
   const { studentId = '' } = useParams();
+  const t = STRINGS.results;
+  const [year, setYear] = useState('');
+  const [semester, setSemester] = useState('');
+  const [exam, setExam] = useState('');
   const view = useQuery({
     queryKey: [...resultsKey, studentId],
     queryFn: ({ signal }) => api.exams.portal.student(studentId, signal),
     retry,
   });
+  const all = useMemo(() => view.data?.results ?? [], [view.data]);
+  const years = [...new Set(all.map((x) => x.academic_year))];
+  const semesters = [...new Set(all.map((x) => x.semester_number))].sort((a, b) => a - b);
+  const shown = all.filter(
+    (x) =>
+      (!year || x.academic_year === year) &&
+      (!semester || String(x.semester_number) === semester) &&
+      (!exam || x.examination_id === exam),
+  );
   const name = view.data?.student.full_name;
   return (
     <>
@@ -252,7 +267,38 @@ export function StudentResultsPage() {
           ) : null}
           <Card>
             <CardHeader title="Published results" />
-            {view.data.results.length === 0 ? (
+            {all.length > 1 ? (
+              <CardBody className="grid gap-3 sm:grid-cols-3">
+                <SelectField
+                  label={t.academicYear}
+                  value={year}
+                  onChange={(e) => setYear(e.target.value)}
+                  options={[
+                    { value: '', label: t.allYears },
+                    ...years.map((y) => ({ value: y, label: y })),
+                  ]}
+                />
+                <SelectField
+                  label={t.semester}
+                  value={semester}
+                  onChange={(e) => setSemester(e.target.value)}
+                  options={[
+                    { value: '', label: t.allSemesters },
+                    ...semesters.map((n) => ({ value: String(n), label: t.semesterN(n) })),
+                  ]}
+                />
+                <SelectField
+                  label={t.examination}
+                  value={exam}
+                  onChange={(e) => setExam(e.target.value)}
+                  options={[
+                    { value: '', label: t.allExams },
+                    ...all.map((x) => ({ value: x.examination_id, label: x.examination_name })),
+                  ]}
+                />
+              </CardBody>
+            ) : null}
+            {all.length === 0 ? (
               <EmptyState
                 icon={<Award className="size-5" aria-hidden />}
                 title="No results published yet"
@@ -270,7 +316,7 @@ export function StudentResultsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {view.data.results.map((r) => (
+                  {shown.map((r) => (
                     <Tr key={r.examination_id}>
                       <Td>
                         <Link
@@ -280,7 +326,7 @@ export function StudentResultsPage() {
                           {r.examination_name}
                         </Link>
                         <span className="block text-xs text-ink-muted">
-                          {r.exam_type_name} · Semester {r.semester_number} ·{' '}
+                          {r.exam_type_name} · Semester {r.semester_number} · {r.academic_year} ·{' '}
                           {r.revised ? 'Revised' : 'Published'} {formatDate(r.published_at)}
                         </span>
                       </Td>
@@ -297,6 +343,11 @@ export function StudentResultsPage() {
                 </tbody>
               </Table>
             )}
+            {all.length > 0 && shown.length === 0 ? (
+              <CardBody>
+                <p className="text-sm text-ink-muted">{t.noMatch}</p>
+              </CardBody>
+            ) : null}
           </Card>
           <ProgressSection studentId={studentId} />
         </div>
@@ -464,7 +515,24 @@ export function ExamResultPage() {
             ? `${r.detail.examination.exam_type_name} · ${r.detail.examination.course_code} semester ${r.detail.examination.semester_number} · ${r.detail.examination.academic_year}`
             : undefined
         }
+        actions={
+          r?.printable ? (
+            <Button variant="secondary" className="no-print" onClick={() => window.print()}>
+              <Printer className="size-4" aria-hidden />
+              {STRINGS.results.print}
+            </Button>
+          ) : null
+        }
       />
+      {r?.printable ? (
+        <p className="print-only mb-4 text-xs">
+          {STRINGS.results.printedNote(
+            formatDate(new Date().toISOString()),
+            formatDate(r.published_at),
+          )}
+          {r.student.enrollment_no ? ` Enrollment no. ${r.student.enrollment_no}.` : ''}
+        </p>
+      ) : null}
       {result.isPending ? (
         <Loading label="Loading result" />
       ) : result.isError ? (

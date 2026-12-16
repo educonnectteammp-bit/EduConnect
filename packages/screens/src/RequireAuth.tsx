@@ -3,6 +3,7 @@ import { SIGNED_OUT_BY_USER, useAuth, useAuthGate } from '@educonnect/api-client
 import { Button, buttonStyles, Spinner, StatusPage } from '@educonnect/ui';
 import type { ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
+import { isLimitedPath } from './accountState';
 
 export interface RequireAuthProps {
   /** Allowed roles (any of). Omit to allow every signed-in user of this app. */
@@ -19,7 +20,7 @@ export interface RequireAuthProps {
  */
 export function RequireAuth({ roles, permissions, children }: RequireAuthProps) {
   const gate = useAuthGate({ roles, permissions });
-  const { reload, signOut, endReason } = useAuth();
+  const { reload, signOut, endReason, user } = useAuth();
   const location = useLocation();
 
   switch (gate) {
@@ -66,6 +67,9 @@ export function RequireAuth({ roles, permissions, children }: RequireAuthProps) 
         />
       );
     default:
+      // Waiting for approval: the API refuses college data, so only the home page
+      // (with the waiting card), settings and messages are offered.
+      if (user?.limited && !isLimitedPath(location.pathname)) return <Navigate to="/" replace />;
       return <>{children ?? <Outlet />}</>;
   }
 }

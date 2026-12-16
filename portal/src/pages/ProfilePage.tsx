@@ -1,4 +1,10 @@
-import { ApiClientError, type PortalProfile, type ProfileUpdate } from '@educonnect/api-client';
+import {
+  ApiClientError,
+  type CorrectionField,
+  type CorrectionRequest,
+  type PortalProfile,
+  type ProfileUpdate,
+} from '@educonnect/api-client';
 import { errorMessage, formatDate, formatDateTime, titleCase } from '@educonnect/screens';
 import {
   Alert,
@@ -11,6 +17,7 @@ import {
   ContentSkeleton,
   DescriptionList,
   PageHeader,
+  SelectField,
   TextAreaField,
   TextField,
   useToast,
@@ -154,8 +161,8 @@ function EmailCard({ profile }: { profile: PortalProfile }) {
         <CardBody>
           <p className="text-sm text-ink">{current ?? 'No email on record'}</p>
           <p className="mt-1 text-sm text-ink-muted">
-            Your email is your sign-in and is managed by the college office. Ask the office to
-            change it.
+            Your email is your sign-in. To change it, ask for a correction below; after the office
+            approves it, you verify the new address.
           </p>
         </CardBody>
       </Card>
@@ -247,6 +254,143 @@ function EmailCard({ profile }: { profile: PortalProfile }) {
 }
 
 /** Own details, and the contact details this account may keep up to date. */
+const CORRECTION_STATUS: Record<
+  CorrectionRequest['status'],
+  { label: string; tone: 'info' | 'success' | 'danger' | 'neutral' }
+> = {
+  pending: { label: 'Waiting for the office', tone: 'info' },
+  approved: { label: 'Corrected', tone: 'success' },
+  rejected: { label: 'Not approved', tone: 'danger' },
+  cancelled: { label: 'Withdrawn', tone: 'neutral' },
+};
+
+/** A student asks the office to correct their name, date of birth or email (S-56). */
+function CorrectionCard({ profile }: { profile: Extract<PortalProfile, { kind: 'student' }> }) {
+  const client = useQueryClient();
+  const toast = useToast();
+  const options = profile.correctable ?? [];
+  const [field, setField] = useState<CorrectionField | ''>('');
+  const [value, setValue] = useState('');
+  const [note, setNote] = useState('');
+  const send = useMutation({
+    mutationFn: () =>
+      api.portal.requestCorrection({
+        field: field as CorrectionField,
+        value,
+        note: note || undefined,
+      }),
+    onSuccess: (updated) => {
+      client.setQueryData(profileKey, updated);
+      setField('');
+      setValue('');
+      setNote('');
+      toast.success('Request sent to the college office');
+    },
+  });
+  const withdraw = useMutation({
+    mutationFn: (id: string) => api.portal.withdrawCorrection(id),
+    onSuccess: (updated) => {
+      client.setQueryData(profileKey, updated);
+      toast.success('Request withdrawn');
+    },
+    onError: (e) => toast.error('Could not withdraw the request', errorMessage(e)),
+  });
+  const errors = fieldErrors(send.error);
+  const corrections = profile.corrections ?? [];
+  if (!options.length) return null;
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader
+        title="Ask for a correction"
+        description="Your name, date of birth and email are kept by the college. If one is wrong, tell the office what it should be; they check it against your documents."
+      />
+      <CardBody className="space-y-5">
+        <form
+          noValidate
+          className="grid gap-4 md:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send.mutate();
+          }}
+        >
+          {send.isError && !Object.keys(errors).length ? (
+            <Alert tone="danger" className="md:col-span-2">
+              {errorMessage(send.error)}
+            </Alert>
+          ) : null}
+          <SelectField
+            label="What is wrong"
+            placeholder="Choose…"
+            value={field}
+            onChange={(e) => {
+              setField(e.target.value as CorrectionField);
+              setValue('');
+            }}
+            options={options.map((o) => ({ value: o.value, label: o.label }))}
+            error={errors.field}
+          />
+          <TextField
+            label="What it should be"
+            type={field === 'date_of_birth' ? 'date' : field === 'email' ? 'email' : 'text'}
+            value={value}
+            maxLength={200}
+            disabled={!field}
+            onChange={(e) => setValue(e.target.value)}
+            error={errors.value}
+          />
+          <TextAreaField
+            label="Note for the office (optional)"
+            className="md:col-span-2"
+            rows={2}
+            maxLength={500}
+            value={note}
+            hint="For example: as on my 10th marksheet."
+            onChange={(e) => setNote(e.target.value)}
+            error={errors.note}
+          />
+          <div className="md:col-span-2">
+            <Button type="submit" loading={send.isPending} disabled={!field || !value.trim()}>
+              Send request
+            </Button>
+          </div>
+        </form>
+        {corrections.length ? (
+          <ul className="divide-y divide-line border-t border-line" aria-label="Your requests">
+            {corrections.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-start gap-3 py-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium text-ink">
+                    {c.field_label}: {c.new_value}
+                  </p>
+                  <p className="text-xs text-ink-muted">
+                    Was {c.old_value || 'not recorded'} · asked {formatDateTime(c.created_at)}
+                  </p>
+                  {c.decision_note ? (
+                    <p className="mt-1 text-xs text-ink-muted">Office: {c.decision_note}</p>
+                  ) : null}
+                </div>
+                <Badge tone={CORRECTION_STATUS[c.status].tone}>
+                  {CORRECTION_STATUS[c.status].label}
+                </Badge>
+                {c.status === 'pending' ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    loading={withdraw.isPending && withdraw.variables === c.id}
+                    onClick={() => withdraw.mutate(c.id)}
+                  >
+                    Withdraw
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </CardBody>
+    </Card>
+  );
+}
+
 export function ProfilePage() {
   const profile = useQuery({
     queryKey: profileKey,
@@ -316,6 +460,7 @@ export function ProfilePage() {
           </Card>
           <ContactForm key={profile.data.details.id} profile={profile.data} />
           <EmailCard profile={profile.data} />
+          {profile.data.kind === 'student' ? <CorrectionCard profile={profile.data} /> : null}
         </div>
       )}
     </>

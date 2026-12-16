@@ -679,7 +679,12 @@ def exam_result(user: CurrentUser, student_id: str, exam_id: str) -> dict[str, A
         if row is None:
             # Unpublished, cancelled, draft or someone else's: indistinguishable.
             raise NotFoundError("Result not found.")
-        return serialise({"student": student, **_brief(row), "detail": row["summary"]})
+        from services.institution_service import load_settings
+
+        printable = bool(load_settings(conn, user.institution_id)["results_print_enabled"])
+        return serialise(
+            {"student": student, **_brief(row), "detail": row["summary"], "printable": printable}
+        )
 
 
 def progress_data(conn: psycopg.Connection, student_id: str) -> dict[str, Any]:

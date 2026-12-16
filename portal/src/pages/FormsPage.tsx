@@ -1,17 +1,17 @@
 import {
   ApiClientError,
+  STRINGS,
   type FormField,
   type PortalFormDetail,
   type PortalFormItem,
 } from '@educonnect/api-client';
 import {
-  ASSIGNMENT_STATUS_LABEL,
-  ASSIGNMENT_STATUS_TONE,
   DOCUMENT_STATUS_LABEL,
   DOCUMENT_STATUS_TONE,
   DownloadButton,
   SubmissionTimeline,
   errorMessage,
+  familyFormStatus,
   fileSize,
   formatDateTime,
 } from '@educonnect/screens';
@@ -31,6 +31,7 @@ import {
   StatCard,
   TextAreaField,
   TextField,
+  useToast,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, ClipboardList, Send } from 'lucide-react';
@@ -131,8 +132,8 @@ export function FormsPage() {
                       <div className="min-w-0 flex-1">
                         <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
                           {item.title}
-                          <Badge tone={ASSIGNMENT_STATUS_TONE[item.status]}>
-                            {ASSIGNMENT_STATUS_LABEL[item.status]}
+                          <Badge tone={familyFormStatus(item).tone}>
+                            {familyFormStatus(item).label}
                           </Badge>
                           {item.is_overdue ? <Badge tone="danger">Overdue</Badge> : null}
                           {item.is_late && item.status !== 'pending' ? (
@@ -165,7 +166,8 @@ type Answers = Record<string, string | number | boolean>;
 function initialAnswers(detail: PortalFormDetail): Answers {
   const out: Answers = {};
   for (const field of detail.fields) {
-    const previous = detail.response[field.key];
+    // A saved draft wins over what was sent before (S-49).
+    const previous = detail.draft ? detail.draft[field.key] : detail.response[field.key];
     out[field.key] = previous ?? (field.type === 'checkbox' ? false : '');
   }
   return out;
@@ -210,6 +212,37 @@ function FieldInput({
           value={String(value)}
           onChange={(e) => onChange(e.target.value)}
         />
+      );
+    case 'radio':
+      return (
+        <fieldset className="flex flex-col gap-2" aria-invalid={error ? true : undefined}>
+          <legend className="text-sm font-medium text-ink">
+            {field.label}
+            {field.required ? <span className="text-danger"> *</span> : null}
+          </legend>
+          {field.help ? <p className="text-sm text-ink-muted">{field.help}</p> : null}
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {(field.options ?? []).map((o) => (
+              <label key={o} className="inline-flex items-center gap-2 text-sm text-ink">
+                <input
+                  type="radio"
+                  name={`q-${field.key}`}
+                  value={o}
+                  checked={value === o}
+                  disabled={disabled}
+                  onChange={() => onChange(o)}
+                  className="size-4 accent-brand-600"
+                />
+                {o}
+              </label>
+            ))}
+          </div>
+          {error ? (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          ) : null}
+        </fieldset>
       );
     case 'checkbox':
       return (
@@ -282,6 +315,27 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
   const [files, setFiles] = useState<Record<string, File>>({});
   const [fileErrors, setFileErrors] = useState<Record<string, string>>({});
   const [sent, setSent] = useState<{ late: boolean } | null>(null);
+  const [draftAt, setDraftAt] = useState<string | null>(detail.draft_saved_at ?? null);
+  const toast = useToast();
+  const t = STRINGS.forms;
+  const saveDraft = useMutation({
+    mutationFn: () => api.forms.portal.saveDraft(detail.id, answers),
+    onSuccess: (r) => {
+      setDraftAt(r.draft_saved_at);
+      toast.success(t.draftSaved);
+      void queryClient.invalidateQueries({ queryKey: ['portal-forms'] });
+    },
+  });
+  const discardDraft = useMutation({
+    mutationFn: () => api.forms.portal.discardDraft(detail.id),
+    onSuccess: () => {
+      setDraftAt(null);
+      setAnswers(initialAnswers({ ...detail, draft: null }));
+      toast.success(t.draftDiscarded);
+      void queryClient.invalidateQueries({ queryKey: ['portal-forms'] });
+    },
+    onError: (e) => toast.error('Could not discard', errorMessage(e)),
+  });
   const current = detail.documents.filter((d) => d.verification_status !== 'superseded');
   const currentByKey = new Map(current.map((d) => [d.document_key, d]));
 
@@ -295,13 +349,13 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
     },
   });
   const serverErrors: Record<string, string> = {};
-  if (submit.error instanceof ApiClientError) {
-    for (const [key, messages] of Object.entries(submit.error.fieldErrors)) {
+  const failed = submit.error ?? saveDraft.error;
+  if (failed instanceof ApiClientError) {
+    for (const [key, messages] of Object.entries(failed.fieldErrors)) {
       if (messages[0]) serverErrors[key] = messages[0];
     }
   }
-  const general =
-    submit.error && Object.keys(serverErrors).length === 0 ? errorMessage(submit.error) : null;
+  const general = failed && Object.keys(serverErrors).length === 0 ? errorMessage(failed) : null;
 
   function chooseFile(key: string, file: File | undefined) {
     const maxBytes = detail.upload_max_mb * 1024 * 1024;
@@ -326,6 +380,7 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (Object.keys(fileErrors).length > 0) return;
+    saveDraft.reset();
     submit.mutate();
   }
 
@@ -338,7 +393,7 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
         title={
           <span className="flex flex-wrap items-center gap-3">
             {detail.title}
-            <Badge tone={ASSIGNMENT_STATUS_TONE[status]}>{ASSIGNMENT_STATUS_LABEL[status]}</Badge>
+            <Badge tone={familyFormStatus(detail).tone}>{familyFormStatus(detail).label}</Badge>
           </span>
         }
         description={`For ${detail.student_name} · ${dueText(detail)}`}
@@ -348,6 +403,11 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
           <Alert tone="success" title="Form sent">
             The college will review it and you will get a message with the result.
             {sent.late ? ' It was sent after the closing date, so it is marked late.' : ''}
+          </Alert>
+        ) : null}
+        {editable && draftAt ? (
+          <Alert tone="info" title={t.draftSavedAt(formatDateTime(draftAt))}>
+            {t.draftNote}
           </Alert>
         ) : null}
         {status === 'resubmission_requested' && detail.review_notes ? (
@@ -472,7 +532,28 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
             </Card>
           ) : null}
           {editable ? (
-            <div className="flex justify-end">
+            <div className="flex flex-wrap justify-end gap-3">
+              {draftAt ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  loading={discardDraft.isPending}
+                  onClick={() => discardDraft.mutate()}
+                >
+                  {t.discardDraft}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="secondary"
+                loading={saveDraft.isPending}
+                onClick={() => {
+                  submit.reset();
+                  saveDraft.mutate();
+                }}
+              >
+                {t.saveDraft}
+              </Button>
               <Button
                 type="submit"
                 loading={submit.isPending}

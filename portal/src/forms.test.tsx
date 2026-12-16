@@ -268,6 +268,107 @@ const notice: NoticeDetail = {
   can_manage: false,
 };
 
+describe('portal form drafts and statuses (Phase 7)', () => {
+  it('shows the spec status words in the list', async () => {
+    startSignedIn();
+    mockApi({
+      ...asParent,
+      '/api/v1/portal/forms': () =>
+        ok({
+          students: [{ id: 'stu-1', full_name: 'Neha Patil' }],
+          summary: { to_do: 1, overdue: 0, waiting_review: 1, approved: 0 },
+          forms: [
+            item({ id: 'a1', title: 'Hostel form', display_status: 'draft' }),
+            item({
+              id: 'a2',
+              title: 'Bus pass',
+              status: 'submitted',
+              display_status: 'under_review',
+            }),
+            item({ id: 'a3', title: 'Library card', status: 'resubmission_requested' }),
+          ],
+        }),
+    });
+    renderRoute('/forms');
+    expect(await screen.findByRole('link', { name: /Hostel form/ })).toHaveTextContent('Draft');
+    expect(screen.getByRole('link', { name: /Bus pass/ })).toHaveTextContent('Under review');
+    expect(screen.getByRole('link', { name: /Library card/ })).toHaveTextContent(
+      'Changes requested',
+    );
+  });
+
+  it('opens with the saved draft, answers a radio question and saves a draft', async () => {
+    startSignedIn();
+    const fetch = mockApi({
+      ...asParent,
+      '/api/v1/portal/forms/asg-1': () =>
+        ok(
+          detail({
+            display_status: 'draft',
+            draft_saved_at: '2026-12-14T05:00:00Z',
+            draft: { family_income: 90000 },
+            fields: [
+              {
+                key: 'family_income',
+                label: 'Annual family income',
+                type: 'number',
+                required: true,
+              },
+              {
+                key: 'hostel',
+                label: 'Hostel needed',
+                type: 'radio',
+                required: true,
+                options: ['Yes', 'No'],
+              },
+            ],
+          }),
+        ),
+      'PUT /api/v1/portal/forms/asg-1/draft': ({ body }) =>
+        ok({
+          id: 'asg-1',
+          draft: (body as { response: object }).response,
+          draft_saved_at: '2026-12-15T05:00:00Z',
+        }),
+      '/api/v1/portal/forms': () => ok({ students: [], summary: {}, forms: [] }),
+    });
+    renderRoute('/forms/asg-1');
+    expect(await screen.findByLabelText(/Annual family income/)).toHaveValue(90000);
+    expect(screen.getByText(/^Draft saved/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'No' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() =>
+      expect(requestsMade(fetch)).toContain('PUT /api/v1/portal/forms/asg-1/draft'),
+    );
+    const call = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(JSON.parse(call?.[1]?.body as string)).toEqual({
+      response: { family_income: 90000, hostel: 'No' },
+    });
+    expect(await screen.findByRole('button', { name: 'Discard draft' })).toBeInTheDocument();
+  });
+
+  it('explains that a form under review cannot be changed', async () => {
+    startSignedIn();
+    mockApi({
+      ...asParent,
+      '/api/v1/portal/forms/asg-1': () =>
+        ok(
+          detail({
+            status: 'submitted',
+            display_status: 'under_review',
+            can_submit: false,
+            closed_reason:
+              'The college is reviewing this form. You can change it if they ask for changes.',
+          }),
+        ),
+    });
+    renderRoute('/forms/asg-1');
+    expect(await screen.findByText(/The college is reviewing this form/)).toBeInTheDocument();
+    expect(screen.getAllByText('Under review').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
+  });
+});
+
 describe('portal notices', () => {
   it('lists unread notices and opens one, which records the read', async () => {
     startSignedIn();

@@ -85,6 +85,12 @@ class Permission(StrEnum):
     FEEDBACK_RESPOND = "feedback.respond"
     AUDIT_READ = "audit.read"
     REPORTS_READ = "reports.read"
+    # Decide self sign-up applications and parent link requests (ADR-055). Admins have
+    # it; it can be granted to a teacher (for example an office clerk's login).
+    SIGNUPS_APPROVE = "signups.approve"
+    # EduConnect AI: knowledge sources, on/off, daily limit, usage (S-85, S-93). College
+    # administrators only.
+    AI_MANAGE = "ai.manage"
 
 
 P = Permission
@@ -151,6 +157,7 @@ GRANTABLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             P.FORMS_MANAGE,
             P.FEES_READ,
             P.PARENTS_READ,
+            P.SIGNUPS_APPROVE,
         }
     ),
     Role.STUDENT: frozenset(),
@@ -194,6 +201,8 @@ PERMISSION_DESCRIPTIONS: dict[Permission, str] = {
     P.FEEDBACK_RESPOND: "Respond to feedback",
     P.AUDIT_READ: "Read the audit log",
     P.REPORTS_READ: "See reports within their scope",
+    P.SIGNUPS_APPROVE: "Approve or reject sign-up applications and parent link requests",
+    P.AI_MANAGE: "Manage EduConnect AI: knowledge sources, on/off, daily limit and usage",
 }
 
 

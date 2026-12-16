@@ -487,7 +487,18 @@ export interface InboxNotification {
   student_name?: string | null;
   /** Portal path to open, when the message points somewhere specific. */
   link?: string | null;
+  /** The spec's inbox category (A-202). */
+  inbox_category?: InboxCategory;
+  /** Who sent it: a staff member, or the college for automatic messages. */
+  sender?: string;
+  automatic?: boolean;
+  /** Files on the notice the message came from (open the link to see them). */
+  attachment_count?: number;
+  archived_at?: string | null;
 }
+
+export type InboxCategory =
+  'general' | 'academic' | 'attendance' | 'fees' | 'exam' | 'events' | 'account' | 'important';
 
 export interface GuardianLink {
   student_id: string;

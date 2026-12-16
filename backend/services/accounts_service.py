@@ -22,9 +22,14 @@ from dataclasses import dataclass
 import psycopg
 from flask import current_app
 
-from services.auth.provider import AuthProvider, AuthProviderError, UserAlreadyExistsError
+from services.auth.provider import (
+    AuthProvider,
+    AuthProviderError,
+    PasswordRejectedError,
+    UserAlreadyExistsError,
+)
 from services.permissions import STAFF_ROLES, Role
-from utils.errors import ConflictError, ServiceUnavailableError
+from utils.errors import ConflictError, ServiceUnavailableError, ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -58,11 +63,17 @@ def ensure_email_free(conn: psycopg.Connection, email: str) -> None:
         )
 
 
-def provision_login(email: str) -> ProvisionedLogin:
-    """Create the identity-provider user (step 2). Call ensure_email_free first."""
+def provision_login(
+    email: str, password: str | None = None, *, email_confirmed: bool = True
+) -> ProvisionedLogin:
+    """Create the identity-provider user (step 2). Call ensure_email_free first.
+
+    Staff-created accounts pass no password (the person sets it from the emailed link)
+    and are confirmed: the office checked the address. Self sign-up passes the password
+    the person chose and email_confirmed=False: they verify it later (design v3)."""
     provider = _provider()
     try:
-        user_id = provider.admin_create_user(email, None)
+        user_id = provider.admin_create_user(email, password, email_confirmed=email_confirmed)
         return ProvisionedLogin(user_id=user_id, email=email, created=True)
     except UserAlreadyExistsError:
         # The provider knows the email but EduConnect has no profile for it (for
@@ -70,11 +81,27 @@ def provision_login(email: str) -> ProvisionedLogin:
         existing = provider.admin_find_user_id(email)
         if existing is None:  # pragma: no cover - provider inconsistency
             raise ServiceUnavailableError() from None
+        if password:
+            set_password(existing, password)
         return ProvisionedLogin(user_id=existing, email=email, created=False)
+    except PasswordRejectedError as exc:
+        raise ValidationError(details={"password": ["Choose a stronger password."]}) from exc
     except AuthProviderError as exc:
         logger.error("provision_login_failed")
         raise ServiceUnavailableError(
             "The sign-in service could not create the account. Please try again."
+        ) from exc
+
+
+def set_password(user_id: str, password: str) -> None:
+    try:
+        _provider().admin_set_password(user_id, password)
+    except PasswordRejectedError as exc:
+        raise ValidationError(details={"password": ["Choose a stronger password."]}) from exc
+    except AuthProviderError as exc:
+        logger.error("set_password_failed")
+        raise ServiceUnavailableError(
+            "The sign-in service could not save the password. Please try again."
         ) from exc
 
 
@@ -173,3 +200,93 @@ def set_provider_ban(profile_id: str, banned: bool) -> None:
         provider.admin_set_banned(profile_id, banned=banned)
     except AuthProviderError:
         logger.error("provider_ban_update_failed", extra={"banned": banned})
+
+
+def change_login_email(
+    conn: psycopg.Connection,
+    profile_id: str,
+    email: str,
+    *,
+    actor_profile_id: str,
+    actor_role: str,
+    institution_id: str,
+) -> bool:
+    """An admin corrects the email someone logs in with (A-196). The person's records
+    follow, the new address counts as not verified until they open a verification link
+    sent to it (A-197), and they get an in-app notice. Call it last in the transaction:
+    if the identity provider refuses, nothing changes in EduConnect either. Returns
+    False when the email is already the login email."""
+    from services import audit_service, notify  # local: these import this module
+
+    email = email.strip().lower()
+    row = conn.execute(
+        "select lower(email), full_name from public.profiles where id = %s for update",
+        (profile_id,),
+    ).fetchone()
+    if row is None or row[0] == email:
+        return False
+    taken = conn.execute(
+        "select 1 from public.profiles where id <> %s and (lower(email) = %s "
+        "or lower(pending_email) = %s)",
+        (profile_id, email, email),
+    ).fetchone()
+    if taken:
+        raise ConflictError(
+            "Another account already uses this email.",
+            code="duplicate",
+            details={"email": ["Another account already uses this email."]},
+        )
+    conn.execute(
+        """
+        update public.profiles
+        set email = %s, pending_email = null, email_verified_at = null, email_recheck = true
+        where id = %s
+        """,
+        (email, profile_id),
+    )
+    for table in ("students", "parents"):
+        conn.execute(
+            f"update public.{table} set email = %s where profile_id = %s",  # noqa: S608 - fixed
+            (email, profile_id),
+        )
+    audit_service.record(
+        conn,
+        "user.login_email_changed",
+        actor_profile_id=actor_profile_id,
+        actor_role=actor_role,
+        institution_id=institution_id,
+        entity_type="profile",
+        entity_id=profile_id,
+        metadata={"from": row[0], "to": email},
+    )
+    notify.send(
+        conn,
+        institution=institution_id,
+        category="account",
+        template_code="login_email_changed",
+        recipients=notify.staff(conn, [profile_id]),
+        key=lambda r: f"login_email_changed:{profile_id}:{email}:{r.key}",
+        message=lambda r: (
+            "Your login email was changed",
+            f"The college changed the email you log in with to {email}. Log in with it "
+            "from now on, and verify it in Settings → Email Verification.",
+        ),
+        data=lambda r: {"kind": "login_email_changed"},
+        source_type="profile",
+        source_id=profile_id,
+        created_by=actor_profile_id,
+        priority="important",
+    )
+    try:
+        _provider().admin_update_email(profile_id, email)
+    except UserAlreadyExistsError as exc:
+        raise ConflictError(
+            "Another sign-in already uses this email.",
+            code="duplicate",
+            details={"email": ["Another sign-in already uses this email."]},
+        ) from exc
+    except AuthProviderError as exc:
+        raise ServiceUnavailableError(
+            "The sign-in service did not accept the change. Try again later."
+        ) from exc
+    return True

@@ -1,3 +1,5 @@
+import { accountStatusWord } from './accountState';
+import { ChooseClassCard } from './ChooseClassCard';
 import { ApiClientError, type SessionInfo } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import {
@@ -14,10 +16,12 @@ import {
   TextField,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut, Monitor } from 'lucide-react';
+import { LogOut, Monitor, Smartphone, Tablet } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { appLabel, describeUserAgent, errorMessage, formatDateTime, roleLabel } from './format';
+import { EmailVerificationCard } from './EmailVerification';
+import { LinkChildCard, LinkCodeCard } from './LinkCards';
 import { passwordProblem } from './password';
 import { sessionsQueryKey } from './queryKeys';
 
@@ -28,7 +32,10 @@ export function AccountPage() {
 
   return (
     <>
-      <PageHeader title="Account" description="Your profile, password and signed-in devices." />
+      <PageHeader
+        title="Account Settings"
+        description="Your profile, email, password and signed-in devices."
+      />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Profile" description="Contact the college office to change these." />
@@ -38,6 +45,7 @@ export function AccountPage() {
                 { label: 'Name', value: user.full_name },
                 { label: 'Email', value: user.email },
                 { label: 'Role', value: roleLabel(user.role) },
+                { label: 'Account status', value: accountStatusWord(user.status) },
                 ...(user.institution
                   ? [{ label: 'Institution', value: user.institution.name }]
                   : []),
@@ -49,6 +57,10 @@ export function AccountPage() {
         </Card>
         <ChangePasswordCard />
       </div>
+      <EmailVerificationCard className="mt-6" />
+      <ChooseClassCard className="mt-6" showEnrolled />
+      {user.role === 'STUDENT' && !user.limited ? <LinkCodeCard className="mt-6" /> : null}
+      {user.role === 'PARENT' ? <LinkChildCard className="mt-6" /> : null}
       <SessionsCard className="mt-6" />
     </>
   );
@@ -173,7 +185,8 @@ function SessionsCard({ className }: { className?: string }) {
     queryKey: sessionsQueryKey,
     queryFn: ({ signal }) => api.auth.sessions(signal),
   });
-  const [pending, setPending] = useState<SessionInfo | 'everywhere' | null>(null);
+  const [pending, setPending] = useState<SessionInfo | 'everywhere' | 'others' | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const revoke = useMutation({
     mutationFn: (id: string) => api.auth.revokeSession(id),
@@ -186,6 +199,20 @@ function SessionsCard({ className }: { className?: string }) {
     mutationFn: () => signOut('global'),
     onSuccess: () => navigate('/login', { replace: true }),
   });
+  const others = useMutation({
+    mutationFn: () => api.auth.signOutOthers(),
+    onSuccess: ({ sessions: count }) =>
+      setNotice(
+        count === 1
+          ? 'One other device was signed out.'
+          : `${count} other devices were signed out.`,
+      ),
+    onSettled: () => {
+      setPending(null);
+      void queryClient.invalidateQueries({ queryKey: sessionsQueryKey });
+    },
+  });
+  const hasOthers = Boolean(sessions.data?.some((s) => !s.current));
 
   return (
     <Card className={className}>
@@ -193,16 +220,28 @@ function SessionsCard({ className }: { className?: string }) {
         title="Signed-in devices"
         description="Sign out any device you don't recognise."
         actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            leadingIcon={<LogOut className="size-4" aria-hidden />}
-            onClick={() => setPending('everywhere')}
-          >
-            Sign out everywhere
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {hasOthers ? (
+              <Button variant="secondary" size="sm" onClick={() => setPending('others')}>
+                Sign out all other devices
+              </Button>
+            ) : null}
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={<LogOut className="size-4" aria-hidden />}
+              onClick={() => setPending('everywhere')}
+            >
+              Sign out everywhere
+            </Button>
+          </div>
         }
       />
+      {notice ? (
+        <CardBody>
+          <Alert tone="success">{notice} We sent you a security notice.</Alert>
+        </CardBody>
+      ) : null}
       {sessions.isPending ? (
         <CardBody>
           <ContentSkeleton label="Loading devices" blocks={1} />
@@ -225,13 +264,14 @@ function SessionsCard({ className }: { className?: string }) {
         <ul className="divide-y divide-line">
           {sessions.data.map((session) => (
             <li key={session.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
-              <Monitor className="size-5 shrink-0 text-ink-faint" aria-hidden />
+              <DeviceIcon type={session.device_type} />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
-                  {describeUserAgent(session.user_agent)}
+                  {deviceName(session)}
                   {session.current ? <Badge tone="success">This device</Badge> : null}
                 </p>
                 <p className="text-xs text-ink-muted">
+                  {session.client ? `${session.client} · ` : ''}
                   {appLabel(session.app)}
                   {session.ip_address ? ` · ${session.ip_address}` : ''} · Last active{' '}
                   {formatDateTime(session.last_seen_at)}
@@ -246,9 +286,9 @@ function SessionsCard({ className }: { className?: string }) {
           ))}
         </ul>
       )}
-      {revoke.isError ? (
+      {revoke.isError || others.isError ? (
         <CardBody>
-          <Alert tone="danger">{errorMessage(revoke.error)}</Alert>
+          <Alert tone="danger">{errorMessage(revoke.error ?? others.error)}</Alert>
         </CardBody>
       ) : null}
 
@@ -257,20 +297,40 @@ function SessionsCard({ className }: { className?: string }) {
         title={
           pending === 'everywhere'
             ? 'Sign out on every device?'
-            : `Sign out ${pending ? describeUserAgent(pending.user_agent) : ''}?`
+            : pending === 'others'
+              ? 'Sign out all other devices?'
+              : `Sign out ${pending ? deviceName(pending) : ''}?`
         }
-        confirmLabel={pending === 'everywhere' ? 'Sign out everywhere' : 'Sign out device'}
-        busy={revoke.isPending || everywhere.isPending}
+        confirmLabel={
+          pending === 'everywhere'
+            ? 'Sign out everywhere'
+            : pending === 'others'
+              ? 'Sign out other devices'
+              : 'Sign out device'
+        }
+        busy={revoke.isPending || everywhere.isPending || others.isPending}
         onCancel={() => setPending(null)}
         onConfirm={() => {
           if (pending === 'everywhere') everywhere.mutate();
+          else if (pending === 'others') others.mutate();
           else if (pending) revoke.mutate(pending.id);
         }}
       >
         {pending === 'everywhere'
           ? 'Every session of your account ends, including this one. You will need to sign in again.'
-          : 'That device will need to sign in again to use EduConnect.'}
+          : pending === 'others'
+            ? 'Every device except this one must sign in again. You stay signed in here.'
+            : 'That device will need to sign in again to use EduConnect.'}
       </ConfirmDialog>
     </Card>
   );
+}
+
+function deviceName(session: SessionInfo): string {
+  return session.device_name ?? describeUserAgent(session.user_agent);
+}
+
+function DeviceIcon({ type }: { type: SessionInfo['device_type'] }) {
+  const Icon = type === 'phone' ? Smartphone : type === 'tablet' ? Tablet : Monitor;
+  return <Icon className="size-5 shrink-0 text-ink-faint" aria-hidden />;
 }

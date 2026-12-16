@@ -129,6 +129,12 @@ class Settings:
     notify_email_rate_per_second: int = 10
     notify_whatsapp_rate_per_second: int = 20
     notify_push_rate_per_second: int = 50
+    # EduConnect AI (S-81). The key is backend-only: never sent to a client, never logged.
+    # With no key or no model the assistant reports "not set up" and answers 503.
+    groq_api_key: str | None = field(default=None, repr=False)
+    groq_model: str | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_timeout_seconds: int = 20
     extra: Mapping[str, str] = field(default_factory=dict)
 
     @property
@@ -142,6 +148,10 @@ class Settings:
     @property
     def auth_configured(self) -> bool:
         return bool(self.supabase_url and self.supabase_anon_key and self.supabase_service_role_key)
+
+    @property
+    def ai_configured(self) -> bool:
+        return bool(self.groq_api_key and self.groq_model)
 
     @property
     def api_prefix(self) -> str:
@@ -272,6 +282,13 @@ class Settings:
             parsed = urlparse(url)
             if parsed.scheme not in ("http", "https") or not parsed.netloc:
                 errors.append(f"{name} must be an absolute http(s) URL")
+        parsed_groq = urlparse(self.groq_base_url)
+        if parsed_groq.scheme not in ("http", "https") or not parsed_groq.netloc:
+            errors.append("GROQ_BASE_URL must be an absolute http(s) URL")
+        if self.groq_model is not None and not re.fullmatch(
+            r"[A-Za-z0-9._:/-]{1,100}", self.groq_model
+        ):
+            errors.append("GROQ_MODEL must be a model id such as openai/gpt-oss-120b")
         if not 1 <= self.notify_max_attempts <= 10:
             errors.append("NOTIFY_MAX_ATTEMPTS must be between 1 and 10")
         if self.is_production:
@@ -288,6 +305,7 @@ class Settings:
                 ("BREVO_API_URL", self.brevo_api_url),
                 ("WHATSAPP_API_URL", self.whatsapp_api_url),
                 ("EXPO_PUSH_URL", self.expo_push_url),
+                ("GROQ_BASE_URL", self.groq_base_url),
             ):
                 if not url.startswith("https://"):
                     errors.append(f"{name} must use https in production")
@@ -437,6 +455,12 @@ def load_settings(
         ),
         notify_push_rate_per_second=_to_int(
             "NOTIFY_PUSH_RATE_PER_SECOND", get("NOTIFY_PUSH_RATE_PER_SECOND"), 50, minimum=1
+        ),
+        groq_api_key=get("GROQ_API_KEY"),
+        groq_model=get("GROQ_MODEL"),
+        groq_base_url=(get("GROQ_BASE_URL") or "https://api.groq.com/openai/v1").rstrip("/"),
+        groq_timeout_seconds=_to_int(
+            "GROQ_TIMEOUT_SECONDS", get("GROQ_TIMEOUT_SECONDS"), 20, minimum=1
         ),
     ).validate()
 

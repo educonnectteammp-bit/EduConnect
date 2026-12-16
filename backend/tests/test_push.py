@@ -221,6 +221,7 @@ def test_in_app_notifications_are_pushed_to_signed_in_devices(mapi: ApiHarness) 
     )[0]
     assert (message.title, message.body) == (title, body)
     assert message.data["recipient_id"]
+    assert message.data["link"] == "/fees"  # S-62: a tap opens Fees
     # The token Expo no longer knows is revoked; the others stay.
     revoked = dict(
         sql(mapi, "select token, revoked_reason from public.push_devices order by token")

@@ -326,6 +326,63 @@ def test_cannot_revoke_another_users_session(api: ApiHarness) -> None:
     assert api.get("/me", "teacher1").status_code == 200
 
 
+def test_sign_out_every_other_device_sends_a_security_notice(api: ApiHarness) -> None:
+    """S-73: others only, server-side, with a notice in the inbox."""
+    phone = api.client.post(
+        "/api/v1/auth/login",
+        json={"email": api.email("parent1"), "password": TEST_PASSWORD, "app": "mobile"},
+        headers={"X-Device-Name": "Redmi Note 12 <b>", "User-Agent": "okhttp/4.12.0"},
+    ).get_json()["data"]["access_token"]
+    current = api.login("parent1").get_json()["data"]["access_token"]
+    headers = {"Authorization": f"Bearer {current}"}
+
+    listed = api.client.get("/api/v1/auth/sessions", headers=headers).get_json()["data"]
+    app_row = next(s for s in listed if s["app"] == "mobile")
+    assert app_row["device_name"] == "Redmi Note 12 b"
+    assert app_row["device_type"] == "phone"
+    assert app_row["client"] == "EduConnect app"
+
+    response = api.client.post("/api/v1/auth/logout", headers=headers, json={"scope": "others"})
+    assert response.status_code == 200
+    assert response.get_json()["data"]["sessions"] == 1
+    assert (
+        api.client.get("/api/v1/me", headers={"Authorization": f"Bearer {phone}"}).status_code
+        == 401
+    )
+    assert api.client.get("/api/v1/me", headers=headers).status_code == 200
+    assert "sign_out:others" in api.provider.calls
+
+    inbox = api.client.get("/api/v1/me/notifications", headers=headers).get_json()["data"]
+    items = inbox["items"] if isinstance(inbox, dict) else inbox
+    notice = next(n for n in items if n["title"] == "Devices signed out of your account")
+    assert "1 other device." in notice["body"]
+    assert notice["link"] == "/account"
+
+    # Nothing else to sign out: no second notice.
+    again = api.client.post("/api/v1/auth/logout", headers=headers, json={"scope": "others"})
+    assert again.get_json()["data"]["sessions"] == 0
+
+
+def test_a_web_device_name_header_is_ignored(api: ApiHarness) -> None:
+    response = api.client.post(
+        "/api/v1/auth/login",
+        json={"email": api.email("teacher1"), "password": TEST_PASSWORD, "app": "staff"},
+        headers={
+            "X-Device-Name": "Pretend phone",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0",
+        },
+    )
+    token = response.get_json()["data"]["access_token"]
+    rows = api.client.get(
+        "/api/v1/auth/sessions", headers={"Authorization": f"Bearer {token}"}
+    ).get_json()["data"]
+    row = next(r for r in rows if r["current"])
+    assert row["device_name"] == "Windows computer"
+    assert row["client"] == "Edge browser"
+    assert row["device_type"] == "computer"
+
+
 # ---------------------------------------------------------------- passwords
 
 

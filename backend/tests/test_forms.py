@@ -908,3 +908,92 @@ def test_semester_targets_and_forms_that_open_later(api: ApiHarness) -> None:
         (later["id"],),
     )
     assert run_reminders(api)["form_assigned"] == 4
+
+
+# ====================================================================== Phase 7 (A-203)
+
+
+def test_radio_questions_drafts_and_status_words() -> None:
+    errors = Errors()
+    fields = form_rules.validate_fields(
+        [{"label": "Hostel needed", "type": "radio", "options": ["Yes", "No"]}], errors
+    )
+    assert not errors.fields
+    assert fields[0]["options"] == ["Yes", "No"]
+    bad = Errors()
+    form_rules.validate_fields([{"label": "Pick", "type": "radio", "options": ["Yes"]}], bad)
+    assert bad.fields
+    clean, errs = form_rules.validate_response(fields, {"hostel_needed": "Maybe"})
+    assert errs.fields
+    assert not clean
+    # A draft needs nothing yet, but what is given must be valid.
+    required = [{**fields[0], "required": True}]
+    draft, errs = form_rules.validate_draft(required, {})
+    assert draft == {}
+    assert not errs.fields
+    words = form_rules.display_status
+    assert words({"status": "pending"}) == "not_started"
+    assert words({"status": "pending", "draft_saved_at": NOW}) == "draft"
+    assert words({"status": "submitted"}) == "submitted"
+    assert words({"status": "submitted", "review_started_at": NOW}) == "under_review"
+    assert words({"status": "resubmission_requested"}) == "changes_requested"
+    assert words({"status": "approved"}) == "approved"
+
+
+@pytest.mark.database
+def test_drafts_save_submit_and_review_locks_editing(api: ApiHarness) -> None:
+    form = published_form(api)
+    assignment = assignment_of(api, form["id"], "student1")
+    base = f"/portal/forms/{assignment}"
+    assert data(api.get(base, "student1"))["display_status"] == "not_started"
+
+    saved = api.put(f"{base}/draft", "student1", {"response": {"category": "OBC"}})
+    assert saved.status_code == 200, saved.get_json()
+    bad = api.put(f"{base}/draft", "student1", {"response": {"category": "Unknown"}})
+    assert bad.status_code == 422
+    assert api.put(f"{base}/draft", "student3", {"response": {}}).status_code == 404
+    opened = data(api.get(base, "parent1"))  # a linked parent sees the same draft
+    assert opened["display_status"] == "draft"
+    assert opened["draft"] == {"category": "OBC"}
+    listed = data(api.get("/portal/forms", "student1"))["forms"]
+    assert next(f for f in listed if f["id"] == assignment)["display_status"] == "draft"
+
+    assert data(api.delete(f"{base}/draft", "student1"))["discarded"]
+    assert data(api.get(base, "student1"))["draft"] is None
+    api.put(f"{base}/draft", "student1", {"response": {"category": "SC"}})
+
+    sent = submit(api, "student1", assignment, files={"income_certificate": (PDF, "inc.pdf")})
+    assert sent.status_code == 201, sent.get_json()
+    after = data(api.get(base, "student1"))
+    assert after["display_status"] == "submitted"
+    assert after["draft"] is None
+    # Before review it can still be changed.
+    assert after["can_submit"] is True
+
+    # A reviewer opens it: the family sees "Under review" and can no longer change it.
+    data(api.get(f"/forms/assignments/{assignment}", "admin.a"))
+    locked = data(api.get(base, "student1"))
+    assert locked["display_status"] == "under_review"
+    assert locked["can_submit"] is False
+    assert "reviewing" in locked["closed_reason"]
+    assert api.put(f"{base}/draft", "student1", {"response": {}}).status_code == 409
+    again = submit(api, "student1", assignment, files={"income_certificate": (PDF, "inc.pdf")})
+    assert again.status_code == 409
+
+    # Asked for changes: editable again, and shown as "Changes requested".
+    reviewed = api.post(
+        f"/forms/assignments/{assignment}/review",
+        "admin.a",
+        {"decision": "reject", "remarks": "The certificate is unreadable."},
+    )
+    assert reviewed.status_code == 200, reviewed.get_json()
+    state = data(api.get(base, "student1"))
+    assert state["display_status"] == "changes_requested"
+    assert state["can_submit"] is True
+
+
+@pytest.mark.database
+def test_new_document_categories(api: ApiHarness) -> None:
+    options = data(api.get(f"/documents/students/{api.id('student1.student')}", "admin.a"))
+    values = {c["value"] for c in options["categories"]}
+    assert {"academic", "examination", "administrative", "circular", "study_material"} <= values

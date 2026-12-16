@@ -233,3 +233,23 @@ def student_subject_summaries(
     """Summary per (student, subject) for the given filters."""
     counts = count_records(conn, group="student_subject", **filters)
     return {(key[0], key[1]): summarise(value, policy) for key, value in counts.items()}
+
+
+def day_counts(history: list[dict[str, Any]]) -> dict[str, int]:
+    """Day counts for "My Attendance" and the dashboard (A-198). Attendance is taken
+    per lecture; a day counts once. A working day had at least one lecture that took
+    place (submitted or locked); a present day had at least one lecture attended; a
+    leave day had only approved leave; every other working day is an absent day."""
+    by_day: dict[str, set[str]] = {}
+    for h in history:
+        if h.get("session_status") not in COUNTED_SESSION_STATUSES:
+            continue
+        by_day.setdefault(str(h["session_date"]), set()).add(h["status"])
+    present = sum(1 for st in by_day.values() if "present" in st)
+    leave = sum(1 for st in by_day.values() if st == {"approved_leave"})
+    return {
+        "working": len(by_day),
+        "present": present,
+        "leave": leave,
+        "absent": len(by_day) - present - leave,
+    }

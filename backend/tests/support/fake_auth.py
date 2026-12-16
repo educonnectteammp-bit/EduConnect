@@ -12,15 +12,21 @@ import secrets
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 import jwt
 
 from services.auth.provider import (
+    AuthProviderError,
+    EmailLink,
+    EmailLinkKind,
+    EmailNotConfirmedError,
     InvalidCredentialsError,
     InvalidTokenError,
     PasswordRejectedError,
     ProviderSession,
+    ProviderUser,
     SignOutScope,
     UserAlreadyExistsError,
 )
@@ -35,6 +41,8 @@ class FakeUser:
     email: str
     password: str | None
     banned: bool = False
+    email_confirmed_at: datetime | None = None
+    new_email: str | None = None
 
 
 @dataclass
@@ -49,6 +57,15 @@ class FakeAuthProvider:
     recovery_tokens: dict[str, str] = field(default_factory=dict)  # token_hash -> user_id
     sent_resets: list[tuple[str, str, str]] = field(default_factory=list)
     calls: list[str] = field(default_factory=list)
+    # token_hash -> (user_id, token_type); a used token is removed.
+    email_tokens: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # Hosted Supabase refuses password login for an unconfirmed email unless the
+    # project allows it (A-176); tests can switch this off to see the refusal.
+    allow_unverified_sign_in: bool = True
+    # Supabase "secure email change": the old address must confirm too.
+    secure_email_change: bool = False
+    email_change_current_tokens: dict[str, str] = field(default_factory=dict)
+    fail_links: bool = False
 
     # ------------------------------------------------------------- test helpers
     def verifier(self) -> TokenVerifier:
@@ -68,10 +85,25 @@ class FakeAuthProvider:
         claims.update(overrides)
         return jwt.encode(claims, self.secret, algorithm="HS256")
 
-    def add_user(self, email: str, password: str | None, user_id: str | None = None) -> str:
+    def add_user(
+        self,
+        email: str,
+        password: str | None,
+        user_id: str | None = None,
+        *,
+        email_confirmed: bool = True,
+    ) -> str:
         uid = user_id or str(uuid.uuid4())
-        self.users[email.lower()] = FakeUser(id=uid, email=email.lower(), password=password)
+        self.users[email.lower()] = FakeUser(
+            id=uid,
+            email=email.lower(),
+            password=password,
+            email_confirmed_at=datetime.now(UTC) if email_confirmed else None,
+        )
         return uid
+
+    def expire_email_tokens(self) -> None:
+        self.email_tokens.clear()
 
     def _user_by_id(self, user_id: str) -> FakeUser | None:
         return next((u for u in self.users.values() if u.id == user_id), None)
@@ -116,6 +148,8 @@ class FakeAuthProvider:
             or not hmac.compare_digest(user.password, password)
         ):
             raise InvalidCredentialsError("invalid_credentials")
+        if user.email_confirmed_at is None and not self.allow_unverified_sign_in:
+            raise EmailNotConfirmedError("email_not_confirmed")
         return self._new_session(user)
 
     def refresh(self, refresh_token: str) -> ProviderSession:
@@ -181,11 +215,73 @@ class FakeAuthProvider:
             raise PasswordRejectedError("same_password")
         user.password = new_password
 
-    def admin_create_user(self, email: str, password: str | None) -> str:
+    def admin_create_user(
+        self, email: str, password: str | None, *, email_confirmed: bool = True
+    ) -> str:
         self.calls.append("admin_create_user")
         if email.lower() in self.users:
             raise UserAlreadyExistsError(email)
-        return self.add_user(email, password)
+        return self.add_user(email, password, email_confirmed=email_confirmed)
+
+    def admin_get_user(self, user_id: str) -> ProviderUser | None:
+        user = self._user_by_id(user_id)
+        if user is None:
+            return None
+        return ProviderUser(
+            id=user.id,
+            email=user.email,
+            email_confirmed_at=user.email_confirmed_at,
+            new_email=user.new_email,
+        )
+
+    def admin_email_link(
+        self, kind: EmailLinkKind, email: str, new_email: str | None = None
+    ) -> EmailLink:
+        self.calls.append(f"admin_email_link:{kind}")
+        if self.fail_links:
+            raise AuthProviderError("generate_link failed")
+        user = self.users.get(email.lower())
+        if user is None:
+            raise AuthProviderError("user not found")
+        token = secrets.token_hex(28)
+        if kind == "verify":
+            self.email_tokens[token] = (user.id, "signup")
+            return EmailLink(token_hash=token, token_type="signup")
+        assert new_email is not None
+        if new_email.lower() in self.users:
+            raise UserAlreadyExistsError(new_email)
+        user.new_email = new_email.lower()
+        self.email_tokens[token] = (user.id, "email_change")
+        if self.secure_email_change:
+            self.email_change_current_tokens[user.id] = "waiting"
+        return EmailLink(token_hash=token, token_type="email_change")
+
+    def verify_email_link(self, token_hash: str, token_type: str) -> str | None:
+        self.calls.append(f"verify_email_link:{token_type}")
+        found = self.email_tokens.get(token_hash)
+        if found is None or found[1] != token_type:
+            raise InvalidTokenError("otp_expired")
+        del self.email_tokens[token_hash]
+        user = self._user_by_id(found[0])
+        if user is None:
+            raise InvalidTokenError("user_not_found")
+        if token_type == "signup":
+            user.email_confirmed_at = user.email_confirmed_at or datetime.now(UTC)
+            return user.id
+        if self.email_change_current_tokens.pop(user.id, None):
+            return None  # accepted; the old address must confirm too
+        assert user.new_email is not None
+        del self.users[user.email]
+        user.email, user.new_email = user.new_email, None
+        user.email_confirmed_at = datetime.now(UTC)
+        self.users[user.email] = user
+        return user.id
+
+    def email_token_for(self, user_id: str, token_type: str = "signup") -> str:
+        """The newest unused link token of a user (tests read 'the email')."""
+        found = [t for t, (u, k) in self.email_tokens.items() if u == user_id and k == token_type]
+        assert found, "no link was sent"
+        return found[-1]
 
     def admin_find_user_id(self, email: str) -> str | None:
         user = self.users.get(email.strip().lower())
@@ -206,6 +302,12 @@ class FakeAuthProvider:
             del self.users[user.email]
             user.email = email.lower()
             self.users[user.email] = user
+
+    def admin_set_password(self, user_id: str, password: str) -> None:
+        self.calls.append("admin_set_password")
+        user = self._user_by_id(user_id)
+        if user is not None:
+            user.password = password
 
     def admin_delete_user(self, user_id: str) -> None:
         self.calls.append("admin_delete_user")

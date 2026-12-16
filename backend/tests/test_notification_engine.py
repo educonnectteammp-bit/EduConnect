@@ -1029,6 +1029,7 @@ def test_portal_preferences(napi: ApiHarness) -> None:
         "exam",
         "form",
         "announcement",
+        "event",
     ]
     assert prefs["whatsapp"]["number"] == "+919800000001"
     assert prefs["whatsapp"]["consent"]["given"] is False
@@ -1064,7 +1065,7 @@ def test_portal_preferences(napi: ApiHarness) -> None:
     student = data(napi.get("/me/notification-preferences", "student1"))
     assert student["kind"] == "student"
     assert student["whatsapp"] is None
-    assert [c["code"] for c in student["categories"]] == ["exam", "form", "announcement"]
+    assert [c["code"] for c in student["categories"]] == ["exam", "form", "announcement", "event"]
     assert (
         napi.put("/me/notification-preferences", "student1", {"whatsapp_consent": True}).status_code
         == 422
@@ -1251,3 +1252,64 @@ def test_delivery_rows_are_visible_to_college_admins_only(napi: ApiHarness) -> N
                         assert count[0] == expected, profile
                     else:
                         assert count[0] == 0, profile
+
+
+def test_events_are_their_own_message_choice(napi: ApiHarness) -> None:
+    """S-58, A-205: a guardian can stop event emails and still get announcements."""
+    prefs = data(napi.put("/me/notification-preferences", "parent1", {"email": {"event": False}}))
+    assert prefs["email"]["categories"]["event"] is False
+    assert prefs["email"]["categories"]["announcement"] is True
+    labels = {c["code"]: c["label"] for c in prefs["categories"]}
+    assert labels["event"] == "Events"
+    assert labels["announcement"] == "Announcements"
+
+    produce(napi, code="announcement_published", category="announcement", extra={"kind": "event"})
+    produce(napi, code="announcement_published", category="announcement", extra={"kind": "notice"})
+    Engine(napi).run()
+    mine = [
+        d for d in deliveries(napi, "channel = 'email'") if d["recipient_name"] == "Demo Parent One"
+    ]
+    assert sorted(d["status_reason"] or "" for d in mine) == ["", "opted_out"]
+
+
+def test_every_notice_gets_a_link(napi: ApiHarness) -> None:
+    """S-62, S-79 (migration 0032): one in-app path per notice, for every producer."""
+    produce(napi, code="fee_overdue", category="fee", key="fees")
+    produce(napi, code="attendance_low", category="attendance", key="att")
+    produce(napi, code="result_published", category="exam", key="res")
+    produce(napi, code="x", category="general", key="own", extra={"link": "/queries/abc-1"})
+    produce(napi, code="x", category="general", key="bad", extra={"link": "https://evil.test/"})
+    rows = dict(
+        sql(
+            napi,
+            "select dedupe_key, link_path from public.notifications "
+            "where source_type = 'test' order by created_at",
+        )
+    )
+    by_key = {k.split(":")[1]: v for k, v in rows.items()}
+    assert by_key["fees"] == "/fees"
+    assert by_key["att"] == "/attendance"
+    assert by_key["res"] == "/results"
+    assert by_key["own"] == "/queries/abc-1"
+    assert by_key["bad"] is None  # only in-app paths are kept
+
+    # The same rule in SQL for producers that insert directly, and the inbox shows it.
+    inbox = data(napi.get("/me/notifications", "parent1"))
+    assert "/fees" in {m["link"] for m in inbox}
+    staff = sql(
+        napi,
+        "select private.notification_link('announcement', 'announcement_published', "
+        "'announcement', '00000000-0000-4000-8000-000000000001', '{\"kind\": \"event\"}'), "
+        "private.notification_link('account', 'signup_received', 'signup_request', "
+        "gen_random_uuid(), '{}'::jsonb), "
+        "private.notification_link('account', 'class_request', 'enrollment_request', "
+        "gen_random_uuid(), '{}'::jsonb), "
+        "private.notification_link('account', 'guardian_linked', 'parent_link_request', "
+        "gen_random_uuid(), '{}'::jsonb)",
+    )[0]
+    assert staff == (
+        "/events/00000000-0000-4000-8000-000000000001",
+        "/signups",
+        "/class-requests",
+        "/account",
+    )

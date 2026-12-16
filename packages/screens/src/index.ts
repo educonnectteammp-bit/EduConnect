@@ -1,6 +1,31 @@
 export { AccountPage } from './AccountPage';
 export { ForgotPasswordPage, LoginPage, ResetPasswordPage } from './AuthPages';
 export type { AuthScreenProps, LoginPageProps } from './AuthPages';
+export { SignUpPage } from './SignUpPage';
+export {
+  accountStatusWord,
+  emailStatusQueryKey,
+  isLimitedPath,
+  LIMITED_PATHS,
+  myClassQueryKey,
+  WELCOME_STATE,
+} from './accountState';
+export { EmailVerificationCard, VerifyEmailPage, WelcomeBanner } from './EmailVerification';
+export { PendingHome } from './PendingHome';
+export { ChooseClassCard } from './ChooseClassCard';
+export {
+  asSignupRole,
+  buildApplication,
+  childProblems,
+  detailsProblems,
+  loginProblem,
+  RELATIONSHIP_OPTIONS,
+  ROLE_TITLES,
+  ROLE_WORDS,
+} from './signupForm';
+export type { ChildEntry, SignupFields } from './signupForm';
+export type { SignUpPageProps } from './SignUpPage';
+export { LinkChildCard, LinkCodeCard } from './LinkCards';
 export {
   appLabel,
   describeUserAgent,
@@ -17,7 +42,12 @@ export {
 export { passwordProblem } from './password';
 export { RequireAuth } from './RequireAuth';
 export type { RequireAuthProps } from './RequireAuth';
-export { sessionsQueryKey, studentQueryKey } from './queryKeys';
+export {
+  linkCodeQueryKey,
+  linkRequestsQueryKey,
+  sessionsQueryKey,
+  studentQueryKey,
+} from './queryKeys';
 export { StudentRecord, StudentRecordPage } from './StudentRecord';
 export type { StudentRecordPageProps } from './StudentRecord';
 export { UserMenu } from './UserMenu';
@@ -52,6 +82,8 @@ export {
   KIND_LABEL,
   PRIORITY_TONE,
   eventWhen,
+  familyFormStatus,
+  noticeKeys,
   fileSize,
   useNotice,
 } from './commsLabels';

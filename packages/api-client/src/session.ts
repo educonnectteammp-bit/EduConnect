@@ -24,6 +24,11 @@ export interface SessionStore {
   set(tokens: AuthTokens): void;
   clear(): void;
   subscribe(listener: SessionListener): () => void;
+  /**
+   * "Remember me": true keeps the next session after the browser closes; false keeps it
+   * only until the browser closes (web). Stores without a second storage ignore it.
+   */
+  setPersistent?(persistent: boolean): void;
 }
 
 /** Synchronous key-value storage (localStorage, or the mobile app's Secure Store cache). */
@@ -51,19 +56,30 @@ function defaultStorage(): StorageLike | null {
   }
 }
 
+function defaultTransientStorage(): StorageLike | null {
+  try {
+    return typeof window !== 'undefined' && window.sessionStorage ? window.sessionStorage : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A session store persisted under `key` and kept in sync between browser tabs
- * (signing out in one tab signs out the others).
+ * (signing out in one tab signs out the others). A session started without
+ * "Remember me" lives in `transient` storage (sessionStorage: this tab, until the
+ * browser closes) instead.
  */
 export function createSessionStore(
   key: string,
   storage: StorageLike | null = defaultStorage(),
+  transient: StorageLike | null = storage ? defaultTransientStorage() : null,
 ): SessionStore {
   const listeners = new Set<SessionListener>();
 
-  function read(): AuthTokens | null {
+  function readFrom(from: StorageLike | null): AuthTokens | null {
     try {
-      const raw = storage?.getItem(key);
+      const raw = from?.getItem(key);
       if (!raw) return null;
       const parsed: unknown = JSON.parse(raw);
       return isTokens(parsed) ? parsed : null;
@@ -72,7 +88,23 @@ export function createSessionStore(
     }
   }
 
-  let current = read();
+  const remembered = readFrom(storage);
+  const forTab = remembered ? null : readFrom(transient);
+  /** Where the current session is written. */
+  let persistent = !forTab;
+  let current = remembered ?? forTab;
+
+  function read(): AuthTokens | null {
+    return persistent ? readFrom(storage) : readFrom(transient);
+  }
+
+  function remove(from: StorageLike | null) {
+    try {
+      from?.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }
 
   function emit() {
     for (const listener of listeners) listener(current);
@@ -81,7 +113,8 @@ export function createSessionStore(
   // Browsers only: React Native has a window object without DOM events.
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('storage', (event) => {
-      if (event.key !== key) return;
+      // Only the remembered session is shared between tabs.
+      if (event.key !== key || !persistent) return;
       current = read();
       emit();
     });
@@ -91,22 +124,25 @@ export function createSessionStore(
     get: () => current,
     set(tokens) {
       current = tokens;
+      const target = persistent || !transient ? storage : transient;
       try {
-        storage?.setItem(key, JSON.stringify(tokens));
+        target?.setItem(key, JSON.stringify(tokens));
       } catch {
         /* quota or privacy mode: keep the in-memory copy */
       }
+      if (target !== transient) remove(transient);
+      if (target !== storage) remove(storage);
       emit();
     },
     clear() {
       if (current === null) return;
       current = null;
-      try {
-        storage?.removeItem(key);
-      } catch {
-        /* ignore */
-      }
+      remove(storage);
+      remove(transient);
       emit();
+    },
+    setPersistent(value) {
+      persistent = value;
     },
     subscribe(listener) {
       listeners.add(listener);

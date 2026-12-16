@@ -19,6 +19,7 @@ export {
 export const FEE_CATEGORIES: FeeCategory[] = [
   'tuition',
   'exam',
+  'laboratory',
   'development',
   'library',
   'hostel',

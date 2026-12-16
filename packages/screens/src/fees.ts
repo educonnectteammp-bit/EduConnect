@@ -14,6 +14,7 @@ import type { Tone } from '@educonnect/ui';
 export const CATEGORY_LABEL: Record<FeeCategory, string> = {
   tuition: 'Tuition',
   exam: 'Examination',
+  laboratory: 'Laboratory',
   development: 'Development',
   library: 'Library',
   hostel: 'Hostel',

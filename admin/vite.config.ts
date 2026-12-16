@@ -2,9 +2,12 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
+import { assertNoSecretsInPublicSettings } from '../packages/api-client/src/publicEnv';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
+  // Everything VITE_ is shipped to visitors: refuse server secrets (A-208).
+  assertNoSecretsInPublicSettings({ ...env, ...process.env });
 
   // A production bundle must know where the API lives; never fall back silently.
   if (mode === 'production' && !process.env.VITEST && !env.VITE_API_BASE_URL) {

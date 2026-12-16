@@ -4,7 +4,9 @@ import {
   type AnnouncementPriority,
   type AssignmentStatus,
   type DocumentStatus,
+  type FormDisplayStatus,
   type FormStatus,
+  STRINGS,
 } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import type { Tone } from '@educonnect/ui';
@@ -39,6 +41,31 @@ export const ASSIGNMENT_STATUS_TONE: Record<AssignmentStatus, Tone> = {
   rejected: 'danger',
   resubmission_requested: 'warning',
 };
+
+/** The spec's status word and colour for a family's form (S-50, A-203). */
+const FAMILY_FORM_TONE: Record<FormDisplayStatus, Tone> = {
+  not_started: 'warning',
+  draft: 'neutral',
+  submitted: 'info',
+  under_review: 'info',
+  approved: 'success',
+  rejected: 'danger',
+  changes_requested: 'warning',
+};
+const FROM_STORED: Record<AssignmentStatus, FormDisplayStatus> = {
+  pending: 'not_started',
+  submitted: 'submitted',
+  approved: 'approved',
+  rejected: 'rejected',
+  resubmission_requested: 'changes_requested',
+};
+export function familyFormStatus(item: {
+  status: AssignmentStatus;
+  display_status?: FormDisplayStatus;
+}): { label: string; tone: Tone } {
+  const word = item.display_status ?? FROM_STORED[item.status];
+  return { label: STRINGS.forms.status[word], tone: FAMILY_FORM_TONE[word] };
+}
 
 export const DOCUMENT_STATUS_LABEL: Record<DocumentStatus, string> = {
   pending: 'Waiting for verification',
@@ -99,7 +126,7 @@ export function eventWhen(start: string | null, end: string | null): string {
 export const noticeKeys = {
   feed: (query: object) => ['notices', 'feed', query] as const,
   detail: (id: string) => ['notices', 'detail', id] as const,
-  events: (past: boolean) => ['notices', 'events', past] as const,
+  events: (past: boolean, filters: object = {}) => ['notices', 'events', past, filters] as const,
 };
 
 /**

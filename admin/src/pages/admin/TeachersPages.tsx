@@ -237,8 +237,12 @@ function TeacherFormModal({
     mutationFn: () => {
       const body = blankToNull({ ...values });
       if (teacher) {
-        const { email: _email, ...changes } = body;
-        return api.admin.teachers.update(teacher.id, changes);
+        // The email goes only when it changed: it is their login (A-196).
+        const { email, ...changes } = body;
+        return api.admin.teachers.update(
+          teacher.id,
+          email && email !== teacher.email ? { ...changes, email } : changes,
+        );
       }
       return api.admin.teachers.create(body as typeof values);
     },
@@ -284,10 +288,9 @@ function TeacherFormModal({
           label="Email"
           type="email"
           required
-          disabled={!!teacher}
           hint={
             teacher
-              ? 'The sign-in email cannot be changed here.'
+              ? 'Changing it changes the email they log in with; they verify the new address in Settings.'
               : 'They sign in with this address.'
           }
           {...field('email')}

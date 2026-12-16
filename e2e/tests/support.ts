@@ -24,10 +24,12 @@ export const stateFile = (who: Who) =>
 
 export async function signIn(page: Page, who: Who, password = PASSWORD) {
   const user = USERS[who];
-  await page.goto(`${user.app}/login`);
-  await page.getByLabel('Email').fill(user.email);
+  // The portal asks first whether you are a student or a parent (Phase 2).
+  const role = who === 'student' || who === 'parent' ? `?role=${who}` : '';
+  await page.goto(`${user.app}/login${role}`);
+  await page.getByLabel('Email or mobile number').fill(user.email);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Log in' }).click();
 }
 
 /** A unique suffix, so records created by one run never collide with another's. */

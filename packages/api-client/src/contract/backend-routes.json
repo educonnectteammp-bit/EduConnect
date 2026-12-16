@@ -25,6 +25,62 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/accounts"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/accounts/<profile_id>/reminder-history"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/accounts/<profile_id>/send-verification-reminder"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/accounts/unverified"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/accounts/verification-summary"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/ai/knowledge"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/ai/knowledge"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/ai/knowledge/<document_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/ai/knowledge/<document_id>"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/ai/knowledge/<document_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/ai/knowledge/<document_id>/reindex"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/ai/settings"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/ai/settings"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/ai/usage"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/assignments"
   },
   {
@@ -42,6 +98,18 @@
   {
     "method": "GET",
     "path": "/api/v1/admin/audit-logs/facets"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/class-requests"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/class-requests/<request_id>/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/class-requests/<request_id>/reject"
   },
   {
     "method": "GET",
@@ -244,6 +312,18 @@
     "path": "/api/v1/admin/fees/student-fees/<fee_id>/payments"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/admin/guardian-removals"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/guardian-removals/<request_id>/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/guardian-removals/<request_id>/reject"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/admin/imports/students/commit"
   },
@@ -274,6 +354,18 @@
   {
     "method": "POST",
     "path": "/api/v1/admin/institutions"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/link-requests"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/link-requests/<request_id>/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/link-requests/<request_id>/reject"
   },
   {
     "method": "GET",
@@ -382,6 +474,38 @@
   {
     "method": "GET",
     "path": "/api/v1/admin/search"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/signup-requests"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/signup-requests/<request_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/signup-requests/<request_id>/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/signup-requests/<request_id>/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/signup-requests/<request_id>/request-info"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/signup-requests/summary"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/signup-settings"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/signup-settings"
   },
   {
     "method": "POST",
@@ -581,6 +705,22 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/auth/<role>/register"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/email-status"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/auth/email/change"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/email/change"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/auth/login"
   },
   {
@@ -588,8 +728,16 @@
     "path": "/api/v1/auth/logout"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/auth/me"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/auth/password/change"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/password/check-code"
   },
   {
     "method": "POST",
@@ -597,11 +745,23 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/auth/password/forgot-code"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/auth/password/reset"
   },
   {
     "method": "POST",
+    "path": "/api/v1/auth/password/reset-code"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/auth/refresh"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/send-verification"
   },
   {
     "method": "GET",
@@ -610,6 +770,18 @@
   {
     "method": "DELETE",
     "path": "/api/v1/auth/sessions/<session_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/signup"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/signup/colleges"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/verify-email-callback"
   },
   {
     "method": "GET",
@@ -781,6 +953,50 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/me/class"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/me/class-request"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/class-request"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/me/guardian-removals/<request_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/guardians"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/guardians/<parent_id>/removal-request"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/link-code"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/link-code/regenerate"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/link-requests"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/link-requests"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/me/link-requests/<request_id>"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/me/notification-preferences"
   },
   {
@@ -793,7 +1009,15 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/me/notifications/<recipient_id>/archive"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/me/notifications/<recipient_id>/read"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/notifications/<recipient_id>/unarchive"
   },
   {
     "method": "POST",
@@ -812,6 +1036,10 @@
     "path": "/api/v1/me/push-devices"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/me/signup/reply"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/parent/children"
   },
@@ -828,6 +1056,14 @@
     "path": "/api/v1/portal/forms/<assignment_id>"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/portal/forms/<assignment_id>/draft"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/portal/forms/<assignment_id>/draft"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/portal/forms/<assignment_id>/submit"
   },
@@ -838,6 +1074,14 @@
   {
     "method": "PATCH",
     "path": "/api/v1/portal/profile"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/portal/profile/corrections"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/portal/profile/corrections/<request_id>"
   },
   {
     "method": "DELETE",
@@ -861,7 +1105,19 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/portal/queries/<query_id>/attachments"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/portal/queries/<query_id>/close"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/portal/queries/<query_id>/messages"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portal/queries/attachments/<attachment_id>/file"
   },
   {
     "method": "GET",
@@ -921,7 +1177,35 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/staff/queries/attachments/<attachment_id>/file"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/staff/queries/options"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/student/ai/chat"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/student/ai/conversations"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/student/ai/conversations/<conversation_id>"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/student/ai/conversations/<conversation_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/student/ai/messages/<message_id>/feedback"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/student/ai/status"
   },
   {
     "method": "GET",

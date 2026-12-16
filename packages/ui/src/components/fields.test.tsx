@@ -1,7 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import { CheckboxField } from './CheckboxField';
+import { CodeInput } from './CodeInput';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Modal } from './Modal';
 import { SelectField } from './SelectField';
@@ -126,5 +128,60 @@ describe('ConfirmDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onConfirm).toHaveBeenCalledOnce();
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+});
+
+describe('CodeInput', () => {
+  function Harness() {
+    const [value, setValue] = useState('');
+    return (
+      <>
+        <CodeInput label="Code from the email" value={value} onChange={setValue} />
+        <output>{value}</output>
+      </>
+    );
+  }
+
+  it('spreads a whole code over the boxes when it arrives at once (autofill)', () => {
+    render(<Harness />);
+    fireEvent.change(screen.getByLabelText('Digit 1 of 6'), { target: { value: '482913' } });
+    expect(screen.getByRole('status')).toHaveTextContent('482913');
+    expect(screen.getByLabelText('Digit 6 of 6')).toHaveValue('3');
+    expect(screen.getByLabelText('Digit 6 of 6')).toHaveFocus();
+  });
+
+  it('goes back to the first box when the code is cleared', () => {
+    function Clearing() {
+      const [value, setValue] = useState('');
+      return (
+        <>
+          <CodeInput value={value} onChange={setValue} />
+          <button
+            type="button"
+            onClick={() => setValue('')}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            clear
+          </button>
+        </>
+      );
+    }
+    render(<Clearing />);
+    fireEvent.change(screen.getByLabelText('Digit 1 of 6'), { target: { value: '111111' } });
+    expect(screen.getByLabelText('Digit 6 of 6')).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'clear' }));
+    expect(screen.getByLabelText('Digit 1 of 6')).toHaveFocus();
+  });
+
+  it('moves on as you type, replaces a digit typed over, and goes back on Backspace', async () => {
+    render(<Harness />);
+    await userEvent.type(screen.getByLabelText('Digit 1 of 6'), '12');
+    expect(screen.getByLabelText('Digit 3 of 6')).toHaveFocus();
+    fireEvent.change(screen.getByLabelText('Digit 1 of 6'), { target: { value: '17' } });
+    expect(screen.getByRole('status')).toHaveTextContent('72');
+    await userEvent.click(screen.getByLabelText('Digit 3 of 6'));
+    await userEvent.keyboard('{Backspace}');
+    expect(screen.getByRole('status')).toHaveTextContent('7');
+    expect(screen.getByLabelText('Digit 2 of 6')).toHaveFocus();
   });
 });

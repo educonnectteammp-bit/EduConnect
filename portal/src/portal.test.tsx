@@ -36,7 +36,11 @@ const report = (overrides: Partial<StudentAttendanceReport> = {}): StudentAttend
     },
   ],
   semester_id: 'sem-3',
-  policy: { threshold: 75 } as StudentAttendanceReport['policy'],
+  policy: {
+    threshold: 75,
+    leave_policy: 'exclude',
+    min_sessions: 10,
+  } as StudentAttendanceReport['policy'],
   today: '2026-12-11',
   overall: {
     present: 9,
@@ -108,7 +112,9 @@ describe('attendance', () => {
     expect(
       await screen.findByRole('heading', { name: 'Attendance · Neha Patil' }),
     ).toBeInTheDocument();
-    const alert = screen.getByText('Attendance shortage').closest('[role="alert"], div')!;
+    const alert = screen
+      .getByText("Neha Patil's attendance is below the required college limit.")
+      .closest('[role="alert"], div')!;
     expect(alert).toHaveTextContent('DSU (50%)');
     expect(
       screen.getByRole('meter', { name: 'Data Structures Using C attendance' }),
@@ -118,6 +124,71 @@ describe('attendance', () => {
     expect(screen.queryByText('Teacher-only remark')).toBeNull();
     expect(screen.queryByText('Anita Deshmukh')).toBeNull();
     expect(screen.getByRole('radiogroup', { name: 'Showing information for' })).toBeInTheDocument();
+  });
+
+  it('is "My Attendance" for the student, with day counts, the warning and the explanation', async () => {
+    startSignedIn();
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.student),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/students': () => ok([neha]),
+      '/api/v1/attendance/reports/students/stu-1': () =>
+        ok(
+          report({
+            overall: { ...report().overall!, percentage: 70, is_short: true },
+            days: { working: 8, present: 6, absent: 2, leave: 0 },
+          }),
+        ),
+    });
+    renderRoute('/attendance/stu-1');
+    expect(await screen.findByRole('heading', { name: 'My Attendance' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Your attendance is below the required college limit.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Current attendance: 70%. Required attendance: 75%.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/contact your class teacher or the college office/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Working days').nextSibling).toHaveTextContent('8');
+    expect(screen.getByText('Absent days').nextSibling).toHaveTextContent('2');
+    expect(screen.getByText(/3\/6 · 3 missed/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'How the percentage is calculated' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Approved leave is left out/)).toBeInTheDocument();
+  });
+
+  it('asks the API again for a month, and refuses a backwards date range', async () => {
+    startSignedIn();
+    const spy = mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.student),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/students': () => ok([neha]),
+      '/api/v1/attendance/reports/students/stu-1': () => ok(report()),
+    });
+    renderRoute('/attendance/stu-1');
+    await screen.findByRole('heading', { name: 'My Attendance' });
+    const month = screen.getByLabelText('Month');
+    await userEvent.type(month, '2026-11');
+    await waitFor(() =>
+      expect(requestsMade(spy)).toContain(
+        'GET /api/v1/attendance/reports/students/stu-1?from=2026-11-01&to=2026-11-30',
+      ),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Show the whole semester' }));
+    const from = screen.getByLabelText('From');
+    await userEvent.type(from, '2026-12-10');
+    await userEvent.type(screen.getByLabelText('To'), '2026-12-01');
+    expect(
+      await screen.findByText('The start date must be before the end date.'),
+    ).toBeInTheDocument();
+    expect(requestsMade(spy)).not.toContain(
+      'GET /api/v1/attendance/reports/students/stu-1?from=2026-12-10&to=2026-12-01',
+    );
   });
 
   it('answers not found for a student who is not linked', async () => {
@@ -368,7 +439,7 @@ describe('questions', () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent('Please send a certificate.');
     expect(items[1]).toHaveTextContent('Received, thanks.');
-    expect(screen.getByRole('heading', { name: 'Replies from the college' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Conversation' })).toBeInTheDocument();
     expect(screen.getByText(/^Reopened/)).toBeInTheDocument();
   });
 
@@ -510,6 +581,168 @@ describe('my details', () => {
     expect(screen.getByLabelText(/Mobile number/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/WhatsApp number/)).toBeNull();
     expect(screen.queryByLabelText(/New email/)).toBeNull();
-    expect(screen.getByText(/managed by the college office/)).toBeInTheDocument();
+    expect(screen.getByText(/ask for a correction below/)).toBeInTheDocument();
+  });
+});
+
+describe('Ask the Office and corrections (Phase 8)', () => {
+  it('sends a follow-up and adds a file on an answered question', async () => {
+    startSignedIn();
+    let wrote: string | null = null;
+    const followed = () =>
+      query({
+        status: 'open',
+        can_follow_up: true,
+        can_attach: true,
+        history: [
+          {
+            id: 'e9',
+            kind: 'follow_up',
+            body: wrote,
+            from_status: 'resolved',
+            to_status: 'open',
+            created_at: '2026-12-11T09:00:00Z',
+            actor_name: 'Sunil Patil',
+          },
+        ],
+      });
+    const spy = mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      'GET /api/v1/portal/queries': () => ok({ queries: [], categories }),
+      'GET /api/v1/portal/queries/q-1': () =>
+        wrote !== null
+          ? ok(followed())
+          : ok(
+              query({
+                status: 'resolved',
+                status_label: 'Answered',
+                response: 'Bring the originals.',
+                responded_at: '2026-12-11T08:00:00Z',
+                can_follow_up: true,
+                can_attach: true,
+                attachments: [
+                  {
+                    id: 'att-1',
+                    original_name: 'leave.pdf',
+                    mime_type: 'application/pdf',
+                    size_bytes: 2048,
+                    created_at: '2026-12-11T07:00:00Z',
+                  },
+                ],
+              }),
+            ),
+      'POST /api/v1/portal/queries/q-1/messages': ({ body }) => {
+        wrote = (body as { message: string }).message;
+        return ok(followed());
+      },
+      'POST /api/v1/portal/queries/q-1/attachments': () => ok(query({ can_attach: true })),
+    });
+    renderRoute('/queries/q-1');
+
+    expect(await screen.findByText('leave.pdf')).toBeInTheDocument();
+    expect(screen.getByText(/sends the question back to the office/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Your message'), 'Which originals?');
+    await userEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() =>
+      expect(screen.getByRole('list', { name: 'Replies' })).toHaveTextContent('Which originals?'),
+    );
+    expect(screen.getByRole('list', { name: 'Replies' })).toHaveTextContent('You wrote');
+
+    const file = new File(['%PDF-1.4 x'], 'marks.pdf', { type: 'application/pdf' });
+    await userEvent.upload(screen.getByLabelText('Add a file'), file);
+    await userEvent.click(screen.getByRole('button', { name: 'Upload' }));
+    await waitFor(() =>
+      expect(requestsMade(spy)).toContain('POST /api/v1/portal/queries/q-1/attachments'),
+    );
+  });
+
+  it('refuses a file of the wrong type before sending', async () => {
+    startSignedIn();
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/students': () => ok([neha]),
+      'GET /api/v1/portal/queries': () => ok({ queries: [], categories }),
+    });
+    renderRoute('/queries/new');
+    const bad = new File(['MZ'], 'tool.exe', { type: 'application/x-msdownload' });
+    await userEvent.upload(await screen.findByLabelText('Attach a file (optional)'), bad, {
+      applyAccept: false,
+    });
+    expect(await screen.findByText('Choose a PDF, JPG or PNG file.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send question' })).toBeDisabled();
+  });
+
+  it('lets a student ask the office to correct their name', async () => {
+    startSignedIn();
+    let sent: unknown;
+    const base = {
+      kind: 'student' as const,
+      details: {
+        id: 'student-1',
+        full_name: 'Neha Patil',
+        enrollment_no: '2501001',
+        email: 'student1@example.test',
+        phone: null,
+        address: null,
+        date_of_birth: '2008-05-01',
+        gender: 'female',
+        admission_year: 2025,
+        status: 'active',
+        course_name: 'Diploma in Computer Engineering',
+        course_code: 'CO',
+        division_name: 'A',
+        semester_number: 3,
+        roll_no: 1,
+        academic_year: '2026-27',
+      },
+      editable: ['phone', 'address'] as ('phone' | 'address')[],
+      email_request: null,
+      last_decision: null,
+      correctable: [
+        { value: 'full_name' as const, label: 'Full name' },
+        { value: 'date_of_birth' as const, label: 'Date of birth' },
+        { value: 'email' as const, label: 'Email' },
+      ],
+      corrections: [],
+    };
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.student),
+      '/api/v1/me/notifications': emptyInbox,
+      'GET /api/v1/portal/profile': () => ok(base),
+      'POST /api/v1/portal/profile/corrections': ({ body }) => {
+        sent = body;
+        return ok({
+          ...base,
+          corrections: [
+            {
+              id: 'c-1',
+              field: 'full_name',
+              field_label: 'Full name',
+              old_value: 'Neha Patil',
+              new_value: 'Neha S. Patil',
+              note: null,
+              status: 'pending',
+              created_at: '2026-12-15T05:00:00Z',
+              decided_at: null,
+              decision_note: null,
+            },
+          ],
+        });
+      },
+    });
+    renderRoute('/profile');
+
+    await userEvent.selectOptions(await screen.findByLabelText('What is wrong'), 'full_name');
+    await userEvent.type(screen.getByLabelText('What it should be'), 'Neha S. Patil');
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    const list = await screen.findByRole('list', { name: 'Your requests' });
+    expect(within(list).getByText('Full name: Neha S. Patil')).toBeInTheDocument();
+    expect(within(list).getByText('Waiting for the office')).toBeInTheDocument();
+    expect(sent).toEqual({ field: 'full_name', value: 'Neha S. Patil' });
   });
 });

@@ -31,7 +31,7 @@ describe('sign-in', () => {
       ...healthy,
       'POST /api/v1/auth/login': ({ body }) => {
         expect(body).toEqual({
-          email: 'admin@college.edu',
+          login: 'admin@college.edu',
           password: 'Correct-pass1',
           app: 'staff',
         });
@@ -41,10 +41,10 @@ describe('sign-in', () => {
     });
     renderRoute('/users');
 
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText('Email'), 'admin@college.edu');
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), 'admin@college.edu');
     await userEvent.type(screen.getByLabelText('Password'), 'Correct-pass1');
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
     // The Users page is a lazy route: its first (cold) import can exceed the default
     // 1 s wait when the whole workspace runs at once.
@@ -58,9 +58,11 @@ describe('sign-in', () => {
   it('checks the form before calling the API', async () => {
     const fetch = mockApi({});
     renderRoute('/login');
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
-    expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Enter your email address.');
+    expect(screen.getByLabelText('Email or mobile number')).toHaveAccessibleDescription(
+      'Enter your email or mobile number.',
+    );
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('Enter your password.');
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -71,9 +73,9 @@ describe('sign-in', () => {
         fail(401, 'invalid_credentials', 'The email or password is incorrect.'),
     });
     renderRoute('/login');
-    await userEvent.type(screen.getByLabelText('Email'), 'admin@college.edu');
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), 'admin@college.edu');
     await userEvent.type(screen.getByLabelText('Password'), 'wrong-pass-1');
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The email or password is incorrect.',
@@ -89,9 +91,9 @@ describe('sign-in', () => {
       '/api/v1/admin/dashboard': () => fail(503, 'unavailable', 'Try later.'),
     });
     const { router } = renderRoute('/login?next=//evil.example/phish');
-    await userEvent.type(screen.getByLabelText('Email'), 'admin@college.edu');
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), 'admin@college.edu');
     await userEvent.type(screen.getByLabelText('Password'), 'Correct-pass1');
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
     await screen.findByRole('heading', { name: 'Dashboard' });
     expect(router.state.location.pathname).toBe('/');
@@ -105,7 +107,7 @@ describe('sign-in', () => {
     });
     renderRoute('/');
 
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
       'This session was ended from another device or by an administrator.',
     );
@@ -127,7 +129,7 @@ describe('sign-in', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
     expect(session.get()).toBeNull();
     expect(requestsMade(fetch)).toContain('POST /api/v1/auth/logout');
   });
@@ -181,6 +183,7 @@ describe('role-based screens', () => {
       '/teachers',
       '/assignments',
       '/parents',
+      '/class-requests',
       '/contact-requests',
       '/academics/departments',
       '/academics/courses',
@@ -190,6 +193,7 @@ describe('role-based screens', () => {
       '/academics/subjects',
       '/college',
       '/users',
+      '/accounts',
       '/roles',
       '/audit',
       '/account',
@@ -393,14 +397,56 @@ describe('password reset', () => {
 
   it('never reveals whether an email has an account', async () => {
     mockApi({
-      'POST /api/v1/auth/password/forgot': () => json202(),
+      'POST /api/v1/auth/password/forgot-code': ({ body }) => {
+        expect(body).toEqual({ login: 'someone@college.edu' });
+        return json202();
+      },
     });
     renderRoute('/forgot-password');
-    await userEvent.type(screen.getByLabelText('Email'), 'someone@college.edu');
-    await userEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
-    expect(
-      await screen.findByText(/If an EduConnect account uses someone@college.edu/),
-    ).toBeVisible();
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), 'someone@college.edu');
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(await screen.findByText('Check your email.')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Enter the code' })).toBeVisible();
+  });
+
+  it('resets a password with the emailed code in four steps', async () => {
+    mockApi({
+      'POST /api/v1/auth/password/forgot-code': () => json202(),
+      'POST /api/v1/auth/password/check-code': ({ body }) => {
+        if ((body as { code: string }).code !== '482913') {
+          return fail(
+            422,
+            'invalid_code',
+            'That code is not right. Check the email and try again.',
+          );
+        }
+        return ok({ valid: true });
+      },
+      'POST /api/v1/auth/password/reset-code': ({ body }) => {
+        expect(body).toEqual({
+          login: '9876543210',
+          code: '482913',
+          new_password: 'New-passw0rd-77',
+        });
+        return ok({ message: 'Your password has been updated successfully.' });
+      },
+    });
+    renderRoute('/forgot-password');
+    await userEvent.type(screen.getByLabelText('Email or mobile number'), '9876543210');
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await screen.findByRole('heading', { name: 'Enter the code' });
+    expect(screen.getByRole('button', { name: /Send a new code in \d:\d\d/ })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('Digit 1 of 6'), '111111');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText(/That code is not right/)).toBeVisible();
+    await userEvent.type(screen.getByLabelText('Digit 1 of 6'), '482913');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByRole('heading', { name: 'Choose a new password' });
+    await userEvent.type(screen.getByLabelText('New password'), 'New-passw0rd-77');
+    await userEvent.type(screen.getByLabelText('Confirm new password'), 'New-passw0rd-77');
+    await userEvent.click(screen.getByRole('button', { name: 'Save new password' }));
+    expect(await screen.findByText('Your password has been updated successfully.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Back to Login' })).toHaveAttribute('href', '/login');
   });
 });
 
@@ -487,6 +533,52 @@ describe('account', () => {
 
     await waitFor(() => expect(screen.queryByText('Chrome on Android')).not.toBeInTheDocument());
     expect(requestsMade(fetch)).toContain('DELETE /api/v1/auth/sessions/s-phone');
+  });
+
+  it('names devices and signs out every other device but this one', async () => {
+    startSignedIn();
+    const named = [
+      {
+        ...sessions[0],
+        device_name: 'Windows computer',
+        device_type: 'computer',
+        client: 'Chrome browser',
+      },
+      {
+        ...sessions[1],
+        app: 'mobile',
+        device_name: 'Pixel 8',
+        device_type: 'phone',
+        client: 'EduConnect app',
+      },
+    ];
+    let list = named;
+    let body: unknown;
+    const fetch = mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.teacher),
+      '/api/v1/auth/sessions': () => ok(list),
+      'POST /api/v1/auth/logout': (req) => {
+        body = req.body;
+        list = named.slice(0, 1);
+        return ok({ signed_out: true, sessions: 1 });
+      },
+    });
+    renderRoute('/account');
+
+    expect(await screen.findByText('Pixel 8')).toBeInTheDocument();
+    expect(screen.getByText(/EduConnect app/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out all other devices' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Sign out other devices' }),
+    );
+    expect(await screen.findByText(/One other device was signed out/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Pixel 8')).not.toBeInTheDocument());
+    expect(body).toEqual({ scope: 'others' });
+    // This device stays signed in.
+    expect(screen.getByText('This device')).toBeInTheDocument();
+    expect(requestsMade(fetch)).toContain('POST /api/v1/auth/logout');
+    expect(screen.queryByRole('button', { name: 'Sign out all other devices' })).toBeNull();
   });
 
   it('changes the password and reports a wrong current password on its field', async () => {

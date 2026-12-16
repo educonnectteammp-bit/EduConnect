@@ -1,18 +1,44 @@
 {
-  "cli": { "version": ">= 16.0.0", "appVersionSource": "local" },
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
   "build": {
     "development": {
+      "environment": "development",
       "developmentClient": true,
       "distribution": "internal",
-      "android": { "buildType": "apk", "gradleCommand": ":app:assembleDebug" },
-      "env": { "EXPO_PUBLIC_API_BASE_URL": "http://localhost:5056" }
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleDebug"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "http://localhost:5056",
+        "EAS_PROJECT_ID": "4637161f-68d2-49c0-bf17-bb42cdca44f0"
+      }
     },
     "preview": {
+      "environment": "preview",
       "distribution": "internal",
-      "android": { "buildType": "apk" }
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://educonnect-api-k5fw.onrender.com",
+        "EXPO_PUBLIC_PORTAL_URL": "https://educonnect-portal-vert.vercel.app",
+        "EAS_PROJECT_ID": "4637161f-68d2-49c0-bf17-bb42cdca44f0"
+      }
     },
     "production": {
-      "android": { "buildType": "app-bundle" }
+      "environment": "production",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://educonnect-api-k5fw.onrender.com",
+        "EXPO_PUBLIC_PORTAL_URL": "https://educonnect-portal-vert.vercel.app",
+        "EAS_PROJECT_ID": "4637161f-68d2-49c0-bf17-bb42cdca44f0"
+      }
     }
   }
 }

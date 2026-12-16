@@ -29,7 +29,10 @@ EXPECTED_TABLES = {
     "examination_types", "grading_schemes", "grading_bands", "mark_sheets", "mark_changes",
     "result_publications", "form_targets", "form_submissions", "form_submission_events",
     "documents", "announcement_attachments", "announcement_reads", "document_access_logs",
-    "reminder_runs",
+    "reminder_runs", "signup_requests", "student_link_codes", "parent_link_requests",
+    "link_code_failures",
+    "email_verification_codes",
+    "email_code_sends",
 }  # fmt: skip
 SOFT_DELETED = {
     "institutions", "departments", "courses", "divisions", "subjects", "profiles", "admin_users",

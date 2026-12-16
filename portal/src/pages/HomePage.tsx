@@ -5,17 +5,20 @@ import type {
   PortalDashboard,
   PortalStudent,
 } from '@educonnect/api-client';
-import { ApiClientError } from '@educonnect/api-client';
+import { ApiClientError, STRINGS, dayPart } from '@educonnect/api-client';
 import { useAuth, useServiceChecks } from '@educonnect/api-client/react';
 import {
   FEE_STATUS_LABEL,
   FEE_STATUS_TONE,
   divisionLabel,
+  ChooseClassCard,
   errorMessage,
   formatDate,
   formatDateTime,
+  PendingHome,
   rupees,
   titleCase,
+  WelcomeBanner,
 } from '@educonnect/screens';
 import {
   Alert,
@@ -35,10 +38,13 @@ import {
   BellRing,
   CalendarCheck,
   CalendarClock,
+  CalendarDays,
   ChevronRight,
   ClipboardList,
   FileText,
   FolderOpen,
+  Inbox,
+  MessageSquare,
   Megaphone,
   UserRound,
   Wallet,
@@ -231,6 +237,12 @@ function AttendancePanel({ data, studentId }: { data: DashboardStudent; studentI
           <p className="mb-2 text-xs text-ink-muted">
             {overall.attended} of {overall.counted} lectures · required {a.threshold}%
           </p>
+          {a.days && a.days.working ? (
+            <p className="mb-2 text-sm text-ink">
+              {STRINGS.home.attendanceDays(a.days.working, a.days.present, a.days.absent)}
+              {a.days.leave ? ` · ${STRINGS.home.leaveDays(a.days.leave)}` : ''}
+            </p>
+          ) : null}
           <AttendanceMeter
             percentage={overall.percentage}
             threshold={a.threshold}
@@ -590,7 +602,9 @@ function InboxPanel({ dashboard }: { dashboard: PortalDashboard }) {
   return (
     <Panel
       icon={BellRing}
-      title={unread ? `Notifications (${unread} unread)` : 'Notifications'}
+      title={
+        unread ? `${STRINGS.home.recentMessages} (${unread} unread)` : STRINGS.home.recentMessages
+      }
       action={<SectionLink to="/inbox">Inbox</SectionLink>}
     >
       {items.length === 0 ? (
@@ -618,6 +632,66 @@ function InboxPanel({ dashboard }: { dashboard: PortalDashboard }) {
         </ul>
       )}
     </Panel>
+  );
+}
+
+function EventsPanel({ dashboard }: { dashboard: PortalDashboard }) {
+  const items = dashboard.events.slice(0, 4);
+  return (
+    <Panel
+      icon={CalendarDays}
+      title={STRINGS.home.events}
+      action={<SectionLink to="/events">{STRINGS.home.allEvents}</SectionLink>}
+    >
+      {items.length === 0 ? (
+        <p className="text-sm text-ink-muted">{STRINGS.home.noEvents}</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {items.map((e) => (
+            <li key={e.id} className="py-2">
+              <Link to={`/events/${e.id}`} className="block text-sm">
+                <span className="block truncate font-medium text-ink">{e.title}</span>
+                <span className="text-xs text-ink-muted">
+                  {formatDateTime(e.event_starts_at)}
+                  {e.event_venue ? ` · ${e.event_venue}` : ''}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+/** Shortcuts to the pages used most (S-22). Fees only when the college shows them. */
+function QuickActions({ data, studentId }: { data: DashboardStudent; studentId: string }) {
+  const actions = [
+    { to: `/attendance/${studentId}`, label: STRINGS.actions.attendance, icon: CalendarCheck },
+    { to: `/results/${studentId}`, label: STRINGS.actions.results, icon: Award },
+    ...(data.fees.visibility === 'hidden'
+      ? []
+      : [{ to: `/fees/${studentId}`, label: STRINGS.actions.fees, icon: Wallet }]),
+    { to: '/forms', label: STRINGS.actions.forms, icon: ClipboardList },
+    { to: '/queries/new', label: STRINGS.actions.askOffice, icon: MessageSquare },
+    { to: '/inbox', label: STRINGS.actions.inbox, icon: Inbox },
+  ];
+  return (
+    <nav aria-label={STRINGS.home.quickActions}>
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {actions.map(({ to, label, icon: Icon }) => (
+          <li key={to}>
+            <Link
+              to={to}
+              className="flex h-full items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2.5 text-sm font-medium text-ink hover:border-brand-300 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand-600"
+            >
+              <Icon className="size-4 shrink-0 text-brand-700" aria-hidden />
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -698,6 +772,7 @@ function Dashboard() {
         </Card>
         <div className="grid gap-4 md:grid-cols-2">
           <NoticesPanel dashboard={d} />
+          <EventsPanel dashboard={d} />
           <InboxPanel dashboard={d} />
         </div>
       </>
@@ -713,6 +788,7 @@ function Dashboard() {
       />
       <div className="space-y-4">
         <ProfileCard student={d.student.profile} own={own} />
+        <QuickActions data={d.student} studentId={sid} />
         <Warnings data={d.student} base={sid} />
         <div className="grid gap-4 md:grid-cols-2">
           <AttendancePanel data={d.student} studentId={sid} />
@@ -720,6 +796,7 @@ function Dashboard() {
           <ResultsPanel data={d.student} studentId={sid} />
           <FormsPanel data={d.student} />
           <DeadlinesPanel data={d.student} studentId={sid} />
+          <EventsPanel dashboard={d} />
           <NoticesPanel dashboard={d} />
           <InboxPanel dashboard={d} />
           <Panel icon={FileText} title="Questions for the college">
@@ -741,19 +818,20 @@ export function HomePage() {
   const { user } = useAuth();
   const status = useServiceChecks(api);
   if (!user) return null;
-  const firstName = user.full_name.split(/\s+/)[0];
+  if (user.limited) return <PendingHome />;
+  const firstName = user.full_name.split(/\s+/)[0] ?? user.full_name;
 
   return (
     <>
+      <WelcomeBanner />
+      <ChooseClassCard className="mb-6" />
       <section className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-          Hello, {firstName}
+          {STRINGS.home.greeting(dayPart(), firstName)}
         </h1>
         <p className="mt-2 max-w-prose text-ink-muted">
-          {user.institution ? `${user.institution.name}. ` : ''}
-          {user.role === 'PARENT'
-            ? 'Attendance, fees, results and forms for the students linked to your account.'
-            : 'Your attendance, results, fees and forms in one place.'}
+          {user.role === 'PARENT' ? STRINGS.home.overviewParent : STRINGS.home.overviewStudent}
+          {user.institution ? ` ${user.institution.name}.` : ''}
         </p>
         <div className="mt-3 flex items-center gap-2 text-sm text-ink-muted">
           {status.loading ? (

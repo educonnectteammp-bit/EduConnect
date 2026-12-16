@@ -22,7 +22,7 @@ from typing import Any
 import psycopg
 import pytest
 
-from middleware.auth import ACCESS_ATTR, PERMISSIONS_ATTR, ROLES_ATTR
+from middleware.auth import ACCESS_ATTR, PENDING_ATTR, PERMISSIONS_ATTR, ROLES_ATTR
 from services.permissions import Role, permissions_for
 from tests.support.api import ApiHarness
 
@@ -36,11 +36,49 @@ PUBLIC = {
     ("POST", "/api/v1/auth/refresh"),
     ("POST", "/api/v1/auth/password/forgot"),
     ("POST", "/api/v1/auth/password/reset"),
+    # Self sign-up (ADR-055, design v3): rate limited.
+    ("GET", "/api/v1/auth/signup/colleges"),
+    ("POST", "/api/v1/auth/<role>/register"),
+    # The link from a verification email (the provider checks the token).
+    ("POST", "/api/v1/auth/verify-email-callback"),
+    ("POST", "/api/v1/auth/password/forgot-code"),
+    ("POST", "/api/v1/auth/password/check-code"),
+    ("POST", "/api/v1/auth/password/reset-code"),
+    ("POST", "/api/v1/auth/signup"),
     ("GET", "/api/v1/health"),
     ("GET", "/api/v1/health/ready"),
     ("GET", "/api/v1/webhooks/whatsapp"),
     ("POST", "/api/v1/webhooks/whatsapp"),
     ("POST", "/api/v1/webhooks/brevo"),
+}
+
+# Everything an account waiting for the college's approval may use (design v3): its own
+# profile, sessions, password, email, notifications and a parent's link requests.
+PENDING_OK = {
+    ("GET", "/api/v1/me"),
+    ("GET", "/api/v1/me/notifications"),
+    ("POST", "/api/v1/me/notifications/<recipient_id>/read"),
+    ("POST", "/api/v1/me/notifications/<recipient_id>/archive"),
+    ("POST", "/api/v1/me/notifications/<recipient_id>/unarchive"),
+    ("POST", "/api/v1/me/notifications/read-all"),
+    ("GET", "/api/v1/me/notification-preferences"),
+    ("PUT", "/api/v1/me/notification-preferences"),
+    ("GET", "/api/v1/me/push-devices"),
+    ("POST", "/api/v1/me/push-devices"),
+    ("DELETE", "/api/v1/me/push-devices"),
+    ("GET", "/api/v1/me/link-requests"),
+    ("POST", "/api/v1/me/link-requests"),
+    ("DELETE", "/api/v1/me/link-requests/<request_id>"),
+    ("POST", "/api/v1/me/signup/reply"),
+    ("POST", "/api/v1/auth/logout"),
+    ("POST", "/api/v1/auth/password/change"),
+    ("GET", "/api/v1/auth/sessions"),
+    ("DELETE", "/api/v1/auth/sessions/<session_id>"),
+    ("GET", "/api/v1/auth/me"),
+    ("GET", "/api/v1/auth/email-status"),
+    ("POST", "/api/v1/auth/send-verification"),
+    ("POST", "/api/v1/auth/email/change"),
+    ("DELETE", "/api/v1/auth/email/change"),
 }
 
 # Path parameters that are not record ids.
@@ -49,6 +87,7 @@ NON_IDS = {
     "channel": "email",
     "code": "fee_due",
     "key": "students",
+    "role": "parent",
 }
 
 # Which table an id parameter names; the first table with a college-A row wins.
@@ -56,6 +95,8 @@ TABLES: dict[str, tuple[str, ...]] = {
     "adjustment_id": ("fee_adjustments",),
     "announcement_id": ("announcements",),
     "attachment_id": ("announcement_attachments",),
+    "conversation_id": ("ai_conversations",),
+    "message_id": ("ai_messages",),
     "delivery_id": ("notification_deliveries",),
     "division_id": ("divisions",),
     "document_id": ("documents",),
@@ -107,6 +148,22 @@ def activity(api: ApiHarness) -> None:
         )
     )
     ok(api.post("/portal/profile/email-request", "parent1", {"email": "new1@example.org"}))
+    # EduConnect AI (A-208): a knowledge source and a student conversation. A refusal
+    # needs no model, so no Groq key is involved.
+    sql(api, "update public.institutions set ai_enabled = true where id = %s", (api.id("inst_a"),))
+    ok(
+        api.post(
+            "/admin/ai/knowledge",
+            "admin.a",
+            {
+                "title": "Handbook",
+                "source_type": "handbook",
+                "status": "published",
+                "content": "Library opens at 8 am.",
+            },
+        )
+    )
+    ok(api.post("/student/ai/chat", "student1", {"message": "Please change my attendance"}))
     ok(
         api.upload(
             f"/documents/students/{api.id('student1.student')}",
@@ -181,6 +238,8 @@ class Ids:
             return NON_IDS[name]
         if name == "session_id":
             table = ("api_sessions",) if "/auth/" in rule else ("attendance_sessions",)
+        elif name == "document_id" and "/ai/knowledge" in rule:
+            table = ("ai_knowledge_documents",)
         elif name == "assignment_id":
             table = (
                 ("student_form_assignments",)
@@ -379,6 +438,36 @@ def test_families_never_reach_another_student_by_id(
     assert tried >= 10
 
 
+@pytest.mark.database
+def test_students_never_reach_another_students_ai_conversation(api: ApiHarness) -> None:
+    """student1 owns the only conversation; a classmate and another college's student
+    try every route that takes its id or one of its messages."""
+    activity(api)
+    ids = Ids(api, api.id("inst_a"))
+    leaks = []
+    tried = 0
+    for other in ("student3", "student.b"):
+        for method, rule, view in routes(api):
+            if "<conversation_id>" not in rule and "<message_id>" not in rule:
+                continue
+            if not allowed(view, Role.STUDENT):
+                continue
+            response = api.client.open(
+                fill(rule, ids),
+                method=method,
+                headers=api.headers(other),
+                json={"feedback": "helpful"},
+            )
+            tried += 1
+            if response.status_code < 400 or response.status_code >= 500:
+                leaks.append((other, method, rule, response.status_code))
+    assert leaks == []
+    assert tried >= 6
+    assert ids.missing == set()
+    # The owner still has it: nothing above deleted it.
+    assert sql(api, "select count(*) from public.ai_conversations") == [(1,)]
+
+
 # ====================================================================== rate limits
 
 
@@ -396,3 +485,41 @@ def test_families_cannot_flood_the_office_with_questions(api: ApiHarness) -> Non
         for i in range(6)
     ]
     assert requests[-1].status_code == 429
+
+
+# ====================================================== waiting for approval
+
+
+@pytest.mark.database
+def test_only_the_known_routes_are_open_to_accounts_waiting_for_approval(
+    api: ApiHarness,
+) -> None:
+    open_routes = {
+        (method, rule)
+        for method, rule, view in routes(api)
+        if getattr(view, ACCESS_ATTR, None) == "authenticated"
+        and getattr(view, PENDING_ATTR, False)
+    }
+    assert open_routes == PENDING_OK
+
+
+@pytest.mark.database
+@pytest.mark.parametrize("user", ["student3", "parent2", "teacher3"])
+def test_accounts_waiting_for_approval_are_refused_everywhere_else(
+    api: ApiHarness, user: str
+) -> None:
+    """A self sign-up account logs in at once but sees nothing of the college until a
+    person approves it: every other route answers 403 account_pending."""
+    activity(api)
+    ids = Ids(api, api.id("inst_a"))
+    with psycopg.connect(api.db.url) as conn:
+        conn.execute("update public.profiles set status = 'pending' where id = %s", (api.id(user),))
+    problems = []
+    for method, rule, view in routes(api):
+        if getattr(view, ACCESS_ATTR, None) == "public" or (method, rule) in PENDING_OK:
+            continue
+        response = call(api, method, fill(rule, ids), user)
+        code = (response.get_json() or {}).get("error", {}).get("code")
+        if response.status_code != 403 or code != "account_pending":
+            problems.append((method, rule, response.status_code, code))
+    assert problems == []

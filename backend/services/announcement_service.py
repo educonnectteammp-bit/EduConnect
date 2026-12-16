@@ -62,7 +62,8 @@ P = Permission
 _SQL = """
     select a.id::text as id, a.institution_id::text as institution_id, a.title, a.body, a.kind,
            a.category, a.priority, a.status, a.publish_at, a.published_at, a.expires_at,
-           a.event_starts_at, a.event_ends_at, a.event_venue,
+           a.event_starts_at, a.event_ends_at, a.event_venue, a.event_organizer,
+           a.event_registration,
            a.examination_id::text as examination_id, ex.name as examination_name,
            a.created_by::text as created_by, cp.full_name as created_by_name,
            cp.role as created_by_role, pp.full_name as published_by_name, a.archived_at,
@@ -78,7 +79,8 @@ _SQL = """
 _LIST_SQL = """
     select a.id::text as id, a.institution_id::text as institution_id, a.title, a.body, a.kind,
            a.category, a.priority, a.status, a.publish_at, a.published_at, a.expires_at,
-           a.event_starts_at, a.event_ends_at, a.event_venue,
+           a.event_starts_at, a.event_ends_at, a.event_venue, a.event_organizer,
+           a.event_registration,
            a.examination_id::text as examination_id, ex.name as examination_name,
            a.created_by::text as created_by, cp.full_name as created_by_name,
            a.archived_at, a.edited_at, a.edit_count, a.notification_count, a.created_at,
@@ -355,6 +357,15 @@ def _validate(
         values["event_venue"] = string_field(
             body, "event_venue", errors, required=False, max_length=200
         )
+    # Spec S-44: organiser and registration details (A-202).
+    if wanted("event_organizer"):
+        values["event_organizer"] = string_field(
+            body, "event_organizer", errors, required=False, max_length=200
+        )
+    if wanted("event_registration"):
+        values["event_registration"] = string_field(
+            body, "event_registration", errors, required=False, max_length=500
+        )
     if wanted("examination_id"):
         exam_id = body.get("examination_id") or None
         if exam_id is not None:
@@ -389,7 +400,7 @@ def _validate(
             errors.add("event_ends_at", "The end must be after the start.")
     else:
         # Event fields belong to events only.
-        for name in ("event_starts_at", "event_ends_at", "event_venue"):
+        for name in EVENT_FIELDS:
             if merged.get(name) is not None:
                 values[name] = None
     if kind == "exam_schedule":
@@ -455,8 +466,9 @@ def create(user: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
             """
             insert into public.announcements
                 (institution_id, title, body, kind, category, priority, status, expires_at,
-                 event_starts_at, event_ends_at, event_venue, examination_id, created_by)
-            values (%s, %s, %s, %s, %s, %s, 'draft', %s, %s, %s, %s, %s, %s)
+                 event_starts_at, event_ends_at, event_venue, event_organizer,
+                 event_registration, examination_id, created_by)
+            values (%s, %s, %s, %s, %s, %s, 'draft', %s, %s, %s, %s, %s, %s, %s, %s)
             returning id::text
             """,
             (
@@ -470,6 +482,8 @@ def create(user: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
                 values.get("event_starts_at"),
                 values.get("event_ends_at"),
                 values.get("event_venue"),
+                values.get("event_organizer"),
+                values.get("event_registration"),
                 values.get("examination_id"),
                 user.profile_id,
             ),
@@ -825,6 +839,7 @@ def publish_now(conn: psycopg.Connection, announcement_id: str, actor: str | Non
 
 
 _SCHEDULE_FIELDS = ("event_starts_at", "event_ends_at", "event_venue")
+EVENT_FIELDS = (*_SCHEDULE_FIELDS, "event_organizer", "event_registration")
 
 
 def _schedule_changed(row: dict[str, Any], values: dict[str, Any]) -> bool:
@@ -1080,7 +1095,8 @@ def feed(
             f"""
             select a.id::text as id, a.title, a.body, a.kind, a.category, a.priority,
                    a.published_at, a.expires_at, a.event_starts_at, a.event_ends_at,
-                   a.event_venue, a.edited_at, ex.name as examination_name,
+                   a.event_venue, a.event_organizer, a.event_registration, a.edited_at,
+                   ex.name as examination_name,
                    cp.full_name as created_by_name,
                    exists (select 1 from public.announcement_reads r
                            where r.announcement_id = a.id and r.profile_id = %(me)s) as is_read,
@@ -1186,24 +1202,40 @@ def read(user: CurrentUser, announcement_id: str) -> dict[str, Any]:
     return serialise(out)
 
 
-def events(user: CurrentUser, *, include_past: bool) -> list[dict[str, Any]]:
+def events(
+    user: CurrentUser, *, include_past: bool, q: str | None = None, category: str | None = None
+) -> list[dict[str, Any]]:
     with db().connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         institution = _viewer_institution(conn, user)
         ctx = audience.viewer_context(conn, user)
         clause, params = _visible_clause(user, ctx)
         cur.execute(
             f"""
-            select a.id::text as id, a.title, a.priority, a.event_starts_at, a.event_ends_at,
-                   a.event_venue, a.published_at,
+            select a.id::text as id, a.title, a.priority, a.category, a.event_starts_at,
+                   a.event_ends_at, a.event_venue, a.event_organizer, a.event_registration,
+                   a.published_at, left(a.body, 300) as summary,
+                   (select count(*) from public.announcement_attachments att
+                     where att.announcement_id = a.id and att.deleted_at is null)
+                       as attachment_count,
                    exists (select 1 from public.announcement_reads r
                            where r.announcement_id = a.id and r.profile_id = %(me)s) as is_read
             from public.announcements a
             where {clause} and a.kind = 'event'
               and (%(past)s or coalesce(a.event_ends_at, a.event_starts_at) >= now())
+              and (%(q)s::text is null or a.title ilike %(q)s or a.body ilike %(q)s
+                   or a.event_venue ilike %(q)s)
+              and (%(category)s::text is null or a.category = %(category)s)
             order by a.event_starts_at {"desc" if include_past else "asc"}
             limit 100
             """,  # noqa: S608 - constant clause
-            {**params, "i": institution, "me": user.profile_id, "past": include_past},
+            {
+                **params,
+                "i": institution,
+                "me": user.profile_id,
+                "past": include_past,
+                "q": like(q.strip()) if q and q.strip() else None,
+                "category": category,
+            },
         )
         return serialise(cur.fetchall())
 

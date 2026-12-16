@@ -6,14 +6,20 @@
     PATCH  /portal/profile                      change permitted details at once
     POST   /portal/profile/email-request        ask the office to change the email
     DELETE /portal/profile/email-request        withdraw that request
+    POST   /portal/profile/corrections          students: {field, value, note}
+    DELETE /portal/profile/corrections/<id>     withdraw a waiting correction
     GET    /portal/queries                      own queries
     POST   /portal/queries
     GET    /portal/queries/<id>
     POST   /portal/queries/<id>/close
+    POST   /portal/queries/<id>/messages        follow-up {message}
+    POST   /portal/queries/<id>/attachments     multipart: file
+    GET    /portal/queries/attachments/<id>/file
 
     GET    /staff/queries                       admins: queue; teachers: assigned
     GET    /staff/queries/options
     GET    /staff/queries/<id>
+    GET    /staff/queries/attachments/<id>/file
     POST   /staff/queries/<id>/assign           admins
     POST   /staff/queries/<id>/respond
     POST   /staff/queries/<id>/notes
@@ -92,6 +98,23 @@ def withdraw_email_change():  # type: ignore[no-untyped-def]
     return success_response(contact_service.withdraw_email_change(current_user()))
 
 
+@bp.post("/profile/corrections")
+@require_auth(roles=PORTAL_ROLES)
+@rate_limit_user("10 per hour", "portal-correction")
+def request_correction():  # type: ignore[no-untyped-def]
+    return success_response(
+        contact_service.request_correction(current_user(), json_body()), status=201
+    )
+
+
+@bp.delete("/profile/corrections/<request_id>")
+@require_auth(roles=PORTAL_ROLES)
+def withdraw_correction(request_id: str):  # type: ignore[no-untyped-def]
+    return success_response(
+        contact_service.withdraw_correction(current_user(), uuid_param(request_id))
+    )
+
+
 @bp.get("/queries")
 @require_auth(Permission.FEEDBACK_READ, roles=PORTAL_ROLES)
 def my_queries():  # type: ignore[no-untyped-def]
@@ -115,6 +138,31 @@ def my_query(query_id: str):  # type: ignore[no-untyped-def]
 @require_auth(Permission.FEEDBACK_READ, roles=PORTAL_ROLES)
 def close_query(query_id: str):  # type: ignore[no-untyped-def]
     return success_response(feedback_service.close_own(current_user(), uuid_param(query_id)))
+
+
+@bp.post("/queries/<query_id>/messages")
+@require_auth(Permission.FEEDBACK_CREATE, roles=PORTAL_ROLES)
+@rate_limit_user("10 per minute;60 per day", "portal-query-message")
+def query_follow_up(query_id: str):  # type: ignore[no-untyped-def]
+    return success_response(
+        feedback_service.follow_up(current_user(), uuid_param(query_id), json_body()),
+        status=201,
+    )
+
+
+@bp.post("/queries/<query_id>/attachments")
+@require_auth(Permission.FEEDBACK_CREATE, roles=PORTAL_ROLES)
+@rate_limit_user("10 per minute;30 per day", "portal-query-file")
+def query_attachment(query_id: str):  # type: ignore[no-untyped-def]
+    return success_response(
+        feedback_service.add_attachment(current_user(), uuid_param(query_id)), status=201
+    )
+
+
+@bp.get("/queries/attachments/<attachment_id>/file")
+@require_auth(Permission.FEEDBACK_READ, roles=PORTAL_ROLES)
+def query_attachment_file(attachment_id: str):  # type: ignore[no-untyped-def]
+    return feedback_service.attachment_file(current_user(), uuid_param(attachment_id), staff=False)
 
 
 # ------------------------------------------------------------------ staff queries
@@ -146,6 +194,12 @@ def staff_options():  # type: ignore[no-untyped-def]
 @require_auth(Permission.FEEDBACK_READ, Permission.FEEDBACK_RESPOND, roles=STAFF_ROLES)
 def staff_get(query_id: str):  # type: ignore[no-untyped-def]
     return success_response(feedback_service.staff_get(current_user(), uuid_param(query_id)))
+
+
+@staff_bp.get("/attachments/<attachment_id>/file")
+@require_auth(Permission.FEEDBACK_READ, Permission.FEEDBACK_RESPOND, roles=STAFF_ROLES)
+def staff_attachment_file(attachment_id: str):  # type: ignore[no-untyped-def]
+    return feedback_service.attachment_file(current_user(), uuid_param(attachment_id), staff=True)
 
 
 @staff_bp.post("/<query_id>/assign")

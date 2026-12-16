@@ -27,6 +27,8 @@ Students and parents (own record / linked children):
 GET    /portal/forms                           ?student_id=
 GET    /portal/forms/<assignment>
 POST   /portal/forms/<assignment>/submit       multipart: response (JSON), doc_<key> files
+PUT    /portal/forms/<assignment>/draft        {response}: save answers without submitting
+DELETE /portal/forms/<assignment>/draft        discard the saved draft
 """
 
 from __future__ import annotations
@@ -226,3 +228,19 @@ def portal_submit(assignment_id: str):  # type: ignore[no-untyped-def]
     return success_response(
         form_portal_service.submit(current_user(), uuid_param(assignment_id)), status=201
     )
+
+
+@portal_bp.put("/<assignment_id>/draft")
+@require_auth(Permission.FORMS_SUBMIT, roles=PORTAL_ROLES)
+@rate_limit_user("60 per minute;1000 per day", "form-draft")
+def portal_save_draft(assignment_id: str):  # type: ignore[no-untyped-def]
+    return success_response(
+        form_portal_service.save_draft(current_user(), uuid_param(assignment_id), json_body())
+    )
+
+
+@portal_bp.delete("/<assignment_id>/draft")
+@require_auth(Permission.FORMS_SUBMIT, roles=PORTAL_ROLES)
+def portal_discard_draft(assignment_id: str):  # type: ignore[no-untyped-def]
+    form_portal_service.discard_draft(current_user(), uuid_param(assignment_id))
+    return success_response({"discarded": True})

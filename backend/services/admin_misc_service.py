@@ -341,26 +341,81 @@ def set_grants(user: CurrentUser, profile_id: str, body: dict[str, Any]) -> dict
 # --------------------------------------------------------- my notifications
 
 
+# The spec's inbox categories (S-40, A-202), worked out from what each message already
+# records, so email preferences (stored categories) are unchanged.
+INBOX_CATEGORIES = (
+    "general",
+    "academic",
+    "attendance",
+    "fees",
+    "exam",
+    "events",
+    "account",
+    "important",
+)
+_INBOX_CATEGORY_SQL = """
+    case
+        when n.category = 'attendance' then 'attendance'
+        when n.category = 'fee' then 'fees'
+        when n.category = 'exam' then 'exam'
+        when n.category = 'form' then 'academic'
+        when n.category = 'account' then 'account'
+        when n.category = 'announcement' and n.data ->> 'kind' = 'event' then 'events'
+        when n.category = 'announcement' and n.template_code = 'academic_update' then 'academic'
+        when n.category = 'announcement' and n.data ->> 'kind' = 'exam_schedule' then 'exam'
+        else 'general'
+    end
+"""
+
+
 def my_notifications(
-    user: CurrentUser, *, unread_only: bool, page: int, page_size: int
+    user: CurrentUser,
+    *,
+    unread_only: bool,
+    page: int,
+    page_size: int,
+    q: str | None = None,
+    category: str | None = None,
+    archived: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The caller's inbox (S-39..S-42): newest first, with search, the spec's categories,
+    archive, the sender and attachments of the notice a message came from."""
     with db().connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            """
+            f"""
             select r.id::text as id, n.title, n.body, n.category, n.priority, n.created_at,
-                   r.read_at, r.student_id::text as student_id, s.full_name as student_name,
-                   n.data ->> 'link' as link, count(*) over () as _total
+                   r.read_at, r.archived_at, r.student_id::text as student_id,
+                   s.full_name as student_name,
+                   n.link_path as link,  -- set for every notice (migration 0032, S-62)
+                   {_INBOX_CATEGORY_SQL} as inbox_category,
+                   coalesce(sp.full_name, i.name) as sender,
+                   (sp.id is null) as automatic,
+                   case when n.source_type = 'announcement' then
+                       (select count(*) from public.announcement_attachments att
+                         where att.announcement_id = n.source_id and att.deleted_at is null)
+                   else 0 end as attachment_count,
+                   count(*) over () as _total
             from public.notification_recipients r
             join public.notifications n on n.id = r.notification_id
+            join public.institutions i on i.id = n.institution_id
+            left join public.profiles sp on sp.id = n.created_by
             left join public.students s on s.id = r.student_id
             where r.profile_id = %(me)s and n.status <> 'cancelled'
               and (not %(unread)s or r.read_at is null)
+              and (r.archived_at is not null) = %(archived)s
+              and (%(q)s::text is null or n.title ilike %(q)s or n.body ilike %(q)s)
+              and (%(category)s::text is null
+                   or (%(category)s = 'important' and n.priority in ('important', 'urgent'))
+                   or {_INBOX_CATEGORY_SQL} = %(category)s)
             order by n.created_at desc, r.id
             limit %(limit)s offset %(offset)s
-            """,
+            """,  # noqa: S608 - constant SQL pieces only
             {
                 "me": user.profile_id,
                 "unread": unread_only,
+                "archived": archived,
+                "q": like(q.strip()) if q and q.strip() else None,
+                "category": category,
                 "limit": page_size,
                 "offset": (page - 1) * page_size,
             },
@@ -370,13 +425,31 @@ def my_notifications(
             """
             select count(*) from public.notification_recipients r
             join public.notifications n on n.id = r.notification_id
-            where r.profile_id = %s and r.read_at is null and n.status <> 'cancelled'
+            where r.profile_id = %s and r.read_at is null and r.archived_at is null
+              and n.status <> 'cancelled'
             """,
             (user.profile_id,),
         ).fetchone()
     meta: dict[str, Any] = page_meta(page, page_size, rows)
     meta["unread"] = int(unread[0]) if unread else 0
     return [serialise(r) for r in rows], meta
+
+
+def archive_notification(user: CurrentUser, recipient_id: str, *, archived: bool) -> None:
+    """File one of the caller's messages away, or bring it back (S-41). Archiving also
+    marks it read, so it no longer counts as unread."""
+    with db().connection() as conn:
+        result = conn.execute(
+            """
+            update public.notification_recipients
+            set archived_at = case when %(archived)s then coalesce(archived_at, now()) end,
+                read_at = case when %(archived)s then coalesce(read_at, now()) else read_at end
+            where id = %(id)s and profile_id = %(me)s
+            """,
+            {"archived": archived, "id": recipient_id, "me": user.profile_id},
+        )
+        if result.rowcount == 0:
+            raise NotFoundError("Notification not found.")
 
 
 def mark_read(user: CurrentUser, recipient_id: str | None) -> int:

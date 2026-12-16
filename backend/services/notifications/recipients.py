@@ -30,7 +30,23 @@ from psycopg.rows import dict_row
 
 CONSENT_SOURCES = ("admission_form", "portal", "whatsapp_reply", "admin")
 OPT_OUT_SOURCES = ("portal", "admin", "whatsapp_reply", "email_unsubscribe", "spam_complaint")
-PREFERENCE_CATEGORIES = ("attendance", "fee", "exam", "form", "announcement")
+PREFERENCE_CATEGORIES = ("attendance", "fee", "exam", "form", "announcement", "event")
+
+
+def preference_category(notification: dict[str, Any], kind: str) -> str:
+    """The message-settings category a notification falls under (S-58, A-205).
+
+    Events are announcements whose kind is "event"; the inbox sorts them the same way.
+    Staff have no separate events choice, so theirs stay under announcements.
+    """
+    if kind == "staff":
+        return str(notification["category"])
+    data = notification.get("data") or {}
+    if notification["category"] == "announcement" and (
+        data.get("kind") == "event" or notification.get("template_code") == "event_reminder"
+    ):
+        return "event"
+    return str(notification["category"])
 
 
 @dataclass(frozen=True)

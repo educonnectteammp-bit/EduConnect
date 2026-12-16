@@ -19,7 +19,7 @@ DELETE /announcements/<id>/attachments/<attachment>
 Readers (everyone signed in; only what is addressed to them, published and unexpired):
 GET    /announcements/feed                  ?kind=&unread=true&page=   (meta.unread)
 GET    /announcements/feed/<id>             records the read
-GET    /announcements/events                ?past=true
+GET    /announcements/events                ?past=true&q=&category=
 GET    /announcements/attachments/<id>/file
 
 Administrators:
@@ -86,7 +86,17 @@ def read(announcement_id: str):  # type: ignore[no-untyped-def]
 @require_auth(READ)
 def events():  # type: ignore[no-untyped-def]
     past = (request.args.get("past") or "").lower() in ("true", "1")
-    return success_response(announcement_service.events(current_user(), include_past=past))
+    category = request.args.get("category") or None
+    if category is not None and category not in announcement_service.CATEGORIES:
+        category = None
+    return success_response(
+        announcement_service.events(
+            current_user(),
+            include_past=past,
+            q=(request.args.get("q") or "")[:100] or None,
+            category=category,
+        )
+    )
 
 
 @bp.get("/attachments/<attachment_id>/file")
