@@ -59,7 +59,7 @@ describe('student home', () => {
     renderRoute('/');
     const event = await screen.findByRole('link', { name: /Annual sports day/ });
     expect(event).toHaveAttribute('href', '/events/ev-1');
-    expect(event).toHaveTextContent('College ground');
+    expect(event.closest('li')).toHaveTextContent('College ground');
     const actions = screen.getByRole('navigation', { name: 'Quick actions' });
     expect(within(actions).getByRole('link', { name: 'Ask the Office' })).toHaveAttribute(
       'href',

@@ -1,11 +1,10 @@
 import type { StudentAttendanceEntry } from '@educonnect/api-client';
 import { STRINGS } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
-import { errorMessage, formatDate, formatDateTime } from '@educonnect/screens';
+import { formatDate, formatDateTime, linkedStudentsQueryKey } from '@educonnect/screens';
 import {
   Alert,
   Badge,
-  Breadcrumbs,
   Button,
   Card,
   CardBody,
@@ -13,8 +12,13 @@ import {
   ContentSkeleton,
   cx,
   EmptyState,
-  PageHeader,
+  FilterBar,
+  PanelEmpty,
+  PanelList,
+  PanelRow,
   SelectField,
+  StatCard,
+  StatGrid,
   Table,
   TextField,
   Td,
@@ -23,19 +27,27 @@ import {
   Tr,
 } from '@educonnect/ui';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarCheck } from 'lucide-react';
+import {
+  BellRing,
+  BookOpen,
+  Calculator,
+  CalendarCheck,
+  CalendarClock,
+  CalendarDays,
+  CalendarX,
+  Gauge,
+  ListChecks,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
-import { AttendanceBadge, AttendanceMeter } from '../components/AttendanceMeter';
-import { attendanceTone } from '../lib/portal';
+import { AttendanceCalendar } from '../components/AttendanceCalendar';
+import { AttendanceBadge, AttendanceMeter, AttendanceRing } from '../components/AttendanceMeter';
+import { LoadError, PortalHeader, AddChildLink } from '../components/PortalHeader';
 import { StudentSwitcher } from '../components/StudentSwitcher';
 import { api } from '../lib/api';
-
-const studentsKey = ['portal', 'students'] as const;
-
-function Loading({ label }: { label: string }) {
-  return <ContentSkeleton label={label} />;
-}
+import { attendanceTone } from '../lib/portal';
 
 const STATUS_LABEL: Record<StudentAttendanceEntry['status'], string> = {
   present: 'Present',
@@ -53,26 +65,28 @@ const EVENT_LABEL = {
   recovered: 'Back above the required attendance',
 } as const;
 
+/** Lectures shown at first, and added by each "Show more". */
+const STEP = 20;
+
 /** /attendance: opens the only student directly, or asks which one. */
 export function AttendancePage() {
+  const { user } = useAuth();
   const students = useQuery({
-    queryKey: studentsKey,
+    queryKey: linkedStudentsQueryKey,
     queryFn: ({ signal }) => api.portal.students(signal),
   });
   const header = (
-    <>
-      <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Attendance' }]} />
-      <PageHeader
-        title="Attendance"
-        description="Lecture attendance marked by teachers, subject by subject."
-      />
-    </>
+    <PortalHeader
+      crumbs={[{ label: 'Attendance' }]}
+      title="Attendance"
+      description="Lecture attendance marked by teachers, subject by subject."
+    />
   );
   if (students.isPending) {
     return (
       <>
         {header}
-        <Loading label="Loading" />
+        <ContentSkeleton label="Loading" />
       </>
     );
   }
@@ -80,9 +94,11 @@ export function AttendancePage() {
     return (
       <>
         {header}
-        <Alert tone="danger" title="We couldn't load attendance">
-          {errorMessage(students.error)}
-        </Alert>
+        <LoadError
+          title="We couldn't load attendance"
+          error={students.error}
+          retry={() => void students.refetch()}
+        />
       </>
     );
   }
@@ -96,6 +112,7 @@ export function AttendancePage() {
           icon={<CalendarCheck className="size-5" aria-hidden />}
           title="No student linked"
           description="The college office links students to accounts. Contact them if this is wrong."
+          action={user?.role === 'PARENT' ? <AddChildLink /> : undefined}
         />
       </Card>
     </>
@@ -112,12 +129,13 @@ export function StudentAttendancePage() {
   const [month, setMonth] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [shown, setShown] = useState(STEP);
   const { user } = useAuth();
   const t = STRINGS.attendance;
   const badRange = Boolean(from && to && from > to);
   const range = badRange ? {} : { ...(from ? { from } : {}), ...(to ? { to } : {}) };
   const students = useQuery({
-    queryKey: studentsKey,
+    queryKey: linkedStudentsQueryKey,
     queryFn: ({ signal }) => api.portal.students(signal),
   });
   const report = useQuery({
@@ -139,20 +157,15 @@ export function StudentAttendancePage() {
     [report.data, subject, status],
   );
 
-  const crumbs = (
-    <Breadcrumbs
-      items={[
-        { label: 'Home', to: '/' },
-        { label: 'Attendance', to: '/attendance' },
-        { label: report.data?.student.full_name ?? 'Student' },
-      ]}
-    />
-  );
+  const crumbs = [
+    { label: 'Attendance', to: '/attendance' },
+    { label: report.data?.student.full_name ?? 'Student' },
+  ];
   if (report.isPending) {
     return (
       <>
-        {crumbs}
-        <Loading label="Loading attendance" />
+        <PortalHeader crumbs={crumbs} title="Attendance" />
+        <ContentSkeleton label="Loading attendance" />
       </>
     );
   }
@@ -160,26 +173,21 @@ export function StudentAttendancePage() {
     const missing = (report.error as { status?: number }).status === 404;
     return (
       <>
-        {crumbs}
+        <PortalHeader crumbs={crumbs} title="Attendance" />
         {missing ? (
           <Card>
             <EmptyState
+              icon={<CalendarCheck className="size-5" aria-hidden />}
               title="Student not found"
               description="This student is not linked to your account."
             />
           </Card>
         ) : (
-          <Alert
-            tone="danger"
+          <LoadError
             title="We couldn't load attendance"
-            action={
-              <Button variant="secondary" size="sm" onClick={() => void report.refetch()}>
-                Try again
-              </Button>
-            }
-          >
-            {errorMessage(report.error)}
-          </Alert>
+            error={report.error}
+            retry={() => void report.refetch()}
+          />
         )}
       </>
     );
@@ -202,13 +210,26 @@ export function StudentAttendancePage() {
 
   return (
     <>
-      {crumbs}
-      <PageHeader
+      <PortalHeader
+        crumbs={crumbs}
         title={own ? t.title : t.titleFor(r.student.full_name)}
         description={
           current
             ? `${current.course_code} semester ${current.number} (${current.academic_year}), division ${current.division_code}. Required attendance: ${threshold}%.`
             : 'No enrollment found.'
+        }
+        actions={
+          r.semesters.length > 1 ? (
+            <SelectField
+              label="Semester"
+              value={r.semester_id ?? ''}
+              onChange={(e) => setSemester(e.target.value)}
+              options={r.semesters.map((s) => ({
+                value: s.id,
+                label: `Semester ${s.number} · ${s.academic_year}`,
+              }))}
+            />
+          ) : undefined
         }
       />
       <StudentSwitcher
@@ -234,210 +255,215 @@ export function StudentAttendancePage() {
         </Alert>
       ) : null}
 
-      {r.semesters.length > 1 ? (
-        <div className="mb-4 max-w-xs">
-          <SelectField
-            label="Semester"
-            value={r.semester_id ?? ''}
-            onChange={(e) => setSemester(e.target.value)}
-            options={r.semesters.map((s) => ({
-              value: s.id,
-              label: `Semester ${s.number} · ${s.academic_year}`,
-            }))}
-          />
-        </div>
-      ) : null}
+      <div className="space-y-6">
+        {r.days && r.days.working ? (
+          <StatGrid>
+            <StatCard
+              label={t.workingDays}
+              value={r.days.working}
+              icon={CalendarDays}
+              tone="brand"
+            />
+            <StatCard
+              label={t.presentDays}
+              value={r.days.present}
+              icon={CalendarCheck}
+              tone="success"
+            />
+            <StatCard label={t.absentDays} value={r.days.absent} icon={CalendarX} tone="danger" />
+            <StatCard label={t.leaveDays} value={r.days.leave} icon={CalendarClock} tone="info" />
+          </StatGrid>
+        ) : null}
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="md:col-span-1">
-          <CardBody>
-            <p className="text-xs text-ink-muted">Overall</p>
-            {overall && overall.counted > 0 ? (
-              <>
-                <p className="text-4xl font-semibold text-ink tabular-nums">
-                  {overall.percentage ?? '–'}%
-                </p>
-                <p className="mb-3 text-sm text-ink-muted">
-                  {overall.attended} of {overall.counted} lectures
-                </p>
-                <AttendanceMeter
-                  percentage={overall.percentage}
-                  threshold={threshold}
-                  short={overall.is_short}
-                  label="Overall attendance"
-                />
-                <div className="mt-3">
+        <div className="grid gap-4 md:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+          <Card>
+            <CardHeader title="Overall" icon={Gauge} tone="success" />
+            <CardBody className="flex flex-col items-center gap-3 text-center">
+              {overall && overall.counted > 0 ? (
+                <>
+                  <AttendanceRing
+                    percentage={overall.percentage}
+                    threshold={threshold}
+                    short={overall.is_short}
+                    label="Overall attendance"
+                  />
                   <AttendanceBadge
                     percentage={overall.percentage}
                     threshold={threshold}
                     short={overall.is_short}
                   />
-                </div>
-                {r.days && r.days.working ? (
-                  <dl className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
-                    <div className="rounded-control bg-subtle py-2">
-                      <dt className="text-ink-muted">{t.workingDays}</dt>
-                      <dd className="text-base font-semibold text-ink">{r.days.working}</dd>
-                    </div>
-                    <div className="rounded-control bg-success-soft py-2">
-                      <dt className="text-ink-muted">{t.presentDays}</dt>
-                      <dd className="text-base font-semibold text-ink">{r.days.present}</dd>
-                    </div>
-                    <div className="rounded-control bg-danger-soft py-2">
-                      <dt className="text-ink-muted">{t.absentDays}</dt>
-                      <dd className="text-base font-semibold text-ink">{r.days.absent}</dd>
-                    </div>
+                  <p className="text-sm text-ink-muted">
+                    {overall.attended} of {overall.counted} lectures attended
+                  </p>
+                  <dl className="grid w-full grid-cols-3 gap-2 text-xs">
+                    <LectureCount label="Present" value={overall.present} tone="bg-success-soft" />
+                    <LectureCount label="Absent" value={overall.absent} tone="bg-danger-soft" />
+                    <LectureCount
+                      label="Leave"
+                      value={overall.approved_leave}
+                      tone="bg-info-soft"
+                    />
                   </dl>
-                ) : null}
-                <p className="mt-4 text-xs font-medium text-ink-muted">Lectures</p>
-                <dl className="mt-1 grid grid-cols-3 gap-2 text-center text-xs">
-                  <div className="rounded-control bg-success-soft py-2">
-                    <dt className="text-ink-muted">Present</dt>
-                    <dd className="text-base font-semibold text-ink">{overall.present}</dd>
-                  </div>
-                  <div className="rounded-control bg-danger-soft py-2">
-                    <dt className="text-ink-muted">Absent</dt>
-                    <dd className="text-base font-semibold text-ink">{overall.absent}</dd>
-                  </div>
-                  <div className="rounded-control bg-info-soft py-2">
-                    <dt className="text-ink-muted">Leave</dt>
-                    <dd className="text-base font-semibold text-ink">{overall.approved_leave}</dd>
-                  </div>
-                </dl>
-              </>
-            ) : (
-              <p className="mt-2 text-sm text-ink-muted">No lectures marked yet.</p>
-            )}
-          </CardBody>
-        </Card>
-
-        <Card className="md:col-span-2">
-          <CardHeader title="Subject-wise attendance" />
-          {r.subjects.length === 0 ? (
-            <CardBody>
-              <p className="text-sm text-ink-muted">No subjects for this semester.</p>
+                </>
+              ) : (
+                <p className="self-start text-sm text-ink-muted">No lectures marked yet.</p>
+              )}
             </CardBody>
-          ) : (
-            <ul className="divide-y divide-line">
-              {r.subjects.map((s) => {
-                const tone = attendanceTone(s.percentage, threshold, s.is_short);
-                return (
-                  <li key={s.id} className="px-5 py-3">
-                    <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
-                      <span className="min-w-0">
-                        <span className="font-medium text-ink">{s.code}</span>{' '}
-                        <span className="text-ink-muted">{s.name}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        <span className="text-xs text-ink-muted tabular-nums">
-                          {s.attended}/{s.counted} · {t.missed(s.absent)}
-                        </span>
+          </Card>
+
+          <Card>
+            <CardHeader title="Subject-wise attendance" icon={BookOpen} />
+            {r.subjects.length === 0 ? (
+              <PanelEmpty>No subjects for this semester.</PanelEmpty>
+            ) : (
+              <ul className="divide-y divide-line/70 pb-2">
+                {r.subjects.map((s) => {
+                  const tone = attendanceTone(s.percentage, threshold, s.is_short);
+                  return (
+                    <li key={s.id} className="px-5 py-3.5">
+                      <div className="mb-2 flex items-start justify-between gap-3 text-sm">
+                        <div className="min-w-0">
+                          <p>
+                            <span className="font-medium text-ink">{s.code}</span>{' '}
+                            <span className="text-ink-muted">{s.name}</span>
+                          </p>
+                          <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                            {s.counted === 0
+                              ? 'No lectures counted yet'
+                              : `${s.attended}/${s.counted} · ${t.missed(s.absent)}`}
+                            {s.is_short ? (
+                              <span className="font-medium text-danger">
+                                {' '}
+                                · Below the required {threshold}%
+                              </span>
+                            ) : null}
+                          </p>
+                        </div>
                         <span
                           className={cx(
-                            'w-14 text-right font-semibold tabular-nums',
+                            'shrink-0 font-semibold tabular-nums',
                             tone === 'danger' ? 'text-danger' : 'text-ink',
                           )}
                         >
                           {s.percentage === null ? '–' : `${s.percentage}%`}
                         </span>
-                      </span>
-                    </div>
-                    <AttendanceMeter
-                      size="sm"
-                      percentage={s.percentage}
-                      threshold={threshold}
-                      short={s.is_short}
-                      label={`${s.name} attendance`}
+                      </div>
+                      <AttendanceMeter
+                        size="sm"
+                        percentage={s.percentage}
+                        threshold={threshold}
+                        short={s.is_short}
+                        label={`${s.name} attendance`}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <AttendanceCalendar
+            // A new semester or month starts at its own latest month.
+            key={`${r.semester_id}-${range.from ?? ''}-${range.to ?? ''}`}
+            history={r.history}
+          />
+          <div className="space-y-4">
+            {r.alert_events.length ? (
+              <Card>
+                <CardHeader
+                  title="Attendance alerts"
+                  description="Messages the college sent about this student's attendance."
+                  icon={BellRing}
+                  tone="warning"
+                />
+                <PanelList>
+                  {r.alert_events.map((e) => (
+                    <PanelRow
+                      key={e.id}
+                      icon={e.event_type === 'recovered' ? TrendingUp : TrendingDown}
+                      tone={e.event_type === 'recovered' ? 'success' : 'danger'}
+                      title={EVENT_LABEL[e.event_type]}
+                      detail={`${e.subject_code ? e.subject_code : 'Overall'}${
+                        e.condition.percentage != null ? ` · ${e.condition.percentage}%` : ''
+                      } · ${formatDateTime(e.created_at)}`}
                     />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Card>
-      </div>
+                  ))}
+                </PanelList>
+              </Card>
+            ) : null}
+            <Card>
+              <CardHeader title={t.howTitle} icon={Calculator} tone="info" />
+              <CardBody>
+                <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink-muted">
+                  {t.how(r.policy.leave_policy, threshold, r.policy.min_sessions).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </CardBody>
+            </Card>
+          </div>
+        </div>
 
-      {r.alert_events.length ? (
-        <Card className="mt-4">
+        <Card>
           <CardHeader
-            title="Attendance alerts"
-            description="Messages the college sent about this student's attendance."
+            title="Attendance history"
+            description="Every lecture marked this semester."
+            icon={ListChecks}
           />
-          <ul className="divide-y divide-line">
-            {r.alert_events.map((e) => (
-              <li
-                key={e.id}
-                className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm"
-              >
-                <span>
-                  <Badge tone={e.event_type === 'recovered' ? 'success' : 'danger'} dot>
-                    {EVENT_LABEL[e.event_type]}
-                  </Badge>{' '}
-                  <span className="text-ink-muted">
-                    {e.subject_code ? `${e.subject_code}` : 'Overall'}
-                    {e.condition.percentage != null ? ` · ${e.condition.percentage}%` : ''}
-                  </span>
-                </span>
-                <span className="text-xs text-ink-muted">{formatDateTime(e.created_at)}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
-
-      <Card className="mt-4">
-        <CardHeader title="Attendance history" description="Every lecture marked this semester." />
-        <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <TextField
-            label={t.month}
-            type="month"
-            value={month}
-            onChange={(e) => pickMonth(e.target.value)}
-          />
-          <TextField
-            label={t.from}
-            type="date"
-            value={from}
-            onChange={(e) => {
-              setMonth('');
-              setFrom(e.target.value);
-            }}
-            error={badRange ? t.badRange : undefined}
-          />
-          <TextField
-            label={t.to}
-            type="date"
-            value={to}
-            onChange={(e) => {
-              setMonth('');
-              setTo(e.target.value);
-            }}
-          />
-          <SelectField
-            label="Subject"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            options={[
-              { value: '', label: 'All subjects' },
-              ...r.subjects.map((s) => ({ value: s.code, label: `${s.code} · ${s.name}` })),
-            ]}
-          />
-          <SelectField
-            label="Status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            options={[
-              { value: '', label: 'Any status' },
-              { value: 'absent', label: 'Absent' },
-              { value: 'present', label: 'Present' },
-              { value: 'approved_leave', label: 'Approved leave' },
-            ]}
-          />
-          {from || to ? (
-            <div className="sm:col-span-2 lg:col-span-5">
+          <FilterBar>
+            <TextField
+              label={t.month}
+              type="month"
+              value={month}
+              onChange={(e) => pickMonth(e.target.value)}
+              className="max-sm:col-span-full"
+            />
+            <TextField
+              label={t.from}
+              type="date"
+              value={from}
+              onChange={(e) => {
+                setMonth('');
+                setFrom(e.target.value);
+              }}
+              error={badRange ? t.badRange : undefined}
+            />
+            <TextField
+              label={t.to}
+              type="date"
+              value={to}
+              onChange={(e) => {
+                setMonth('');
+                setTo(e.target.value);
+              }}
+            />
+            <SelectField
+              label="Subject"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              className="sm:max-w-60"
+              options={[
+                { value: '', label: 'All subjects' },
+                ...r.subjects.map((s) => ({ value: s.code, label: `${s.code} · ${s.name}` })),
+              ]}
+            />
+            <SelectField
+              label="Status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              options={[
+                { value: '', label: 'Any status' },
+                { value: 'absent', label: 'Absent' },
+                { value: 'present', label: 'Present' },
+                { value: 'approved_leave', label: 'Approved leave' },
+              ]}
+            />
+            {from || to ? (
               <Button
                 variant="ghost"
-                size="sm"
+                className="max-sm:col-span-full"
                 onClick={() => {
                   setMonth('');
                   setFrom('');
@@ -446,59 +472,71 @@ export function StudentAttendancePage() {
               >
                 {t.clearDates}
               </Button>
-            </div>
-          ) : null}
-        </CardBody>
-        {history.length === 0 ? (
-          <CardBody>
-            <p className="text-sm text-ink-muted">{t.noMatch}</p>
-          </CardBody>
-        ) : (
-          <Table caption="Attendance history">
-            <thead>
-              <Tr>
-                <Th>Date</Th>
-                <Th>Period</Th>
-                <Th>Subject</Th>
-                <Th>Status</Th>
-              </Tr>
-            </thead>
-            <tbody>
-              {history.map((h) => (
-                <Tr key={`${h.session_id}`}>
-                  <Td>{formatDate(h.session_date)}</Td>
-                  <Td>{h.period_no}</Td>
-                  <Td>
-                    <span className="font-medium">{h.subject_code}</span>{' '}
-                    <span className="hidden text-ink-muted sm:inline">{h.subject_name}</span>
-                  </Td>
-                  <Td>
-                    {h.session_status === 'cancelled' ? (
-                      <Badge>Lecture cancelled</Badge>
-                    ) : (
-                      <Badge tone={STATUS_TONE[h.status]}>{STATUS_LABEL[h.status]}</Badge>
-                    )}
-                    {h.corrections ? (
-                      <span className="ml-2 text-xs text-ink-muted">corrected</span>
-                    ) : null}
-                  </Td>
-                </Tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Card>
-
-      <Card className="mt-4">
-        <CardHeader title={t.howTitle} />
-        <CardBody>
-          <ul className="list-disc space-y-1 pl-5 text-sm text-ink-muted">
-            {t.how(r.policy.leave_policy, threshold, r.policy.min_sessions).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </CardBody>
-      </Card>
+            ) : null}
+          </FilterBar>
+          {history.length === 0 ? (
+            <PanelEmpty>{t.noMatch}</PanelEmpty>
+          ) : (
+            <>
+              <Table caption="Attendance history">
+                <thead>
+                  <Tr>
+                    <Th>Date</Th>
+                    <Th>Period</Th>
+                    <Th>Subject</Th>
+                    <Th>Status</Th>
+                  </Tr>
+                </thead>
+                <tbody>
+                  {history.slice(0, shown).map((h) => (
+                    <Tr key={h.session_id}>
+                      <Td>{formatDate(h.session_date)}</Td>
+                      <Td>{h.period_no}</Td>
+                      <Td>
+                        <span className="font-medium">{h.subject_code}</span>{' '}
+                        <span className="text-ink-muted">{h.subject_name}</span>
+                      </Td>
+                      <Td>
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                          {h.session_status === 'cancelled' ? (
+                            <Badge>Lecture cancelled</Badge>
+                          ) : (
+                            <Badge tone={STATUS_TONE[h.status]} dot>
+                              {STATUS_LABEL[h.status]}
+                            </Badge>
+                          )}
+                          {h.corrections ? (
+                            <span className="text-xs text-ink-muted">corrected</span>
+                          ) : null}
+                        </span>
+                      </Td>
+                    </Tr>
+                  ))}
+                </tbody>
+              </Table>
+              {history.length > shown ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line/70 px-5 py-3">
+                  <p className="text-sm text-ink-muted">
+                    Showing {shown} of {history.length} lectures
+                  </p>
+                  <Button variant="secondary" size="sm" onClick={() => setShown((n) => n + STEP)}>
+                    Show more
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </Card>
+      </div>
     </>
+  );
+}
+
+function LectureCount({ label, value, tone }: { label: string; value: number; tone: string }) {
+  return (
+    <div className={cx('flex flex-col rounded-control px-1 py-2', tone)}>
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className="text-base font-semibold text-ink tabular-nums">{value}</dd>
+    </div>
   );
 }

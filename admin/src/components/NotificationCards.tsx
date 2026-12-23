@@ -17,9 +17,10 @@ import {
   Tr,
   buttonStyles,
   useToast,
+  TickBox,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageCircle, MessageCircleOff } from 'lucide-react';
+import { MessageCircle, MessageCircleOff, Send } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { QueryBlock } from './ListParts';
@@ -37,7 +38,13 @@ import {
  * A guardian's email categories and WhatsApp consent, recorded by the office (from
  * the signed admission form or a written request). Every change is audited.
  */
-export function ParentConsentCard({ parentId }: { parentId: string }) {
+export function ParentConsentCard({
+  parentId,
+  className,
+}: {
+  parentId: string;
+  className?: string;
+}) {
   const { api } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -65,8 +72,10 @@ export function ParentConsentCard({ parentId }: { parentId: string }) {
   });
 
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader
+        icon={MessageCircle}
+        tone="accent"
         title="Messages and consent"
         description="Email is on unless the parent opts out. WhatsApp only after recorded consent for the number on file."
         actions={
@@ -248,8 +257,7 @@ function ConsentBody({
             <Tr key={c.code}>
               <Td>{c.label}</Td>
               <Td>
-                <input
-                  type="checkbox"
+                <TickBox
                   aria-label={`${c.label} by email`}
                   disabled={busy || !data.email.all}
                   checked={data.email.categories[c.code] ?? true}
@@ -257,8 +265,7 @@ function ConsentBody({
                 />
               </Td>
               <Td>
-                <input
-                  type="checkbox"
+                <TickBox
                   aria-label={`${c.label} on WhatsApp`}
                   disabled={busy || !wa?.consent.given}
                   checked={(wa?.consent.given ?? false) && (wa?.categories[c.code] ?? true)}
@@ -327,6 +334,8 @@ export function MessageHistoryCard({
   return (
     <Card className={className}>
       <CardHeader
+        icon={Send}
+        tone="info"
         title="Messages sent"
         description="Email and WhatsApp messages with their delivery status."
         actions={

@@ -12,6 +12,7 @@ import {
   TextField,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { School } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { myClassQueryKey } from './accountState';
 import { errorMessage } from './format';
@@ -52,7 +53,7 @@ export function ChooseClassCard({
 
   return (
     <Card className={className}>
-      <CardHeader title="My class" />
+      <CardHeader icon={School} title="My class" />
       <CardBody className="flex flex-col gap-4 text-sm">
         {state.state === 'enrolled' && state.current_class ? (
           <p>
@@ -70,7 +71,9 @@ export function ChooseClassCard({
         {state.state === 'requested' && state.request ? (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="warning">Waiting for the college to confirm</Badge>
+              <Badge tone="warning" dot>
+                Waiting for the college to confirm
+              </Badge>
             </div>
             <p>
               You asked for <strong>{state.request.semester}</strong>, division{' '}

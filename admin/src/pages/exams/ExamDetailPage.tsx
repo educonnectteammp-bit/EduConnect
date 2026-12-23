@@ -27,13 +27,30 @@ import {
   Tr,
   cx,
   useToast,
+  StatGrid,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck, ListPlus, Pencil, Plus, Send, Trash2, XCircle } from 'lucide-react';
+import {
+  CalendarCheck,
+  ListPlus,
+  Pencil,
+  Plus,
+  Send,
+  Trash2,
+  XCircle,
+  CalendarDays,
+  ClipboardPen,
+  History,
+  UsersRound,
+  CircleCheck,
+  CircleX,
+  ChartColumn,
+  Trophy,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { FormModal } from '../../components/FormModal';
-import { AdminHeader, QueryBlock } from '../../components/ListParts';
+import { AdminHeader, QueryBlock, LinkTabs, PersonCell } from '../../components/ListParts';
 import { fieldErrorsOf, problemText } from '../../lib/admin';
 import {
   EXAM_STATUS_LABEL,
@@ -65,7 +82,11 @@ export function ExamDetailPage() {
     queryFn: ({ signal }) => api.exams.admin.get(examId, signal),
   });
   return (
-    <QueryBlock query={exam} label="examination">
+    <QueryBlock
+      query={exam}
+      label="examination"
+      page={{ title: 'Examination', crumbs: [{ label: 'Examinations', to: '/exams' }] }}
+    >
       {(data) => <ExamView exam={data} />}
     </QueryBlock>
   );
@@ -104,6 +125,7 @@ function ExamView({ exam }: { exam: ExaminationDetail }) {
   return (
     <>
       <AdminHeader
+        hero
         crumbs={[{ label: 'Examinations', to: '/exams' }, { label: exam.name }]}
         title={
           <span className="flex flex-wrap items-center gap-3">
@@ -166,6 +188,7 @@ function ExamView({ exam }: { exam: ExaminationDetail }) {
       <Card className="mb-4">
         <CardBody>
           <DescriptionList
+            columns={3}
             items={[
               {
                 label: 'Dates',
@@ -190,27 +213,7 @@ function ExamView({ exam }: { exam: ExaminationDetail }) {
           />
         </CardBody>
       </Card>
-      <nav
-        aria-label="Examination sections"
-        className="mb-4 flex flex-wrap gap-1 border-b border-line"
-      >
-        {TABS.map((t) => (
-          <Link
-            key={t.id}
-            to={`?tab=${t.id}`}
-            replace
-            aria-current={tab === t.id ? 'page' : undefined}
-            className={cx(
-              '-mb-px border-b-2 px-4 py-2 text-sm font-medium',
-              tab === t.id
-                ? 'border-brand-700 text-brand-800'
-                : 'border-transparent text-ink-muted hover:text-ink',
-            )}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <LinkTabs label="Examination sections" tabs={TABS} current={tab} />
       {tab === 'papers' ? <PapersSection exam={exam} onChange={refresh} /> : null}
       {tab === 'marks' ? <MarksSection exam={exam} /> : null}
       {tab === 'results' ? (
@@ -238,7 +241,7 @@ function ExamView({ exam }: { exam: ExaminationDetail }) {
         Teachers, students and parents will see the timetable, and subject teachers can enter marks.
         Every paper needs a date.
         {schedule.isError ? (
-          <span className="text-danger-700 mt-2 block">{problemText(schedule.error)}</span>
+          <span className="mt-2 block text-danger">{problemText(schedule.error)}</span>
         ) : null}
       </ConfirmDialog>
       <ConfirmDialog
@@ -293,6 +296,8 @@ function PapersSection({
   return (
     <Card>
       <CardHeader
+        icon={CalendarDays}
+        tone="accent"
         title="Timetable and papers"
         description="Each paper has an internal and/or external part. A student must pass every part included."
         actions={
@@ -406,7 +411,7 @@ function PapersSection({
       >
         Only a paper without marks can be removed.
         {remove.isError ? (
-          <span className="text-danger-700 mt-2 block">{problemText(remove.error)}</span>
+          <span className="mt-2 block text-danger">{problemText(remove.error)}</span>
         ) : null}
       </ConfirmDialog>
     </Card>
@@ -619,6 +624,7 @@ function MarksSection({ exam }: { exam: ExaminationDetail }) {
   return (
     <Card>
       <CardHeader
+        icon={ClipboardPen}
         title="Marks entry"
         description={`${exam.readiness.submitted} of ${exam.readiness.sheets} mark sheets submitted. Open a sheet to review, correct or reopen it.`}
       />
@@ -757,10 +763,25 @@ function ResultsSection({
               </Alert>
             )
           ) : null}
-          <div className="mb-4 grid gap-4 sm:grid-cols-4">
-            <StatCard label="Students" value={data.statistics.students} />
-            <StatCard label="Passed" value={data.statistics.passed} />
-            <StatCard label="Failed" value={data.statistics.failed} />
+          <StatGrid columns={4} className="mb-6">
+            <StatCard
+              label="Students"
+              value={data.statistics.students}
+              icon={UsersRound}
+              tone="brand"
+            />
+            <StatCard
+              label="Passed"
+              value={data.statistics.passed}
+              icon={CircleCheck}
+              tone="success"
+            />
+            <StatCard
+              label="Failed"
+              value={data.statistics.failed}
+              icon={CircleX}
+              tone={data.statistics.failed ? 'danger' : 'neutral'}
+            />
             <StatCard
               label="Pass rate"
               value={
@@ -768,10 +789,14 @@ function ResultsSection({
                   ? '–'
                   : `${formatMarks(data.statistics.pass_percentage)}%`
               }
+              icon={ChartColumn}
+              tone="accent"
             />
-          </div>
+          </StatGrid>
           <Card>
             <CardHeader
+              icon={Trophy}
+              tone={exam.status === 'published' ? 'success' : 'warning'}
               title={exam.status === 'published' ? 'Published results' : 'Provisional results'}
               description="Calculated by the server from the marks and the grading scheme."
             />
@@ -795,8 +820,7 @@ function ResultsSection({
                 {data.students.map((s) => (
                   <Tr key={s.student_id}>
                     <Td>
-                      <span className="font-medium text-ink">{s.full_name}</span>
-                      <span className="block text-xs text-ink-muted">{s.enrollment_no}</span>
+                      <PersonCell name={s.full_name} detail={s.enrollment_no} />
                     </Td>
                     <Td>
                       {s.division_code} · {s.roll_no}
@@ -804,7 +828,7 @@ function ResultsSection({
                     {s.subjects.map((sub) => (
                       <Td
                         key={sub.examination_subject_id}
-                        className={cx('text-right tabular-nums', !sub.passed && 'text-danger-700')}
+                        className={cx('text-right tabular-nums', !sub.passed && 'text-danger')}
                       >
                         {sub.absent ? 'AB' : formatMarks(sub.total)}
                       </Td>
@@ -840,7 +864,7 @@ function ResultsSection({
             who receives notifications gets a personal message. After publishing, marks can only be
             corrected with a reason, and families are told of the revision.
             {publish.isError ? (
-              <span className="text-danger-700 mt-2 block">{problemText(publish.error)}</span>
+              <span className="mt-2 block text-danger">{problemText(publish.error)}</span>
             ) : null}
           </ConfirmDialog>
         </>
@@ -858,6 +882,8 @@ function HistorySection({ exam }: { exam: ExaminationDetail }) {
   return (
     <Card>
       <CardHeader
+        icon={History}
+        tone="info"
         title="Publication history"
         description="Every publication and revision, kept permanently."
       />

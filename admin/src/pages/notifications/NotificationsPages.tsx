@@ -8,7 +8,7 @@ import type {
 } from '@educonnect/api-client';
 import { ApiClientError } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
-import { DownloadButton, formatDate, formatDateTime } from '@educonnect/screens';
+import { DownloadButton, formatDate, formatDateTime, titleCase } from '@educonnect/screens';
 import {
   Alert,
   Badge,
@@ -20,6 +20,7 @@ import {
   EmptyState,
   SelectField,
   StatCard,
+  StatGrid,
   StatusPage,
   Table,
   Td,
@@ -28,6 +29,8 @@ import {
   Tr,
   buttonStyles,
   useToast,
+  TickBox,
+  EmailText,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -40,6 +43,13 @@ import {
   Send,
   Settings,
   UserX,
+  Zap,
+  CalendarDays,
+  CircleSlash,
+  Server,
+  Mail,
+  ScrollText,
+  LayoutTemplate,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
@@ -75,9 +85,11 @@ export function NotificationsNav() {
   return (
     <div className="flex flex-wrap gap-2">
       <Link to="/notifications/log" className={buttonStyles({ variant: 'secondary' })}>
+        <ScrollText className="size-4" aria-hidden />
         Delivery log
       </Link>
       <Link to="/notifications/templates" className={buttonStyles({ variant: 'secondary' })}>
+        <LayoutTemplate className="size-4" aria-hidden />
         Templates
       </Link>
       <Link to="/notifications/settings" className={buttonStyles({ variant: 'secondary' })}>
@@ -108,7 +120,7 @@ export function NotificationDashboardPage() {
         actions={<NotificationsNav />}
       />
       <Card className="mb-6">
-        <CardBody className="flex flex-wrap items-end gap-3">
+        <CardBody className="flex flex-wrap items-end gap-3 max-sm:[&>*]:w-full">
           <TextField
             label="From"
             type="date"
@@ -123,7 +135,7 @@ export function NotificationDashboardPage() {
             min={range.from}
             onChange={(e) => e.target.value && setRange((r) => ({ ...r, to: e.target.value }))}
           />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 sm:ml-auto">
             <DownloadButton
               label="Export CSV"
               size="md"
@@ -239,12 +251,13 @@ function Dashboard({ data }: { data: NotificationStats }) {
         </Alert>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <StatGrid columns={5}>
         <StatCard
           label="Total messages"
           value={formatNumber(d.total)}
           hint={`${formatNumber(data.notifications.total)} notifications`}
           icon={BellRing}
+          tone="brand"
           to={`/notifications/log?from=${data.range.from}&to=${data.range.to}`}
         />
         <StatCard
@@ -268,7 +281,7 @@ function Dashboard({ data }: { data: NotificationStats }) {
           value={formatNumber(d.failed)}
           hint={`${formatNumber(d.dead)} gave up after retries`}
           icon={CircleAlert}
-          tone="danger"
+          tone={d.failed ? 'danger' : 'neutral'}
           to={logLink('failed')}
         />
         <StatCard
@@ -276,13 +289,15 @@ function Dashboard({ data }: { data: NotificationStats }) {
           value={formatNumber(d.pending)}
           hint={`${formatNumber(data.notifications.awaiting_planning)} not yet planned`}
           icon={Clock}
-          tone="warning"
+          tone={d.pending ? 'warning' : 'neutral'}
           to={logLink('pending')}
         />
-      </div>
+      </StatGrid>
 
       <Card>
         <CardHeader
+          icon={Send}
+          tone="info"
           title="By channel"
           description="In-app notices are always shown in the portal and are not counted here. Mobile push repeats them on phones signed in to the EduConnect app."
         />
@@ -299,7 +314,7 @@ function Dashboard({ data }: { data: NotificationStats }) {
       </Card>
 
       <Card>
-        <CardHeader title="By trigger" />
+        <CardHeader icon={Zap} tone="accent" title="By trigger" />
         {data.by_trigger.length === 0 ? (
           <EmptyState title="No messages in this period" />
         ) : (
@@ -318,6 +333,7 @@ function Dashboard({ data }: { data: NotificationStats }) {
 
       <Card>
         <CardHeader
+          icon={CalendarDays}
           title="Day by day"
           description="Days without messages are left out. Export the report for every day."
         />
@@ -367,6 +383,8 @@ function Dashboard({ data }: { data: NotificationStats }) {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader
+            icon={CircleSlash}
+            tone="warning"
             title="Why messages were not sent"
             description="Consent, preferences, quiet hours and missing contacts."
           />
@@ -404,6 +422,7 @@ export function ProvidersCard({ providers }: { providers: NotificationStats['pro
   return (
     <Card>
       <CardHeader
+        icon={Server}
         title="Providers"
         description="Configured on the server. Keys are never shown in the browser."
       />
@@ -621,8 +640,7 @@ export function DeliveryLogPage() {
               <thead>
                 <tr>
                   <Th className="w-10">
-                    <input
-                      type="checkbox"
+                    <TickBox
                       aria-label="Select every failed message on this page"
                       disabled={retryable.length === 0}
                       checked={
@@ -646,8 +664,7 @@ export function DeliveryLogPage() {
                   <Tr key={row.id}>
                     <Td>
                       {row.can_retry ? (
-                        <input
-                          type="checkbox"
+                        <TickBox
                           aria-label={`Select the message to ${row.recipient_name ?? 'recipient'}`}
                           checked={selected.includes(row.id)}
                           onChange={(e) =>
@@ -659,11 +676,11 @@ export function DeliveryLogPage() {
                       ) : null}
                     </Td>
                     <Td className="whitespace-nowrap">{formatDateTime(row.created_at)}</Td>
-                    <Td>
+                    <Td className="@min-[36rem]/table:min-w-40">
                       <p className="font-medium text-ink">{row.recipient_name ?? '–'}</p>
                       <p className="text-xs text-ink-muted">
                         {RECIPIENT_LABEL[row.recipient_kind] ?? row.recipient_kind}
-                        {row.destination ? ` · ${row.destination}` : ''}
+                        {row.destination ? <EmailText text={` · ${row.destination}`} /> : null}
                       </p>
                       {row.student_name ? (
                         <p className="text-xs text-ink-muted">
@@ -749,6 +766,7 @@ export function DeliveryDetailPage() {
   return (
     <>
       <AdminHeader
+        hero
         crumbs={[
           { label: 'Notifications', to: '/notifications' },
           { label: 'Delivery log', to: '/notifications/log' },
@@ -806,7 +824,12 @@ function DeliveryView({ data }: { data: DeliveryDetail }) {
       ) : null}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Delivery" actions={<StatusBadge row={data} />} />
+          <CardHeader
+            icon={Send}
+            tone="info"
+            title="Delivery"
+            actions={<StatusBadge row={data} />}
+          />
           <CardBody className="py-1">
             <DescriptionList
               items={[
@@ -835,7 +858,7 @@ function DeliveryView({ data }: { data: DeliveryDetail }) {
                     '–'
                   ),
                 },
-                { label: 'Priority', value: data.priority },
+                { label: 'Priority', value: titleCase(data.priority) },
                 { label: 'Tries', value: `${data.attempt_count} of ${data.max_attempts}` },
                 { label: 'Created', value: formatDateTime(data.created_at) },
                 { label: 'Accepted by provider', value: formatDateTime(data.accepted_at, '–') },
@@ -847,7 +870,7 @@ function DeliveryView({ data }: { data: DeliveryDetail }) {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Provider" />
+          <CardHeader icon={Server} title="Provider" />
           <CardBody className="py-1">
             <DescriptionList
               items={[
@@ -881,7 +904,7 @@ function DeliveryView({ data }: { data: DeliveryDetail }) {
       </div>
 
       <Card>
-        <CardHeader title="Message" />
+        <CardHeader icon={Mail} tone="accent" title="Message" />
         <CardBody>
           {data.channel === 'email' ? (
             <>
@@ -907,6 +930,8 @@ function DeliveryView({ data }: { data: DeliveryDetail }) {
 
       <Card>
         <CardHeader
+          icon={RotateCcw}
+          tone="warning"
           title="Attempts"
           description="Each request to the provider. Accepted does not mean delivered."
         />
@@ -930,7 +955,7 @@ function DeliveryView({ data }: { data: DeliveryDetail }) {
                   <Td>{a.attempt_no}</Td>
                   <Td className="whitespace-nowrap">{formatDateTime(a.created_at)}</Td>
                   <Td>
-                    {a.status}
+                    {titleCase(a.status)}
                     {a.retryable ? (
                       <span className="text-xs text-ink-muted"> · will retry</span>
                     ) : null}
@@ -955,6 +980,8 @@ function DeliveryView({ data }: { data: DeliveryDetail }) {
 
       <Card>
         <CardHeader
+          icon={MailCheck}
+          tone="success"
           title="Delivery reports"
           description="Status updates the provider sent to the webhook."
         />

@@ -1,7 +1,6 @@
 import type { ReportFormat, ReportTable } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import {
-  Alert,
   Button,
   Card,
   CardBody,
@@ -16,12 +15,13 @@ import {
   Tr,
   cx,
   useToast,
+  ErrorState,
 } from '@educonnect/ui';
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { FileDown, FileSpreadsheet, Search } from 'lucide-react';
+import { FileDown, FileSpreadsheet, Search, ChartColumn } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import { AdminHeader, QueryBlock } from '../../components/ListParts';
+import { useSearchParams } from 'react-router';
+import { AdminHeader, QueryBlock, LinkTabs } from '../../components/ListParts';
 import { problemText } from '../../lib/admin';
 import {
   attendanceKeys,
@@ -69,25 +69,8 @@ export function AttendanceReportsPage() {
         title="Attendance reports"
         description="Daily, monthly, subject-wise and per-student attendance, calculated from the marked records."
       />
-      <nav aria-label="Report type" className="mb-4 flex flex-wrap gap-1 border-b border-line">
-        {TABS.map((t) => (
-          <Link
-            key={t.id}
-            to={`?tab=${t.id}`}
-            replace
-            aria-current={tab === t.id ? 'page' : undefined}
-            className={cx(
-              '-mb-px border-b-2 px-4 py-2 text-sm font-medium',
-              tab === t.id
-                ? 'border-brand-700 text-brand-800'
-                : 'border-transparent text-ink-muted hover:text-ink',
-            )}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
-      <QueryBlock query={options} label="your classes">
+      <LinkTabs label="Report type" tabs={TABS} current={tab} />
+      <QueryBlock query={options} label="list of your classes">
         {(o) => {
           const divisions: Choice[] = [];
           for (const c of o.classes) {
@@ -170,7 +153,9 @@ type Setter = (changes: Record<string, string>) => void;
 function Filters({ children }: { children: ReactNode }) {
   return (
     <Card className="mb-6">
-      <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{children}</CardBody>
+      <CardBody className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        {children}
+      </CardBody>
     </Card>
   );
 }
@@ -397,7 +382,11 @@ function StudentReport(props: {
             results.isPending ? (
               <p className="text-sm text-ink-muted">Searching…</p>
             ) : results.isError ? (
-              <Alert tone="danger">{problemText(results.error)}</Alert>
+              <ErrorState
+                compact
+                message={problemText(results.error)}
+                onRetry={() => void results.refetch()}
+              />
             ) : results.data.items.length === 0 ? (
               <p className="text-sm text-ink-muted">No students match “{search}”.</p>
             ) : (
@@ -405,7 +394,7 @@ function StudentReport(props: {
                 {results.data.items.map((s) => (
                   <li key={s.id}>
                     <Button
-                      variant={s.id === props.student ? 'primary' : 'secondary'}
+                      variant={s.id === props.student ? 'tonal' : 'secondary'}
                       size="sm"
                       aria-pressed={s.id === props.student}
                       onClick={() => props.set({ student: s.id, semester: '' })}
@@ -494,15 +483,18 @@ function ReportView({
   }
   if (report.isError) {
     return (
-      <Alert tone="danger" title="The report could not be loaded">
-        {problemText(report.error)}
-      </Alert>
+      <ErrorState
+        title="The report could not be loaded"
+        message={problemText(report.error)}
+        onRetry={() => void report.refetch()}
+      />
     );
   }
   const table = report.data.table;
   return (
     <Card>
       <CardHeader
+        icon={ChartColumn}
         title={table.title}
         description={
           <span className="grid gap-0.5">
@@ -512,7 +504,7 @@ function ReportView({
           </span>
         }
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
               size="sm"

@@ -26,6 +26,7 @@ import {
   EmptyState,
   SelectField,
   StatCard,
+  StatGrid,
   Table,
   Td,
   TextAreaField,
@@ -33,6 +34,7 @@ import {
   Th,
   Tr,
   useToast,
+  buttonStyles,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -47,11 +49,27 @@ import {
   Trash2,
   Users,
   XCircle,
+  ListChecks,
+  UsersRound,
+  Inbox,
+  MessageSquareText,
+  FolderOpen,
+  History,
+  Layers,
+  Clock,
+  CircleDashed,
+  CalendarClock,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { FormModal } from '../../components/FormModal';
-import { AdminHeader, ListToolbar, PagedBody, QueryBlock } from '../../components/ListParts';
+import {
+  AdminHeader,
+  ListToolbar,
+  PagedBody,
+  QueryBlock,
+  PersonCell,
+} from '../../components/ListParts';
 import { PAGE_SIZE, fieldErrorsOf, problemText, useListState } from '../../lib/admin';
 import {
   ASSIGNMENT_STATUS_LABEL,
@@ -132,7 +150,11 @@ export function FormDetailPage() {
     queryFn: ({ signal }) => api.forms.get(formId, signal),
   });
   return (
-    <QueryBlock query={form} label="form">
+    <QueryBlock
+      query={form}
+      label="form"
+      page={{ title: 'Form', crumbs: [{ label: 'Forms', to: '/forms' }] }}
+    >
       {(data) => <FormView form={data} />}
     </QueryBlock>
   );
@@ -228,6 +250,7 @@ function FormView({ form }: { form: FormDetail }) {
   return (
     <>
       <AdminHeader
+        hero
         crumbs={[{ label: 'Forms', to: '/forms' }, { label: form.title }]}
         title={
           <span className="flex flex-wrap items-center gap-3">
@@ -256,7 +279,7 @@ function FormView({ form }: { form: FormDetail }) {
               {form.status !== 'archived' ? (
                 <Link
                   to={`/forms/${form.id}/edit`}
-                  className="inline-flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-subtle"
+                  className={buttonStyles({ variant: 'secondary' })}
                 >
                   <Pencil className="size-4" aria-hidden />
                   Edit
@@ -272,13 +295,28 @@ function FormView({ form }: { form: FormDetail }) {
       ) : null}
 
       {form.status !== 'draft' ? (
-        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <StatCard label="Assigned" value={c.total} />
-          <StatCard label="Waiting for review" value={c.submitted} />
-          <StatCard label="Not complete" value={c.pending + c.resubmission_requested} />
-          <StatCard label="Approved" value={c.approved} />
-          <StatCard label="Submitted late" value={c.late} />
-        </div>
+        <StatGrid columns={5} className="mb-6">
+          <StatCard label="Assigned" value={c.total} icon={UsersRound} tone="brand" />
+          <StatCard
+            label="Waiting for review"
+            value={c.submitted}
+            icon={Clock}
+            tone={c.submitted ? 'warning' : 'neutral'}
+          />
+          <StatCard
+            label="Not complete"
+            value={c.pending + c.resubmission_requested}
+            icon={CircleDashed}
+            tone="accent"
+          />
+          <StatCard label="Approved" value={c.approved} icon={CheckCircle2} tone="success" />
+          <StatCard
+            label="Submitted late"
+            value={c.late}
+            icon={CalendarClock}
+            tone={c.late ? 'danger' : 'neutral'}
+          />
+        </StatGrid>
       ) : (
         <Alert tone="info" title="This form is a draft" className="mb-6">
           Nobody can see it yet. Check the questions and the groups, then publish it.
@@ -291,7 +329,7 @@ function FormView({ form }: { form: FormDetail }) {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Questions and documents" />
+          <CardHeader icon={ListChecks} title="Questions and documents" />
           <CardBody>
             {form.fields.length === 0 && form.required_documents.length === 0 ? (
               <p className="text-sm text-ink-muted">None yet.</p>
@@ -314,7 +352,7 @@ function FormView({ form }: { form: FormDetail }) {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Groups and messages" />
+          <CardHeader icon={UsersRound} tone="info" title="Groups and messages" />
           <CardBody className="flex flex-col gap-3 text-sm">
             {form.can_manage ? (
               <div className="flex flex-wrap gap-2">
@@ -342,8 +380,8 @@ function FormView({ form }: { form: FormDetail }) {
               <p className="text-ink-muted">No messages sent yet.</p>
             )}
             <p className="text-xs text-ink-muted">
-              Messages are queued for students and parents; delivery by SMS, email or app arrives
-              with the notification phase.
+              Messages go to students and parents through the channels turned on under
+              Notifications.
             </p>
           </CardBody>
         </Card>
@@ -392,9 +430,11 @@ function Submissions({
   return (
     <Card>
       <CardHeader
+        icon={Inbox}
+        tone="accent"
         title="Submissions"
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
               variant="secondary"
@@ -471,12 +511,10 @@ function Submissions({
               {items.map((row) => (
                 <Tr key={row.id}>
                   <Td>
-                    <span className="font-medium">{row.student_name}</span>
-                    <p className="text-xs text-ink-muted">
-                      {row.enrollment_no}
-                      {row.division_code ? ` · ${row.division_code}` : ''}
-                      {row.roll_no ? ` · roll ${row.roll_no}` : ''}
-                    </p>
+                    <PersonCell
+                      name={row.student_name}
+                      detail={`${row.enrollment_no}${row.division_code ? ` · ${row.division_code}` : ''}${row.roll_no ? ` · roll ${row.roll_no}` : ''}`}
+                    />
                   </Td>
                   <Td>
                     <span className="flex flex-wrap gap-1">
@@ -529,7 +567,11 @@ export function SubmissionReviewPage() {
     queryFn: ({ signal }) => api.forms.assignment(assignmentId, signal),
   });
   return (
-    <QueryBlock query={detail} label="submission">
+    <QueryBlock
+      query={detail}
+      label="submission"
+      page={{ title: 'Submission', crumbs: [{ label: 'Forms', to: '/forms' }] }}
+    >
       {(data) => <SubmissionView detail={data} />}
     </QueryBlock>
   );
@@ -591,6 +633,7 @@ function SubmissionView({ detail }: { detail: FormAssignmentDetail }) {
           { label: detail.form.title, to: `/forms/${detail.form_id}` },
           { label: detail.student.full_name },
         ]}
+        person={detail.student.full_name}
         title={
           <span className="flex flex-wrap items-center gap-3">
             {detail.student.full_name}
@@ -654,6 +697,7 @@ function SubmissionView({ detail }: { detail: FormAssignmentDetail }) {
         <div className="flex flex-col gap-6">
           <Card>
             <CardHeader
+              icon={MessageSquareText}
               title="Answers"
               description={
                 latest
@@ -691,6 +735,8 @@ function SubmissionView({ detail }: { detail: FormAssignmentDetail }) {
 
           <Card>
             <CardHeader
+              icon={FolderOpen}
+              tone="accent"
               title="Documents"
               description={
                 detail.can_review
@@ -738,14 +784,14 @@ function SubmissionView({ detail }: { detail: FormAssignmentDetail }) {
         </div>
         <div className="flex flex-col gap-6">
           <Card>
-            <CardHeader title="History" />
+            <CardHeader icon={History} tone="info" title="History" />
             <CardBody>
               <SubmissionTimeline events={detail.events} />
             </CardBody>
           </Card>
           {detail.versions.length > 1 ? (
             <Card>
-              <CardHeader title="Versions" />
+              <CardHeader icon={Layers} title="Versions" />
               <CardBody>
                 <ul className="flex flex-col gap-2 text-sm">
                   {detail.versions.map((v) => (

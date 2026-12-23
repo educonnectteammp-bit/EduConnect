@@ -121,7 +121,10 @@ describe('queries', () => {
       '/queries/q-1',
     );
     expect(within(table).getByText(/Father of Neha Patil/)).toBeInTheDocument();
-    expect(screen.getByText('1 not assigned')).toBeInTheDocument();
+    // The count card; the "Not assigned" filter option has the same words.
+    expect(
+      screen.getByText('Not assigned', { selector: ':not(option)' }).closest('div'),
+    ).toHaveTextContent(/Not assigned\s*1/);
     expect(requestsMade(fetch)).toContain(
       'GET /api/v1/staff/queries?status=active&page=1&page_size=25',
     );
@@ -186,7 +189,7 @@ describe('queries', () => {
     expect(await screen.findByText('Neha was unwell last week.')).toBeInTheDocument();
     expect(screen.getByText(/\+919800000001/)).toBeInTheDocument();
     // Teachers and administrators can both be chosen.
-    await screen.findByRole('option', { name: 'Ravi Deshmukh (teacher T-001)' });
+    await screen.findByRole('option', { name: 'Ravi Deshmukh (T-001)' });
     expect(
       screen.getByRole('option', { name: 'Asha Kulkarni (administrator)' }),
     ).toBeInTheDocument();

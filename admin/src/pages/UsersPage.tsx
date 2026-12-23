@@ -13,9 +13,8 @@ import {
   Button,
   Card,
   ConfirmDialog,
-  ContentSkeleton,
+  TableSkeleton,
   EmptyState,
-  PageHeader,
   Pagination,
   SelectField,
   Table,
@@ -23,11 +22,13 @@ import {
   TextField,
   Th,
   Tr,
+  ErrorState,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, UserCog } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { UserCog } from 'lucide-react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { AdminHeader, ListToolbar, PersonCell } from '../components/ListParts';
 
 const PAGE_SIZE = 25;
 const ADMIN_ROLES: Role[] = ['SUPER_ADMIN', 'COLLEGE_ADMIN'];
@@ -43,7 +44,6 @@ export function UsersPage() {
   const role = (params.get('role') ?? '') as Role | '';
   const status = params.get('status') ?? '';
   const page = Math.max(1, Number(params.get('page')) || 1);
-  const [draft, setDraft] = useState(q);
   const [pending, setPending] = useState<Pending>(null);
   const [reason, setReason] = useState('');
   const [result, setResult] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
@@ -97,11 +97,6 @@ export function UsersPage() {
     setParams(next);
   }
 
-  function onSearch(event: FormEvent) {
-    event.preventDefault();
-    setFilter('q', draft.trim());
-  }
-
   /** Why the current user cannot change this account (null when they can). */
   function lockedReason(target: UserSummary): string | null {
     if (target.id === me?.id) return 'This is you';
@@ -115,7 +110,8 @@ export function UsersPage() {
 
   return (
     <>
-      <PageHeader
+      <AdminHeader
+        crumbs={[{ label: 'System' }, { label: 'Users' }]}
         title="Users"
         description={
           isSuper
@@ -131,27 +127,14 @@ export function UsersPage() {
       ) : null}
 
       <Card>
-        <div className="flex flex-wrap items-end gap-3 border-b border-line p-4">
-          <form role="search" onSubmit={onSearch} className="flex min-w-64 flex-1 items-end gap-3">
-            <TextField
-              label="Search users"
-              type="search"
-              placeholder="Name or email"
-              className="flex-1"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <Button
-              type="submit"
-              variant="secondary"
-              leadingIcon={<Search className="size-4" aria-hidden />}
-            >
-              Search
-            </Button>
-          </form>
+        <ListToolbar
+          label="Search users"
+          placeholder="Name or email"
+          value={q}
+          onSearch={(value) => setFilter('q', value.trim())}
+        >
           <SelectField
             label="Role"
-            className="w-48"
             value={role}
             onChange={(event) => setFilter('role', event.target.value)}
             options={[
@@ -164,7 +147,6 @@ export function UsersPage() {
           />
           <SelectField
             label="Status"
-            className="w-40"
             value={status}
             onChange={(event) => setFilter('status', event.target.value)}
             options={[
@@ -174,23 +156,17 @@ export function UsersPage() {
               { value: 'disabled', label: 'Deactivated' },
             ]}
           />
-        </div>
+        </ListToolbar>
 
         {users.isPending ? (
-          <ContentSkeleton label="Loading users" />
+          <TableSkeleton rows={6} columns={4} label="Loading users" />
         ) : users.isError ? (
           <div className="p-4">
-            <Alert
-              tone="danger"
+            <ErrorState
               title="Users could not be loaded"
-              action={
-                <Button variant="secondary" size="sm" onClick={() => void users.refetch()}>
-                  Try again
-                </Button>
-              }
-            >
-              {errorMessage(users.error)}
-            </Alert>
+              message={errorMessage(users.error)}
+              onRetry={() => void users.refetch()}
+            />
           </div>
         ) : users.data.total === 0 ? (
           <EmptyState
@@ -201,7 +177,6 @@ export function UsersPage() {
                 <Button
                   variant="secondary"
                   onClick={() => {
-                    setDraft('');
                     setParams(new URLSearchParams());
                   }}
                 >
@@ -216,8 +191,7 @@ export function UsersPage() {
               <thead>
                 <tr>
                   <Th>Name</Th>
-                  <Th>Role</Th>
-                  {isSuper ? <Th>Institution</Th> : null}
+                  <Th>{isSuper ? 'Role and college' : 'Role'}</Th>
                   <Th>Status</Th>
                   <Th>Last sign-in</Th>
                   {canManage ? (
@@ -233,11 +207,16 @@ export function UsersPage() {
                   return (
                     <Tr key={account.id}>
                       <Td>
-                        <p className="font-medium text-ink">{account.full_name}</p>
-                        <p className="text-xs text-ink-muted">{account.email}</p>
+                        <PersonCell name={account.full_name} detail={account.email} />
                       </Td>
-                      <Td>{roleLabel(account.role)}</Td>
-                      {isSuper ? <Td>{account.institution_name ?? 'All institutions'}</Td> : null}
+                      <Td>
+                        {roleLabel(account.role)}
+                        {isSuper ? (
+                          <p className="text-xs text-ink-muted">
+                            {account.institution_name ?? 'All colleges'}
+                          </p>
+                        ) : null}
+                      </Td>
                       <Td>
                         <Badge tone={statusTone(account.status)} dot>
                           {account.status === 'disabled'

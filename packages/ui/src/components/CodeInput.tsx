@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { cx } from '../utils/cx';
+import { fieldStyles } from './fieldStyles';
 
 export interface CodeInputProps {
   /** The digits typed so far (up to `length`). */
@@ -100,10 +100,10 @@ export function CodeInput({
               setAt(index, typed);
               if (typed) focus(index + 1);
             }}
-            className={cx(
-              'h-12 w-full min-w-0 rounded-control border bg-surface text-center text-lg font-semibold text-ink',
-              error ? 'border-danger' : 'border-line-strong focus:border-brand-600',
-            )}
+            className={fieldStyles({
+              invalid: Boolean(error),
+              className: 'h-13 min-w-0 text-center text-lg font-semibold sm:text-lg',
+            })}
           />
         ))}
       </div>

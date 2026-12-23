@@ -12,17 +12,23 @@ export const CheckboxField = forwardRef<HTMLInputElement, CheckboxFieldProps>(
     const autoId = useId();
     const inputId = id ?? autoId;
     return (
-      <div className={cx('flex items-start gap-3', className)}>
+      <div className={cx('flex items-start gap-3 pointer-coarse:min-h-11', className)}>
         <input
           ref={ref}
           id={inputId}
           type="checkbox"
           aria-describedby={hint ? `${inputId}-hint` : undefined}
-          className="mt-0.5 size-4 shrink-0 rounded border-line-strong accent-primary"
+          className="mt-0.5 size-5 shrink-0 rounded border-line-strong accent-brand-solid pointer-coarse:mt-2.5 pointer-coarse:size-6"
           {...rest}
         />
         <div className="min-w-0">
-          <label htmlFor={inputId} className="text-sm font-medium text-ink">
+          <label
+            htmlFor={inputId}
+            className={cx(
+              'text-sm font-medium text-ink pointer-coarse:block pointer-coarse:pt-3',
+              hint ? 'pointer-coarse:pb-1' : 'pointer-coarse:pb-3',
+            )}
+          >
             {label}
           </label>
           {hint ? (

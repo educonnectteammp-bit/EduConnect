@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
 /**
@@ -22,6 +24,11 @@ export const STAFF = 'http://localhost:5183';
 export const PORTAL = 'http://localhost:5184';
 const python =
   process.platform === 'win32' ? String.raw`.venv\Scripts\python.exe` : '.venv/bin/python';
+
+// The API prints the codes and links it would email; the tests read them from this file
+// (git-ignored, written again on each run).
+const authFolder = fileURLToPath(new URL('./.auth/', import.meta.url));
+mkdirSync(authFolder, { recursive: true });
 
 function app(workspace: 'admin' | 'portal', url: string) {
   const port = new URL(url).port;
@@ -59,7 +66,7 @@ export default defineConfig({
     {
       command:
         `${python} -m tasks.local_demo --port 5066 --server ${server} ` +
-        `--staff-url ${STAFF} --portal-url ${PORTAL}`,
+        `--staff-url ${STAFF} --portal-url ${PORTAL} > ../e2e/.auth/api.log 2>&1`,
       cwd: '../backend',
       // EduConnect AI is "set up" with a placeholder that points nowhere, so the journeys
       // never call Groq (they ask only what the backend answers itself) and never use a
@@ -72,7 +79,6 @@ export default defineConfig({
       url: `${API}/api/v1/health`,
       reuseExistingServer: false,
       timeout: 180_000,
-      stdout: 'pipe',
     },
     app('admin', STAFF),
     app('portal', PORTAL),

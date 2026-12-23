@@ -28,7 +28,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { DuplicateWarning } from '../components/DuplicateWarning';
 import { FormModal } from '../components/FormModal';
-import { AdminHeader, ListToolbar, PagedBody } from '../components/ListParts';
+import { AdminHeader, ListToolbar, PagedBody, PersonCell } from '../components/ListParts';
 import {
   blankToNull,
   duplicateMatches,
@@ -71,7 +71,7 @@ export function StudentsPage() {
   return (
     <>
       <AdminHeader
-        crumbs={[{ label: 'Students' }]}
+        crumbs={[{ label: 'People' }, { label: 'Students' }]}
         title="Students"
         description={
           hasRole('TEACHER')
@@ -152,7 +152,7 @@ export function StudentsPage() {
               }
               action={
                 canManage ? (
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button onClick={() => setCreating(true)}>Add student</Button>
                     <Link to="/students/import" className={buttonStyles({ variant: 'secondary' })}>
                       Import students
@@ -188,15 +188,11 @@ export function StudentsPage() {
                 {items.map((student) => (
                   <Tr key={student.id}>
                     <Td>
-                      <Link
+                      <PersonCell
+                        name={student.full_name}
                         to={`/students/${student.id}`}
-                        className="font-medium text-ink hover:text-brand-700 hover:underline"
-                      >
-                        {student.full_name}
-                      </Link>
-                      {student.email ? (
-                        <p className="text-xs text-ink-muted">{student.email}</p>
-                      ) : null}
+                        detail={student.email}
+                      />
                     </Td>
                     <Td className="tabular-nums">{student.enrollment_no}</Td>
                     <Td>{student.course_name}</Td>

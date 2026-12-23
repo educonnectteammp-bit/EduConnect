@@ -1,12 +1,7 @@
 import { useServiceChecks } from '@educonnect/api-client/react';
-import {
-  Card,
-  CardBody,
-  CardHeader,
-  DescriptionList,
-  PageHeader,
-  ServiceStatusPanel,
-} from '@educonnect/ui';
+import { Card, CardBody, CardHeader, DescriptionList, ServiceStatusPanel } from '@educonnect/ui';
+import { Cable } from 'lucide-react';
+import { AdminHeader } from '../components/ListParts';
 import { api } from '../lib/api';
 import { env } from '../lib/env';
 
@@ -16,7 +11,8 @@ export function SystemStatusPage() {
 
   return (
     <>
-      <PageHeader
+      <AdminHeader
+        crumbs={[{ label: 'System' }, { label: 'System status' }]}
         title="System status"
         description="Health of the services EduConnect depends on. Checks refresh every minute."
       />
@@ -29,7 +25,12 @@ export function SystemStatusPage() {
           onRefresh={status.refresh}
         />
         <Card>
-          <CardHeader title="Connection" description="Where this dashboard sends its requests." />
+          <CardHeader
+            icon={Cable}
+            tone="info"
+            title="Connection"
+            description="Where this dashboard sends its requests."
+          />
           <CardBody className="py-1">
             <DescriptionList
               items={[

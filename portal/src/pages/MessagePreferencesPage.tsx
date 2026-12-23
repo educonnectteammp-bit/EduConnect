@@ -3,7 +3,6 @@ import { errorMessage, formatDateTime } from '@educonnect/screens';
 import {
   Alert,
   Badge,
-  Breadcrumbs,
   Button,
   Card,
   CardBody,
@@ -12,12 +11,12 @@ import {
   ContentSkeleton,
   ErrorState,
   Modal,
-  PageHeader,
   useToast,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageCircle, MessageCircleOff } from 'lucide-react';
+import { Inbox, Mail, MessageCircle, MessageCircleOff } from 'lucide-react';
 import { useState } from 'react';
+import { PortalHeader } from '../components/PortalHeader';
 import { api } from '../lib/api';
 
 const KEY = ['me', 'notification-preferences'] as const;
@@ -40,8 +39,8 @@ export function MessagePreferencesPage() {
   });
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Message settings' }]} />
-      <PageHeader
+      <PortalHeader
+        crumbs={[{ label: 'Message settings' }]}
         title="Message settings"
         description="Choose which messages the college sends you by email and WhatsApp. Notices in this portal are always shown."
       />
@@ -85,9 +84,11 @@ function Preferences({ data }: { data: CommunicationPreferences }) {
   const wa = data.whatsapp;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid items-start gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader
+          icon={Mail}
+          tone="info"
           title="Email"
           description={
             data.email.address
@@ -130,6 +131,8 @@ function Preferences({ data }: { data: CommunicationPreferences }) {
       {wa ? (
         <Card>
           <CardHeader
+            icon={MessageCircle}
+            tone="success"
             title="WhatsApp"
             description={
               wa.number
@@ -137,7 +140,7 @@ function Preferences({ data }: { data: CommunicationPreferences }) {
                 : 'The college has no mobile number for you.'
             }
             actions={
-              <Badge tone={wa.consent.given ? 'success' : 'neutral'}>
+              <Badge tone={wa.consent.given ? 'success' : 'neutral'} dot>
                 {wa.consent.given ? 'On' : 'Off'}
               </Badge>
             }
@@ -175,6 +178,7 @@ function Preferences({ data }: { data: CommunicationPreferences }) {
                 <div>
                   <Button
                     variant="secondary"
+                    className="max-[22rem]:w-full max-[22rem]:px-2.5"
                     leadingIcon={<MessageCircleOff className="size-4" aria-hidden />}
                     onClick={() => setConfirming('out')}
                   >
@@ -206,7 +210,7 @@ function Preferences({ data }: { data: CommunicationPreferences }) {
       ) : null}
 
       <Card>
-        <CardHeader title="In the portal" />
+        <CardHeader icon={Inbox} title="In the portal" />
         <CardBody>
           <p className="text-sm text-ink-muted">
             Every message is also kept under Notices in this portal. This cannot be turned off, so

@@ -14,6 +14,7 @@ import {
   eventWhen,
   formatDateTime,
   roleLabel,
+  FILE_ACCEPT,
 } from '@educonnect/screens';
 import {
   Alert,
@@ -27,6 +28,7 @@ import {
   EmptyState,
   SelectField,
   StatCard,
+  StatGrid,
   Table,
   Td,
   TextAreaField,
@@ -35,6 +37,11 @@ import {
   Tr,
   useToast,
   type Tone,
+  buttonStyles,
+  Avatar,
+  PanelEmpty,
+  PanelList,
+  PanelRow,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -47,6 +54,11 @@ import {
   Send,
   Trash2,
   Undo2,
+  FileText,
+  UsersRound,
+  Eye,
+  UserX,
+  ChartColumn,
 } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -56,7 +68,6 @@ import { TargetPicker, type PickedTarget } from '../../components/TargetPicker';
 import { PAGE_SIZE, fieldErrorsOf, problemText, useListState } from '../../lib/admin';
 import {
   AUDIENCE_LABEL,
-  FILE_ACCEPT,
   KIND_LABEL,
   PRIORITY_TONE,
   commsKeys,
@@ -107,10 +118,7 @@ export function AnnouncementsPage() {
         title="Announcements"
         description="Write announcements, college notices, examination schedules and events, choose who reads them, and publish now or later."
         actions={
-          <Link
-            to="/announcements/new"
-            className="inline-flex items-center gap-2 rounded-control bg-primary px-3 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover"
-          >
+          <Link to="/announcements/new" className={buttonStyles()}>
             <Plus className="size-4" aria-hidden />
             New announcement
           </Link>
@@ -173,7 +181,7 @@ export function AnnouncementsPage() {
                     <Td>
                       <Link
                         to={`/announcements/${a.id}`}
-                        className="font-medium text-brand-700 hover:underline"
+                        className="font-medium text-ink hover:text-brand-700 hover:underline"
                       >
                         {a.title}
                       </Link>
@@ -191,7 +199,9 @@ export function AnnouncementsPage() {
                           {STATUS_LABEL[a.display_status]}
                         </Badge>
                         {a.priority !== 'normal' ? (
-                          <Badge tone={PRIORITY_TONE[a.priority]}>{a.priority}</Badge>
+                          <Badge tone={PRIORITY_TONE[a.priority]} className="capitalize">
+                            {a.priority}
+                          </Badge>
                         ) : null}
                       </span>
                     </Td>
@@ -273,13 +283,27 @@ export function AnnouncementEditorPage() {
   });
   if (announcementId && !current.data) {
     return (
-      <QueryBlock query={current} label="announcement">
+      <QueryBlock
+        query={current}
+        label="announcement"
+        page={{
+          title: 'Edit announcement',
+          crumbs: [{ label: 'Announcements', to: '/announcements' }],
+        }}
+      >
         {() => null}
       </QueryBlock>
     );
   }
   return (
-    <QueryBlock query={options} label="announcement choices">
+    <QueryBlock
+      query={options}
+      label="announcement choices"
+      page={{
+        title: announcementId ? 'Edit announcement' : 'New announcement',
+        crumbs: [{ label: 'Announcements', to: '/announcements' }],
+      }}
+    >
       {(opts) => (
         <AnnouncementEditor key={announcementId ?? 'new'} options={opts} current={current.data} />
       )}
@@ -367,7 +391,7 @@ function AnnouncementEditor({
           </Alert>
         ) : null}
         <Card>
-          <CardHeader title="Content" />
+          <CardHeader icon={FileText} title="Content" />
           <CardBody className="flex flex-col gap-4">
             <div className="grid gap-4 md:grid-cols-3">
               <SelectField
@@ -474,7 +498,7 @@ function AnnouncementEditor({
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Readers" />
+          <CardHeader icon={UsersRound} tone="info" title="Readers" />
           <CardBody className="flex flex-col gap-4">
             {published ? (
               <div className="flex flex-wrap gap-2">
@@ -545,7 +569,11 @@ export function AnnouncementDetailPage() {
     queryFn: ({ signal }) => api.announcements.get(announcementId, signal),
   });
   return (
-    <QueryBlock query={detail} label="announcement">
+    <QueryBlock
+      query={detail}
+      label="announcement"
+      page={{ title: 'Announcement', crumbs: [{ label: 'Announcements', to: '/announcements' }] }}
+    >
       {(data) => <AnnouncementView announcement={data} />}
     </QueryBlock>
   );
@@ -626,6 +654,7 @@ function AnnouncementView({ announcement: a }: { announcement: AnnouncementDetai
   return (
     <>
       <AdminHeader
+        hero
         crumbs={[{ label: 'Announcements', to: '/announcements' }, { label: a.title }]}
         title={
           <span className="flex flex-wrap items-center gap-3">
@@ -667,7 +696,7 @@ function AnnouncementView({ announcement: a }: { announcement: AnnouncementDetai
             {editable ? (
               <Link
                 to={`/announcements/${a.id}/edit`}
-                className="inline-flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-subtle"
+                className={buttonStyles({ variant: 'secondary' })}
               >
                 <Pencil className="size-4" aria-hidden />
                 Edit
@@ -696,26 +725,32 @@ function AnnouncementView({ announcement: a }: { announcement: AnnouncementDetai
       />
 
       {a.status === 'published' ? (
-        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatGrid columns={4} className="mb-6">
           <StatCard
             label="People messaged"
             value={r.notified}
+            icon={Send}
+            tone="brand"
             hint={`${r.students} students · ${r.guardians} parents · ${r.staff} staff`}
           />
           <StatCard
             label="Without an account"
             value={r.without_account}
-            hint="Reached by SMS or email once delivery is set up"
+            icon={UserX}
+            tone={r.without_account ? 'warning' : 'neutral'}
+            hint="They can be reached by email or WhatsApp only"
           />
-          <StatCard label="Opened it" value={r.reads} />
+          <StatCard label="Opened it" value={r.reads} icon={Eye} tone="success" />
           <StatCard
             label="Read rate"
+            icon={ChartColumn}
+            tone="accent"
             value={
               r.with_account > 0 ? `${Math.round((r.reads_notified / r.with_account) * 100)}%` : '–'
             }
             hint="Of those messaged who can sign in"
           />
-        </div>
+        </StatGrid>
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
@@ -731,6 +766,8 @@ function AnnouncementView({ announcement: a }: { announcement: AnnouncementDetai
           />
           <Card>
             <CardHeader
+              icon={Paperclip}
+              tone="accent"
               title="Attachments"
               description="PDF, JPG or PNG; up to 5 files."
               actions={
@@ -779,7 +816,7 @@ function AnnouncementView({ announcement: a }: { announcement: AnnouncementDetai
         </div>
         <div className="flex flex-col gap-6">
           <Card>
-            <CardHeader title="Readers" />
+            <CardHeader icon={UsersRound} tone="info" title="Readers" />
             <CardBody className="flex flex-col gap-2 text-sm">
               <p>
                 {a.audiences.map((x) => AUDIENCE_LABEL[x] ?? x).join(', ') || 'Nobody chosen'} in:
@@ -799,32 +836,21 @@ function AnnouncementView({ announcement: a }: { announcement: AnnouncementDetai
           </Card>
           {a.status !== 'draft' && a.status !== 'scheduled' ? (
             <Card>
-              <CardHeader title="Recently read by" />
-              <CardBody>
-                {r.recent_readers.length === 0 ? (
-                  <p className="text-sm text-ink-muted">Nobody has opened it yet.</p>
-                ) : (
-                  <Table caption="Recent readers" fit>
-                    <thead>
-                      <tr>
-                        <Th>Name</Th>
-                        <Th>Read</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {r.recent_readers.map((reader, index) => (
-                        <Tr key={`${reader.full_name}-${index}`}>
-                          <Td>
-                            {reader.full_name}{' '}
-                            <span className="text-ink-muted">· {roleLabel(reader.role)}</span>
-                          </Td>
-                          <Td>{formatDateTime(reader.read_at)}</Td>
-                        </Tr>
-                      ))}
-                    </tbody>
-                  </Table>
-                )}
-              </CardBody>
+              <CardHeader icon={Eye} tone="success" title="Recently read by" />
+              {r.recent_readers.length === 0 ? (
+                <PanelEmpty>Nobody has opened it yet.</PanelEmpty>
+              ) : (
+                <PanelList>
+                  {r.recent_readers.map((reader, index) => (
+                    <PanelRow
+                      key={`${reader.full_name}-${index}`}
+                      leading={<Avatar name={reader.full_name} />}
+                      title={reader.full_name}
+                      detail={`${roleLabel(reader.role)} · ${formatDateTime(reader.read_at)}`}
+                    />
+                  ))}
+                </PanelList>
+              )}
             </Card>
           ) : null}
         </div>

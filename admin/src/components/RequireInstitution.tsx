@@ -1,5 +1,5 @@
 import { useAuth } from '@educonnect/api-client/react';
-import { EmptyState } from '@educonnect/ui';
+import { buttonStyles, StatusPage } from '@educonnect/ui';
 import { Building2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, Outlet } from 'react-router';
@@ -14,12 +14,13 @@ export function RequireInstitution({ children }: { children?: ReactNode }) {
   const scope = useInstitutionScope();
   if (hasRole('SUPER_ADMIN') && !scope) {
     return (
-      <EmptyState
-        icon={<Building2 className="size-5" aria-hidden />}
+      <StatusPage
+        icon={Building2}
+        tone="info"
         title="Choose a college first"
         description="As a platform administrator you manage one college at a time. Pick it with the college button in the top bar."
         action={
-          <Link to="/colleges" className="text-sm font-medium text-brand-700 hover:underline">
+          <Link to="/colleges" className={buttonStyles({ variant: 'secondary' })}>
             See all colleges
           </Link>
         }

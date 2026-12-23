@@ -5,6 +5,9 @@ import { Alert } from './Alert';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import { Card, CardBody, CardHeader } from './Card';
+import { EmailText } from './EmailText';
+import { StatCard } from './StatCard';
+import { TickBox } from './TickBox';
 
 describe('Button', () => {
   it('calls onClick and defaults to type="button"', async () => {
@@ -57,5 +60,44 @@ describe('Card', () => {
     );
     expect(screen.getByRole('heading', { name: 'Service status' })).toBeInTheDocument();
     expect(screen.getByText('All good')).toBeInTheDocument();
+  });
+});
+
+describe('EmailText', () => {
+  it('keeps the address whole for reading and copying, with a break allowed before the "@"', () => {
+    const { container } = render(<EmailText text="+91 98000 00001 · asha.patil@college.example" />);
+    expect(container).toHaveTextContent('+91 98000 00001 · asha.patil@college.example');
+    expect(container.querySelector('wbr')?.nextSibling).toHaveTextContent('@');
+  });
+
+  it('leaves other text and elements as they are', () => {
+    const { container, rerender } = render(<EmailText text="No email" />);
+    expect(container.innerHTML).toBe('No email');
+    rerender(<EmailText text={<b>Asha</b>} />);
+    expect(container.innerHTML).toBe('<b>Asha</b>');
+  });
+});
+
+describe('TickBox', () => {
+  it('is named by its aria-label and reacts to a tap beside the box', async () => {
+    const onChange = vi.fn();
+    render(<TickBox aria-label="Select Asha Patil" onChange={onChange} />);
+    const box = screen.getByRole('checkbox', { name: 'Select Asha Patil' });
+    await userEvent.click(box.parentElement as HTMLElement);
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(box).toBeChecked();
+  });
+});
+
+describe('StatCard', () => {
+  it('shows an amount in crores smaller than a short number, so it stays on one line', () => {
+    render(
+      <>
+        <StatCard label="Outstanding" value="₹2,46,80,000" />
+        <StatCard label="Students" value="312" />
+      </>,
+    );
+    expect(screen.getByText('₹2,46,80,000')).toHaveClass('text-base');
+    expect(screen.getByText('312')).toHaveClass('text-[1.375rem]');
   });
 });

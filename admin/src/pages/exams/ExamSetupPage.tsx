@@ -14,9 +14,11 @@ import {
   Th,
   Tr,
   useToast,
+  fieldStyles,
+  TickBox,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2, NotebookPen, Award } from 'lucide-react';
 import { useState } from 'react';
 import { FormModal } from '../../components/FormModal';
 import { AdminHeader, QueryBlock } from '../../components/ListParts';
@@ -50,6 +52,7 @@ function TypesCard() {
   return (
     <Card className="mb-6">
       <CardHeader
+        icon={NotebookPen}
         title="Examination types"
         description="Changing a type does not change papers already created."
         actions={
@@ -249,6 +252,8 @@ function SchemesCard() {
   return (
     <Card>
       <CardHeader
+        icon={Award}
+        tone="accent"
         title="Grading schemes"
         description="A student passes when every subject is passed and the percentage reaches a pass band. Bands lock once a result using them is published."
         actions={
@@ -338,7 +343,7 @@ function SchemesCard() {
       >
         No examination uses this scheme.
         {remove.isError ? (
-          <span className="text-danger-700 mt-2 block">{problemText(remove.error)}</span>
+          <span className="mt-2 block text-danger">{problemText(remove.error)}</span>
         ) : null}
       </ConfirmDialog>
     </Card>
@@ -459,9 +464,9 @@ function SchemeModal({ scheme, onClose }: { scheme: GradingScheme | null; onClos
           <Table caption="Grade bands">
             <thead>
               <tr>
-                <Th>Grade</Th>
-                <Th>From %</Th>
-                <Th>Grade point</Th>
+                <Th className="min-w-36">Grade</Th>
+                <Th className="min-w-28">From %</Th>
+                <Th className="min-w-28">Grade point</Th>
                 <Th>Pass</Th>
                 <Th>
                   <span className="sr-only">Remove</span>
@@ -474,7 +479,7 @@ function SchemeModal({ scheme, onClose }: { scheme: GradingScheme | null; onClos
                   <Td>
                     <input
                       aria-label={`Band ${i + 1} label`}
-                      className="w-32 rounded-control border border-line px-2 py-1"
+                      className={fieldStyles({ className: 'h-10 px-3' })}
                       value={b.label}
                       onChange={(e) => update(i, { label: e.target.value })}
                     />
@@ -483,7 +488,7 @@ function SchemeModal({ scheme, onClose }: { scheme: GradingScheme | null; onClos
                     <input
                       aria-label={`Band ${i + 1} minimum percentage`}
                       inputMode="decimal"
-                      className="w-20 rounded-control border border-line px-2 py-1 text-right"
+                      className={fieldStyles({ className: 'h-10 px-3 text-right' })}
                       value={b.min_percentage}
                       onChange={(e) => update(i, { min_percentage: e.target.value })}
                     />
@@ -492,14 +497,13 @@ function SchemeModal({ scheme, onClose }: { scheme: GradingScheme | null; onClos
                     <input
                       aria-label={`Band ${i + 1} grade point`}
                       inputMode="decimal"
-                      className="w-16 rounded-control border border-line px-2 py-1 text-right"
+                      className={fieldStyles({ className: 'h-10 px-3 text-right' })}
                       value={b.grade_point}
                       onChange={(e) => update(i, { grade_point: e.target.value })}
                     />
                   </Td>
                   <Td>
-                    <input
-                      type="checkbox"
+                    <TickBox
                       aria-label={`Band ${i + 1} is a pass`}
                       checked={b.is_pass}
                       onChange={(e) => update(i, { is_pass: e.target.checked })}
@@ -521,7 +525,7 @@ function SchemeModal({ scheme, onClose }: { scheme: GradingScheme | null; onClos
             </tbody>
           </Table>
           {bandErrors.length ? (
-            <p role="alert" className="text-danger-700 text-sm">
+            <p role="alert" className="text-sm text-danger">
               {bandErrors.join(' ')}
             </p>
           ) : null}

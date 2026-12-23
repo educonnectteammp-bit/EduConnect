@@ -6,10 +6,10 @@ export interface NavItem {
   icon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   /** Match the path exactly (use for "/" so it isn't active everywhere). */
   end?: boolean;
-  /** Group heading shown above the first item of each section (sidebar only). */
+  /** Group heading shown above the first item of each section (sidebar and drawer). */
   section?: string;
   /**
-   * Top navigation only: when any item is primary, the bar shows the primary items
+   * Bottom tab bar only: when any item is primary, the bar shows the primary items
    * and a "More" menu with the rest (phones and tablets get room to tap).
    */
   primary?: boolean;

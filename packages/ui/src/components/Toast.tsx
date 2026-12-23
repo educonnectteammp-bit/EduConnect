@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { cx } from '../utils/cx';
+import { IconTile } from './IconTile';
 
 export type ToastTone = 'success' | 'danger' | 'info';
 
@@ -29,12 +29,6 @@ export interface ToastApi {
 const ToastContext = createContext<ToastApi | null>(null);
 
 const icons = { success: CheckCircle2, danger: CircleAlert, info: Info };
-const tones: Record<ToastTone, string> = {
-  success: 'text-success',
-  danger: 'text-danger',
-  info: 'text-info',
-};
-
 /**
  * Toast messages for the result of an action ("Teacher created"). Success and info
  * toasts are announced politely and disappear after 5 seconds; errors are announced
@@ -71,18 +65,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 sm:items-end"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-center gap-2 p-4 sm:items-end lg:bottom-0"
       >
         {toasts.map((toast) => {
-          const Icon = icons[toast.tone];
           return (
             <div
               key={toast.id}
               role={toast.tone === 'danger' ? 'alert' : 'status'}
-              className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-overlay"
+              className="pointer-events-auto flex w-full max-w-sm animate-rise items-start gap-3 rounded-tile border border-line-strong/50 bg-surface px-4 py-3 shadow-overlay"
             >
-              <Icon className={cx('mt-0.5 size-5 shrink-0', tones[toast.tone])} aria-hidden />
-              <div className="min-w-0 flex-1">
+              <IconTile icon={icons[toast.tone]} tone={toast.tone} className="size-9" />
+              <div className="min-w-0 flex-1 self-center">
                 <p className="text-sm font-semibold text-ink">{toast.title}</p>
                 {toast.description ? (
                   <p className="mt-0.5 text-sm text-ink-muted">{toast.description}</p>
@@ -92,7 +85,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 type="button"
                 aria-label="Dismiss message"
                 onClick={() => dismiss(toast.id)}
-                className="flex size-7 shrink-0 items-center justify-center rounded-control text-ink-faint hover:bg-subtle"
+                className="-my-1 -mr-2 flex size-9 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-subtle pointer-coarse:size-11"
               >
                 <X className="size-4" aria-hidden />
               </button>

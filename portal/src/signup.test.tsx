@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { CurrentUser } from '@educonnect/api-client';
 import { describe, expect, it } from 'vitest';
 import { session } from './lib/api';
-import { emptyInbox } from './test/fixtures';
+import { emptyInbox, neha } from './test/fixtures';
 import {
   fail,
   healthy,
@@ -13,6 +13,7 @@ import {
   startSignedIn,
   tokens,
   users,
+  requestsMade,
 } from './test/render';
 
 const COLLEGE = [{ id: 'col-a', name: 'Demo Polytechnic', departments: [] }];
@@ -430,6 +431,33 @@ describe('link codes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
     expect(await screen.findByText(/Request sent/)).toBeInTheDocument();
     expect(sent).toEqual({ admission_no: '2501002', relationship: 'mother' });
+  });
+
+  it('a parent sees the linked children in Settings', async () => {
+    startSignedIn();
+    mockApi({
+      ...healthy,
+      '/api/v1/me': () => ok(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/auth/sessions': () => ok([]),
+      '/api/v1/portal/students': () => ok([neha]),
+      '/api/v1/me/link-requests': () => ok([]),
+    });
+    renderRoute('/account');
+    expect(await screen.findByRole('link', { name: 'Neha Patil' })).toHaveAttribute(
+      'href',
+      '/students/stu-1',
+    );
+    expect(screen.getByText('Linked')).toBeInTheDocument();
+  });
+
+  it('a waiting parent sees no child and none is asked for', async () => {
+    startSignedIn();
+    const fetch = mockApi(waitingHome(pending(users.parent)));
+    renderRoute('/');
+    expect(await screen.findByRole('heading', { name: 'Your children' })).toBeInTheDocument();
+    expect(await screen.findByText(/No child is linked yet/)).toBeInTheDocument();
+    expect(requestsMade(fetch)).not.toContain('GET /api/v1/portal/students');
   });
 
   it('a parent sends a code and sees the request without the student name', async () => {

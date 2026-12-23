@@ -242,10 +242,10 @@ describe('EduConnect AI (Phase 12)', () => {
     startSignedIn();
     mockApi(base());
     renderRoute('/ai');
-    await userEvent.click((await screen.findAllByRole('button', { name: 'More' }))[0]!);
-    expect(await screen.findByRole('link', { name: 'EduConnect AI' })).toHaveAttribute(
-      'href',
-      '/ai',
-    );
+    // In the sidebar (desktop) and under More (phones).
+    await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+    const links = screen.getAllByRole('link', { name: 'EduConnect AI' });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute('href', '/ai');
   });
 });

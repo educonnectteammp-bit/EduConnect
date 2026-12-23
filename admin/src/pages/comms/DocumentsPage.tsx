@@ -8,6 +8,7 @@ import {
   formatDateTime,
   roleLabel,
   useNotice,
+  FILE_ACCEPT,
 } from '@educonnect/screens';
 import {
   Badge,
@@ -25,6 +26,7 @@ import {
   Th,
   Tr,
   useToast,
+  FileField,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellRing, FileCheck2, FolderOpen, History, Play, Upload } from 'lucide-react';
@@ -36,7 +38,6 @@ import { PAGE_SIZE, fieldErrorsOf, problemText, useListState } from '../../lib/a
 import {
   DOCUMENT_STATUS_LABEL,
   DOCUMENT_STATUS_TONE,
-  FILE_ACCEPT,
   KIND_LABEL,
   RUN_COUNT_LABEL,
   commsKeys,
@@ -89,6 +90,7 @@ export function DocumentsPage() {
         >
           <SelectField
             label="Status"
+            className="max-sm:col-span-full"
             options={[
               { value: '', label: 'Waiting for verification' },
               { value: 'verified', label: 'Verified' },
@@ -205,7 +207,7 @@ function DocumentRow({
         ) : null}
       </Td>
       <Td>
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2 @min-[52rem]/table:flex-nowrap">
           <DownloadButton
             label="Open"
             fileName={doc.original_name}
@@ -377,6 +379,8 @@ export function StudentDocumentsCard({
   return (
     <Card className={className}>
       <CardHeader
+        icon={FolderOpen}
+        tone="accent"
         title="Documents"
         description="Certificates, identity proofs and files sent with forms."
         actions={
@@ -503,26 +507,16 @@ function UploadModal({
         error={errors.title}
         onChange={(e) => setTitle(e.target.value)}
       />
-      <div className="flex flex-col gap-1">
-        <label htmlFor="student-document-file" className="text-sm font-medium text-ink">
-          File
-        </label>
-        <input
-          id="student-document-file"
-          type="file"
-          accept={FILE_ACCEPT}
-          className="text-sm"
-          onChange={(e) => {
-            setFile(e.target.files?.[0] ?? null);
-            setProblem(null);
-          }}
-        />
-        {(problem ?? errors.file) ? (
-          <p role="alert" className="text-sm text-danger">
-            {problem ?? errors.file}
-          </p>
-        ) : null}
-      </div>
+      <FileField
+        id="student-document-file"
+        label="File"
+        accept={FILE_ACCEPT}
+        error={problem ?? errors.file}
+        onChange={(chosen) => {
+          setFile(chosen);
+          setProblem(null);
+        }}
+      />
     </FormModal>
   );
 }
@@ -550,7 +544,11 @@ export function NoticeDetailPage() {
   const { noticeId = '' } = useParams();
   const notice = useNotice(noticeId);
   return (
-    <QueryBlock query={notice} label="notice">
+    <QueryBlock
+      query={notice}
+      label="notice"
+      page={{ title: 'Notice', crumbs: [{ label: 'Notices and events', to: '/notices' }] }}
+    >
       {(data) => (
         <>
           <AdminHeader
@@ -617,6 +615,8 @@ export function RemindersPage() {
       />
       <Card>
         <CardHeader
+          icon={History}
+          tone="info"
           title="Recent runs"
           description="Reminder timing is set in College and settings."
         />

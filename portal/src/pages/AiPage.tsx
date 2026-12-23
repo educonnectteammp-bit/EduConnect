@@ -3,16 +3,24 @@ import { errorMessage, formatDateTime } from '@educonnect/screens';
 import {
   Alert,
   Badge,
-  Breadcrumbs,
   Button,
+  Card,
+  CardHeader,
   ConfirmDialog,
   ContentSkeleton,
-  PageHeader,
+  cx,
+  fieldStyles,
+  IconTile,
   useToast,
+  ErrorState,
+  SkeletonText,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Copy,
+  FileText,
+  History,
+  Link2,
   MessageSquarePlus,
   RotateCcw,
   Send,
@@ -23,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
+import { PortalHeader } from '../components/PortalHeader';
 import { api } from '../lib/api';
 
 // The spec's words (S-88, S-90), shared with the phone.
@@ -36,17 +45,24 @@ const statusKey = [...aiKey, 'status'] as const;
 function Sources({ sources }: { sources: AiSource[] }) {
   if (!sources.length) return null;
   return (
-    <div className="mt-2 border-t border-line pt-2">
+    <div className="mt-3 border-t border-line/70 pt-3">
       <p className="text-xs font-semibold text-ink-muted">Sources</p>
-      <ul className="mt-1 flex flex-wrap gap-2">
+      <ul className="mt-2 flex flex-wrap gap-2">
         {sources.map((source) => (
-          <li key={`${source.kind}-${source.title}-${source.link ?? ''}`}>
+          <li key={`${source.kind}-${source.title}-${source.link ?? ''}`} className="max-w-full">
             {source.link ? (
-              <Link to={source.link} className="text-xs text-brand-700 underline">
+              <Link
+                to={source.link}
+                className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700 hover:underline pointer-coarse:min-h-11"
+              >
+                <Link2 className="size-3.5 shrink-0" aria-hidden />
                 {source.title}
               </Link>
             ) : (
-              <span className="text-xs text-ink-muted">{source.title} (college document)</span>
+              <span className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full bg-subtle px-3 py-1 text-xs text-ink-muted">
+                <FileText className="size-3.5 shrink-0" aria-hidden />
+                {source.title} (college document)
+              </span>
             )}
           </li>
         ))}
@@ -73,9 +89,9 @@ function AnswerTools({
   };
   const toggle = (value: AiFeedback) => onFeedback(message.feedback === value ? null : value);
   const tool =
-    'inline-flex size-8 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-600';
+    'inline-flex size-9 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-subtle hover:text-ink aria-pressed:bg-subtle pointer-coarse:size-11';
   return (
-    <div className="mt-1 flex items-center gap-1">
+    <div className="mt-2 -ml-2 flex items-center gap-1">
       <button type="button" className={tool} onClick={copy} aria-label="Copy answer">
         <Copy className="size-4" aria-hidden />
       </button>
@@ -110,13 +126,16 @@ function AnswerTools({
 function Bubble({ role, children }: { role: 'user' | 'assistant'; children: React.ReactNode }) {
   return role === 'user' ? (
     <li className="flex justify-end">
-      <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-brand-600 px-4 py-2 text-sm whitespace-pre-wrap text-white">
+      <div className="max-w-[85%] rounded-card rounded-br-md bg-brand-solid px-4 py-3 text-sm leading-6 break-words whitespace-pre-wrap text-white sm:max-w-[75%]">
+        <span className="sr-only">You asked: </span>
         {children}
       </div>
     </li>
   ) : (
-    <li className="flex justify-start">
-      <div className="max-w-[90%] rounded-2xl rounded-bl-sm border border-line bg-surface px-4 py-3 text-sm text-ink">
+    <li className="flex items-start gap-3">
+      <IconTile icon={Sparkles} className="max-sm:hidden" />
+      <div className="max-w-[92%] min-w-0 rounded-card rounded-tl-md border border-line/70 bg-surface px-4 py-3 text-sm leading-6 break-words text-ink shadow-card sm:max-w-[80%]">
+        <span className="sr-only">EduConnect AI answered: </span>
         {children}
       </div>
     </li>
@@ -210,7 +229,8 @@ export function AiPage() {
   });
 
   useEffect(() => {
-    bottom.current?.scrollIntoView?.({ block: 'end' });
+    // An empty chat stays where it is; a new message or answer is brought into view.
+    if (messages.length || pending) bottom.current?.scrollIntoView?.({ block: 'nearest' });
   }, [messages.length, pending]);
 
   const available = status.data?.available ?? false;
@@ -237,8 +257,8 @@ export function AiPage() {
 
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: AI_TEXT.title }]} />
-      <PageHeader
+      <PortalHeader
+        crumbs={[{ label: AI_TEXT.title }]}
         title={AI_TEXT.title}
         description={AI_TEXT.subtitle}
         actions={
@@ -263,169 +283,212 @@ export function AiPage() {
         }
       />
 
-      {status.isLoading ? <ContentSkeleton label="Loading EduConnect AI" /> : null}
-      {status.data && !status.data.enabled ? (
-        <Alert tone="info" title={AI_TEXT.disabled}>
-          Ask your college office if you would like it turned on.
-        </Alert>
-      ) : null}
-      {status.data && status.data.enabled && !status.data.configured ? (
-        <Alert tone="warning" title={AI_TEXT.unavailable} />
-      ) : null}
-      {status.isError ? <Alert tone="danger" title={errorMessage(status.error)} /> : null}
+      <div className="mb-4 space-y-3 empty:hidden">
+        {status.isLoading ? <ContentSkeleton label="Loading EduConnect AI" /> : null}
+        {status.data && !status.data.enabled ? (
+          <Alert tone="info" title={AI_TEXT.disabled}>
+            Ask your college office if you would like it turned on.
+          </Alert>
+        ) : null}
+        {status.data && status.data.enabled && !status.data.configured ? (
+          <Alert tone="warning" title={AI_TEXT.unavailable} />
+        ) : null}
+        {status.isError ? (
+          <ErrorState
+            title="EduConnect AI could not be loaded"
+            message={errorMessage(status.error)}
+            onRetry={() => void status.refetch()}
+          />
+        ) : null}
+      </div>
 
-      <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
-        <aside aria-label="Your conversations" className="order-2 lg:order-1">
-          <h2 className="mb-2 text-sm font-semibold text-ink">Conversation history</h2>
-          {conversations.data?.length ? (
-            <ul className="flex flex-col gap-1">
-              {conversations.data.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveId(item.id);
-                      setFailed(null);
-                    }}
-                    aria-current={item.id === activeId ? 'true' : undefined}
-                    className={`w-full rounded-md px-3 py-2 text-left text-sm hover:bg-subtle ${
-                      item.id === activeId ? 'bg-brand-50 font-semibold text-brand-800' : 'text-ink'
-                    }`}
-                  >
-                    <span className="line-clamp-2">{item.title}</span>
-                    <span className="block text-xs font-normal text-ink-faint">
-                      {formatDateTime(item.updated_at)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-ink-muted">No conversations yet.</p>
-          )}
-        </aside>
-
-        <section
-          aria-label="Chat"
-          className="order-1 flex min-h-[28rem] flex-col rounded-xl border border-line bg-subtle p-3 sm:p-4 lg:order-2"
-        >
-          <div className="mb-3 flex items-center gap-2">
-            <Sparkles className="size-5 text-brand-700" aria-hidden />
-            <p className="text-sm font-semibold text-ink">
-              {AI_TEXT.title}
-              <span className="ml-2 font-normal text-ink-muted">{AI_TEXT.tagline}</span>
-            </p>
-            {status.data?.available ? (
-              <Badge tone="neutral" className="ml-auto">
-                {status.data.remaining_today} questions left today
-              </Badge>
-            ) : null}
-          </div>
-
-          <ol className="flex flex-1 flex-col gap-3" aria-live="polite">
-            {activeId && conversation.isLoading ? (
-              <li>
-                <ContentSkeleton label="Loading the conversation" />
-              </li>
-            ) : null}
-            {!activeId ? (
-              <Bubble role="assistant">
-                <p className="whitespace-pre-wrap">{AI_TEXT.welcome}</p>
-              </Bubble>
-            ) : null}
-            {messages.map((message) =>
-              message.role === 'user' ? (
-                <Bubble key={message.id} role="user">
-                  {message.content}
-                </Bubble>
-              ) : (
-                <Bubble key={message.id} role="assistant">
-                  <p className="whitespace-pre-wrap">{message.content}</p>
-                  <Sources sources={message.sources} />
-                  <AnswerTools
-                    message={message}
-                    onFeedback={(value) => feedback.mutate({ id: message.id, value })}
-                  />
-                </Bubble>
-              ),
-            )}
-            {pending ? (
-              <>
-                <Bubble role="user">{pending}</Bubble>
-                <li className="flex items-center gap-2 text-sm text-ink-muted" role="status">
-                  <span className="inline-flex gap-1" aria-hidden>
-                    <span className="size-2 animate-bounce rounded-full bg-ink-faint" />
-                    <span className="size-2 animate-bounce rounded-full bg-ink-faint [animation-delay:150ms]" />
-                    <span className="size-2 animate-bounce rounded-full bg-ink-faint [animation-delay:300ms]" />
-                  </span>
-                  EduConnect AI is typing…
-                </li>
-              </>
-            ) : null}
-          </ol>
-          <div ref={bottom} />
-
-          {failed ? (
-            <div className="mt-3">
-              <Alert tone="danger" title={failed.message}>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="mt-2"
-                  leadingIcon={<RotateCcw className="size-4" aria-hidden />}
-                  onClick={() => ask(failed.question)}
-                >
-                  Retry
-                </Button>
-              </Alert>
-            </div>
-          ) : null}
-
-          {!activeId && available ? (
-            <div className="mt-4">
-              <p className="mb-2 text-xs font-semibold text-ink-muted">Suggested questions</p>
-              <ul className="flex flex-wrap gap-2">
-                {AI_TEXT.suggestions.map((question) => (
-                  <li key={question}>
+      <div className="grid items-start gap-4 xl:grid-cols-[17rem_minmax(0,1fr)]">
+        <aside aria-label="Your conversations" className="order-2 min-w-0 xl:order-1">
+          <Card>
+            <CardHeader title="Conversation history" icon={History} tone="info" />
+            {conversations.data?.length ? (
+              <ul className="flex flex-col gap-1 px-3 pb-4 xl:max-h-[28rem] xl:overflow-y-auto">
+                {conversations.data.map((item) => (
+                  <li key={item.id}>
                     <button
                       type="button"
-                      onClick={() => ask(question)}
-                      disabled={send.isPending}
-                      className="rounded-full border border-brand-200 bg-surface px-3 py-1.5 text-sm text-brand-700 hover:bg-brand-50 disabled:opacity-50"
+                      onClick={() => {
+                        setActiveId(item.id);
+                        setFailed(null);
+                      }}
+                      aria-current={item.id === activeId ? 'true' : undefined}
+                      className={cx(
+                        'w-full rounded-control px-3 py-2.5 text-left text-sm transition-colors',
+                        item.id === activeId
+                          ? 'bg-brand-50 font-semibold text-brand-800'
+                          : 'text-ink hover:bg-subtle',
+                      )}
                     >
-                      {question}
+                      <span className="line-clamp-2 break-words">{item.title}</span>
+                      <span className="mt-0.5 block text-xs font-normal text-ink-muted">
+                        {formatDateTime(item.updated_at)}
+                      </span>
                     </button>
                   </li>
                 ))}
               </ul>
-            </div>
-          ) : null}
+            ) : (
+              <div className="px-5 pb-5 text-sm text-ink-muted">
+                {conversations.isError ? (
+                  <ErrorState
+                    compact
+                    message="Your conversations could not be loaded."
+                    onRetry={() => void conversations.refetch()}
+                  />
+                ) : conversations.isLoading ? (
+                  <div role="status" aria-label="Loading your conversations">
+                    <SkeletonText lines={3} />
+                  </div>
+                ) : (
+                  'No conversations yet.'
+                )}
+              </div>
+            )}
+          </Card>
+        </aside>
 
-          <form onSubmit={onSubmit} className="mt-4 flex items-end gap-2">
-            <label htmlFor="ai-question" className="sr-only">
-              Your question
-            </label>
-            <textarea
-              id="ai-question"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={onKeyDown}
-              rows={2}
-              maxLength={MAX_QUESTION}
-              disabled={!available}
-              placeholder={available ? 'Type your question…' : AI_TEXT.unavailable}
-              className="min-h-11 flex-1 resize-y rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-brand-600 disabled:opacity-60"
-            />
-            <Button
-              type="submit"
-              loading={send.isPending}
-              disabled={!available || !draft.trim()}
-              leadingIcon={<Send className="size-4" aria-hidden />}
-            >
-              Send
-            </Button>
-          </form>
-          <p className="mt-3 text-xs text-ink-muted">{AI_TEXT.disclaimer}</p>
+        <section
+          aria-label="Chat"
+          className="order-1 flex min-h-[30rem] min-w-0 flex-col overflow-hidden rounded-card border border-line/70 bg-surface shadow-card lg:h-[calc(100dvh-15rem)] lg:min-h-[36rem] xl:order-2"
+        >
+          <div className="flex flex-wrap items-center gap-3 border-b border-line/70 bg-linear-120 from-brand-50 via-surface to-accent-soft px-4 py-3.5 sm:px-5">
+            <IconTile icon={Sparkles} />
+            <p className="min-w-0 flex-1 basis-40">
+              <span className="block text-[0.9375rem] font-semibold text-ink">{AI_TEXT.title}</span>
+              <span className="block text-xs text-ink-muted">{AI_TEXT.tagline}</span>
+            </p>
+            {status.data?.available ? (
+              <Badge tone="info">{status.data.remaining_today} questions left today</Badge>
+            ) : null}
+          </div>
+
+          <div
+            className="flex-1 bg-canvas/60 p-4 sm:p-5 lg:overflow-y-auto"
+            tabIndex={0}
+            role="group"
+            aria-label="Messages"
+          >
+            <ol className="flex flex-col gap-4" aria-live="polite">
+              {activeId && conversation.isLoading ? (
+                <li>
+                  <ContentSkeleton label="Loading the conversation" />
+                </li>
+              ) : null}
+              {!activeId ? (
+                <Bubble role="assistant">
+                  <p className="whitespace-pre-wrap">{AI_TEXT.welcome}</p>
+                </Bubble>
+              ) : null}
+              {messages.map((message) =>
+                message.role === 'user' ? (
+                  <Bubble key={message.id} role="user">
+                    {message.content}
+                  </Bubble>
+                ) : (
+                  <Bubble key={message.id} role="assistant">
+                    <p className="whitespace-pre-wrap">{message.content}</p>
+                    <Sources sources={message.sources} />
+                    <AnswerTools
+                      message={message}
+                      onFeedback={(value) => feedback.mutate({ id: message.id, value })}
+                    />
+                  </Bubble>
+                ),
+              )}
+              {pending ? (
+                <>
+                  <Bubble role="user">{pending}</Bubble>
+                  <li className="flex items-center gap-3 text-sm text-ink-muted" role="status">
+                    <IconTile icon={Sparkles} className="max-sm:hidden" />
+                    <span className="inline-flex items-center gap-3 rounded-card rounded-tl-md border border-line/70 bg-surface px-4 py-3 shadow-card">
+                      <span className="inline-flex gap-1" aria-hidden>
+                        <span className="size-2 animate-bounce rounded-full bg-brand-500" />
+                        <span className="size-2 animate-bounce rounded-full bg-brand-500 [animation-delay:150ms]" />
+                        <span className="size-2 animate-bounce rounded-full bg-brand-500 [animation-delay:300ms]" />
+                      </span>
+                      EduConnect AI is typing…
+                    </span>
+                  </li>
+                </>
+              ) : null}
+            </ol>
+            {!activeId && available ? (
+              <div className="mt-6 sm:pl-13">
+                <p className="mb-2.5 text-xs font-semibold text-ink-muted">Suggested questions</p>
+                <ul className="flex flex-wrap gap-2">
+                  {AI_TEXT.suggestions.map((question) => (
+                    <li key={question}>
+                      <button
+                        type="button"
+                        onClick={() => ask(question)}
+                        disabled={send.isPending}
+                        className="min-h-10 rounded-full border border-brand-200 bg-surface px-4 py-2 text-left text-sm font-medium text-brand-700 transition-colors hover:bg-brand-50 disabled:opacity-50 pointer-coarse:min-h-11"
+                      >
+                        {question}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {failed ? (
+              <div className="mt-4">
+                <Alert
+                  tone="danger"
+                  title={failed.message}
+                  action={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      leadingIcon={<RotateCcw className="size-4" aria-hidden />}
+                      onClick={() => ask(failed.question)}
+                    >
+                      Retry
+                    </Button>
+                  }
+                >
+                  Your question was not answered.
+                </Alert>
+              </div>
+            ) : null}
+            <div ref={bottom} className="scroll-mb-28 lg:scroll-mb-4" />
+          </div>
+
+          <div className="border-t border-line/70 p-4 sm:px-5">
+            <form onSubmit={onSubmit} className="flex items-end gap-2 sm:gap-3">
+              <label htmlFor="ai-question" className="sr-only">
+                Your question
+              </label>
+              <textarea
+                id="ai-question"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={onKeyDown}
+                rows={2}
+                maxLength={MAX_QUESTION}
+                disabled={!available}
+                placeholder={available ? 'Type your question…' : 'Not available now'}
+                className={fieldStyles({
+                  invalid: false,
+                  className: 'min-h-13 min-w-0 flex-1 resize-none px-4 py-2.5',
+                })}
+              />
+              <Button
+                type="submit"
+                loading={send.isPending}
+                disabled={!available || !draft.trim()}
+                leadingIcon={<Send className="size-4" aria-hidden />}
+              >
+                Send
+              </Button>
+            </form>
+            <p className="mt-3 text-xs text-ink-muted">{AI_TEXT.disclaimer}</p>
+          </div>
         </section>
       </div>
 

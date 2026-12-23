@@ -7,6 +7,7 @@ import {
 import { useAuth } from '@educonnect/api-client/react';
 import {
   Alert,
+  Avatar,
   Badge,
   Button,
   Card,
@@ -18,11 +19,23 @@ import {
   TextAreaField,
   TextField,
   type Tone,
+  cx,
+  PanelEmpty,
+  PanelList,
+  PanelRow,
+  ErrorState,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
-import { errorMessage, formatDate, formatDateTime, titleCase } from './format';
-import { guardiansQueryKey, linkCodeQueryKey, linkRequestsQueryKey } from './queryKeys';
+import { Check, Copy, UserPlus, UsersRound } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router';
+import { divisionLabel, errorMessage, formatDate, formatDateTime, titleCase } from './format';
+import {
+  guardiansQueryKey,
+  linkCodeQueryKey,
+  linkedStudentsQueryKey,
+  linkRequestsQueryKey,
+} from './queryKeys';
 import { RELATIONSHIP_OPTIONS } from './signupForm';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -72,6 +85,8 @@ export function LinkCodeCard({ className }: { className?: string }) {
   return (
     <Card className={className}>
       <CardHeader
+        icon={UsersRound}
+        tone="accent"
         title="Parent / Guardian Access"
         description="Give your code to a parent or guardian so they can link their EduConnect account to yours. The college approves every link."
       />
@@ -79,11 +94,15 @@ export function LinkCodeCard({ className }: { className?: string }) {
         {code.isPending ? (
           <ContentSkeleton />
         ) : code.isError ? (
-          <Alert tone="danger">{errorMessage(code.error)}</Alert>
+          <ErrorState
+            compact
+            message={errorMessage(code.error)}
+            onRetry={() => void code.refetch()}
+          />
         ) : (
           <div className="flex flex-col gap-4">
             {live ? (
-              <>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-tile bg-linear-120 from-accent-soft to-brand-50 p-5">
                 <p
                   className="font-mono text-3xl font-semibold tracking-[0.3em] text-ink"
                   aria-label={`Your code is ${code.data.code!.split('').join(' ')}`}
@@ -91,10 +110,12 @@ export function LinkCodeCard({ className }: { className?: string }) {
                   {code.data.code}
                 </p>
                 <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-                  <Badge tone="success">Active</Badge>
+                  <Badge tone="success" dot>
+                    Active
+                  </Badge>
                   Works until {formatDateTime(code.data.expires_at)}.
                 </p>
-              </>
+              </div>
             ) : (
               <Alert tone="warning" title="Your code has expired">
                 Make a new code to link a parent or guardian. Codes work for {code.data.valid_hours}{' '}
@@ -110,7 +131,17 @@ export function LinkCodeCard({ className }: { className?: string }) {
             ) : null}
             <div className="flex flex-wrap gap-2">
               {live ? (
-                <Button variant="secondary" onClick={() => void copy(code.data.code!)}>
+                <Button
+                  variant="secondary"
+                  leadingIcon={
+                    copied ? (
+                      <Check className="size-4" aria-hidden />
+                    ) : (
+                      <Copy className="size-4" aria-hidden />
+                    )
+                  }
+                  onClick={() => void copy(code.data.code!)}
+                >
                   {copied ? 'Copied' : 'Copy code'}
                 </Button>
               ) : null}
@@ -174,18 +205,27 @@ function GuardianList() {
     onSuccess: done,
   });
   if (mine.isPending) return <ContentSkeleton className="mt-6" />;
-  if (mine.isError) return <Alert tone="danger">{errorMessage(mine.error)}</Alert>;
+  if (mine.isError)
+    return (
+      <ErrorState
+        compact
+        className="mt-6"
+        message={errorMessage(mine.error)}
+        onRetry={() => void mine.refetch()}
+      />
+    );
   const history = mine.data.removal_requests.filter((r) => r.status !== 'pending');
   return (
-    <section className="mt-6 border-t border-line pt-4" aria-labelledby="guardians-heading">
+    <section className="mt-6 border-t border-line/70 pt-5" aria-labelledby="guardians-heading">
       <h3 id="guardians-heading" className="text-sm font-semibold text-ink">
         Linked guardians
       </h3>
       {mine.data.guardians.length ? (
-        <ul className="mt-2 divide-y divide-line" aria-label="Linked guardians">
+        <ul className="mt-2 divide-y divide-line/70" aria-label="Linked guardians">
           {mine.data.guardians.map((g) => (
             <li key={g.parent_id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
-              <div className="min-w-0 flex-1">
+              <Avatar name={g.name} />
+              <div className="min-w-0 flex-1 basis-40">
                 <p className="font-medium text-ink">
                   {g.name}{' '}
                   <span className="font-normal text-ink-muted">({titleCase(g.relationship)})</span>
@@ -268,9 +308,162 @@ function GuardianList() {
   );
 }
 
-/** "Add another child": by admission number or the child's code; the college approves
- * the link (ADR-055, design v2). */
+/**
+ * A parent's children: who is linked, what was asked and is still open, and the form for
+ * one more child. A child's name and class are shown only once the college has approved
+ * the link; the server sends nothing before that (ADR-055, design v2).
+ */
 export function LinkChildCard({ className }: { className?: string }) {
+  const { hash } = useLocation();
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // "Add a child" links elsewhere in the portal open this part of the settings page.
+    if (hash === '#add-child') root.current?.scrollIntoView?.({ block: 'start' });
+  }, [hash]);
+  return (
+    <div
+      ref={root}
+      id="add-child"
+      className={cx('grid scroll-mt-24 items-start gap-4 lg:grid-cols-2', className)}
+    >
+      <ChildrenCard />
+      <AddChildCard />
+    </div>
+  );
+}
+
+function ChildrenCard() {
+  const { api, user } = useAuth();
+  const queryClient = useQueryClient();
+  // An account that is still waiting has no children yet, and the server would refuse.
+  const approved = Boolean(user && !user.limited);
+  const linked = useQuery({
+    queryKey: linkedStudentsQueryKey,
+    queryFn: ({ signal }) => api.portal.students(signal),
+    enabled: approved,
+  });
+  const requests = useQuery({
+    queryKey: linkRequestsQueryKey,
+    queryFn: ({ signal }) => api.linkRequests.mine(signal),
+  });
+  const withdraw = useMutation({
+    mutationFn: (id: string) => api.linkRequests.withdraw(id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: linkRequestsQueryKey }),
+  });
+  const children = linked.data ?? [];
+  const asked = requests.data ?? [];
+  const loading = requests.isPending || (approved && linked.isPending);
+  return (
+    <Card>
+      <CardHeader
+        icon={UsersRound}
+        title="Your children"
+        description="You see attendance, results and fees only for children the college has linked to you."
+      />
+      {loading ? (
+        <CardBody>
+          <ContentSkeleton />
+        </CardBody>
+      ) : (
+        <>
+          {children.length ? (
+            <PanelList>
+              {children.map((child) => (
+                <PanelRow
+                  key={child.id}
+                  leading={<Avatar name={child.full_name} />}
+                  title={child.full_name}
+                  to={`/students/${child.id}`}
+                  detail={[
+                    child.division_name
+                      ? `Semester ${child.semester_number}, ${divisionLabel(child.division_name)}`
+                      : child.course_name,
+                    `Enrollment no. ${child.enrollment_no}`,
+                  ].join(' · ')}
+                  trailing={
+                    <Badge tone="success" dot>
+                      Linked
+                    </Badge>
+                  }
+                />
+              ))}
+            </PanelList>
+          ) : linked.isError ? null : (
+            <PanelEmpty>
+              {asked.length
+                ? 'No child is linked yet.'
+                : 'No child is linked yet. Send a request with the form.'}
+            </PanelEmpty>
+          )}
+          {linked.isError || requests.isError ? (
+            <div className="px-5 pb-5">
+              <Alert tone="danger">{errorMessage(linked.error ?? requests.error)}</Alert>
+            </div>
+          ) : null}
+          {asked.length ? (
+            <section aria-labelledby="link-requests-heading" className="border-t border-line/70">
+              <h3 id="link-requests-heading" className="px-5 pt-4 text-sm font-semibold text-ink">
+                Your requests
+              </h3>
+              <ul className="divide-y divide-line/70 pb-2" aria-label="Your requests">
+                {asked.map((r) => (
+                  <li
+                    key={r.id}
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3"
+                  >
+                    <div className="min-w-0 flex-1 basis-48 text-sm">
+                      <p className="font-medium break-words text-ink">
+                        {r.student_name ??
+                          (r.status === 'pending'
+                            ? 'Student (shown once approved)'
+                            : 'Student (name not shown)')}
+                      </p>
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        As {titleCase(r.relationship).toLowerCase()} · sent{' '}
+                        {formatDate(r.created_at)}
+                        {r.reviewed_at && r.status !== 'withdrawn'
+                          ? ` · decided ${formatDate(r.reviewed_at)}`
+                          : ''}
+                      </p>
+                      {r.review_note ? (
+                        <p className="mt-1 break-words text-ink-muted">
+                          <span className="font-medium text-ink">College:</span> {r.review_note}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={STATUS_TONE[r.status] ?? 'neutral'} dot>
+                        {STATUS_LABEL[r.status] ?? r.status}
+                      </Badge>
+                      {r.status === 'pending' ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={withdraw.isPending && withdraw.variables === r.id}
+                          onClick={() => withdraw.mutate(r.id)}
+                        >
+                          Withdraw
+                        </Button>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {withdraw.isError ? (
+                <div className="px-5 pb-5">
+                  <Alert tone="danger">{errorMessage(withdraw.error)}</Alert>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** The form: by admission number or the child's own code. The college approves the link. */
+function AddChildCard() {
   const { api } = useAuth();
   const queryClient = useQueryClient();
   const [method, setMethod] = useState<'admission_no' | 'code'>('admission_no');
@@ -278,10 +471,6 @@ export function LinkChildCard({ className }: { className?: string }) {
   const [relationship, setRelationship] = useState<GuardianRelationship | ''>('');
   const [submitted, setSubmitted] = useState(false);
   const [sent, setSent] = useState(false);
-  const requests = useQuery({
-    queryKey: linkRequestsQueryKey,
-    queryFn: ({ signal }) => api.linkRequests.mine(signal),
-  });
   const submit = useMutation({
     mutationFn: () =>
       api.linkRequests.submit(
@@ -296,11 +485,6 @@ export function LinkChildCard({ className }: { className?: string }) {
       void queryClient.invalidateQueries({ queryKey: linkRequestsQueryKey });
     },
   });
-  const withdraw = useMutation({
-    mutationFn: (id: string) => api.linkRequests.withdraw(id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: linkRequestsQueryKey }),
-  });
-
   const problems = {
     code:
       method === 'code'
@@ -331,8 +515,10 @@ export function LinkChildCard({ className }: { className?: string }) {
       : null;
 
   return (
-    <Card className={className}>
+    <Card>
       <CardHeader
+        icon={UserPlus}
+        tone="accent"
         title="Add a child"
         description="Use the admission number from your child's college ID card, or the 6-digit code in your child's EduConnect settings. The college checks each link."
       />
@@ -360,7 +546,7 @@ export function LinkChildCard({ className }: { className?: string }) {
             labelAction={
               <button
                 type="button"
-                className="text-sm font-medium text-brand-700 hover:underline"
+                className="inline-flex min-h-6 items-center text-right text-sm font-medium text-brand-700 hover:underline pointer-coarse:min-h-11"
                 onClick={() => {
                   setMethod(method === 'code' ? 'admission_no' : 'code');
                   setCode('');
@@ -383,38 +569,6 @@ export function LinkChildCard({ className }: { className?: string }) {
             Send request
           </Button>
         </form>
-        {requests.data?.length ? (
-          <ul className="flex flex-col divide-y divide-line border-t border-line">
-            {requests.data.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                <div className="text-sm">
-                  <p className="font-medium text-ink">
-                    {r.student_name ?? 'Student (shown once approved)'}
-                  </p>
-                  <p className="text-muted">
-                    Sent {formatDate(r.created_at)}
-                    {r.review_note ? ` · ${r.review_note}` : ''}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge tone={STATUS_TONE[r.status] ?? 'neutral'}>
-                    {STATUS_LABEL[r.status] ?? r.status}
-                  </Badge>
-                  {r.status === 'pending' ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      loading={withdraw.isPending && withdraw.variables === r.id}
-                      onClick={() => withdraw.mutate(r.id)}
-                    >
-                      Withdraw
-                    </Button>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : null}
       </CardBody>
     </Card>
   );

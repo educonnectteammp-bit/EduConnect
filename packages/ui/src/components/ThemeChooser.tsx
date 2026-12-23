@@ -13,18 +13,27 @@ const OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
  * Light, dark or follow the device (ADR-051). A native radio group, so arrow keys
  * move between the three choices and screen readers announce the selection.
  */
-export function ThemeChooser({ className }: { className?: string }) {
+export function ThemeChooser({
+  className,
+  hideLegend = false,
+}: {
+  className?: string;
+  /** For a card that already says "Appearance" in its title. */
+  hideLegend?: boolean;
+}) {
   const [value, setValue] = useState<ThemePreference>(getThemePreference);
   const name = useId();
   return (
     <fieldset className={cx('min-w-0', className)}>
-      <legend className="mb-1.5 text-xs font-medium text-ink-muted">Appearance</legend>
+      <legend className={hideLegend ? 'sr-only' : 'mb-1.5 text-xs font-medium text-ink-muted'}>
+        Appearance
+      </legend>
       <div className="grid grid-cols-3 gap-1 rounded-control bg-subtle p-1">
         {OPTIONS.map(({ value: option, label, icon: Icon }) => (
           <label
             key={option}
             className={cx(
-              'flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[0.375rem] text-xs font-medium',
+              'flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[0.5rem] text-xs font-medium transition-colors pointer-coarse:h-11',
               'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-600',
               value === option
                 ? 'bg-surface text-ink shadow-card'

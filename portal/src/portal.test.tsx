@@ -498,7 +498,8 @@ describe('my details', () => {
     await userEvent.type(whatsapp, '+919811111111');
     await userEvent.click(screen.getByRole('button', { name: 'Save contact details' }));
     expect(await screen.findByText('Turn on WhatsApp for the new number')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Message settings' })).toHaveAttribute(
+    const page = within(screen.getByRole('main'));
+    expect(page.getByRole('link', { name: 'Message settings' })).toHaveAttribute(
       'href',
       '/messages',
     );

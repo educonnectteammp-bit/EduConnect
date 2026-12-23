@@ -9,7 +9,6 @@ import { ApiClientError } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import { formatDate, formatDateTime } from '@educonnect/screens';
 import {
-  Alert,
   Badge,
   Button,
   Card,
@@ -17,8 +16,10 @@ import {
   CardHeader,
   EmptyState,
   Modal,
-  Spinner,
+  Skeleton,
+  TableSkeleton,
   StatCard,
+  StatGrid,
   Table,
   Td,
   TextField,
@@ -26,12 +27,20 @@ import {
   Tr,
   useToast,
   type Tone,
+  ErrorState,
+  EmailText,
 } from '@educonnect/ui';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type UseQueryResult,
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { MailCheck, MailWarning, UserCheck, Users, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { AdminHeader, ListToolbar, PagedBody } from '../../components/ListParts';
+import { AdminHeader, ListToolbar, PagedBody, PersonCell } from '../../components/ListParts';
 import { useInstitutionScope } from '../../lib/institutionScope';
 import { problemText } from '../../lib/admin';
 
@@ -86,7 +95,8 @@ export function AccountsPage() {
   const since = params.get('since') ?? '';
   const until = params.get('until') ?? '';
   const page = Math.max(1, Number(params.get('page')) || 1);
-  const institution = hasRole('SUPER_ADMIN') ? (scope ?? undefined) : undefined;
+  const isSuper = hasRole('SUPER_ADMIN');
+  const institution = isSuper ? (scope ?? undefined) : undefined;
   const dates = { since: since || undefined, until: until || undefined };
   const [history, setHistory] = useState<AccountRow | null>(null);
 
@@ -126,12 +136,12 @@ export function AccountsPage() {
         title="Account Management"
         description="Every account with its email verification, identity check and approval, kept apart. People with an unverified email can still log in."
       />
-      <SummaryCards summary={summary.data} loading={summary.isPending} error={summary.error} />
+      <SummaryCards query={summary} />
       <Card>
         <div
           role="tablist"
           aria-label="Show"
-          className="flex flex-wrap gap-2 border-b border-line p-4"
+          className="flex flex-wrap gap-2 border-b border-line/70 px-5 py-4"
         >
           {VIEWS.map(([value, label]) => (
             <Button
@@ -139,7 +149,7 @@ export function AccountsPage() {
               role="tab"
               size="sm"
               aria-selected={view === value}
-              variant={view === value ? 'primary' : 'secondary'}
+              variant={view === value ? 'tonal' : 'secondary'}
               onClick={() => setParam('view', value)}
             >
               {label}
@@ -170,7 +180,7 @@ export function AccountsPage() {
         <PagedBody
           query={accounts}
           label="accounts"
-          columns={10}
+          columns={5}
           isFiltered={filtered}
           onClear={() => setParams(new URLSearchParams())}
           empty={
@@ -179,18 +189,13 @@ export function AccountsPage() {
           onPageChange={(next) => setParam('page', String(next))}
         >
           {(rows) => (
-            <Table caption="Accounts" className="[&_table]:min-w-[72rem]">
+            <Table caption="Accounts">
               <thead>
                 <Tr>
-                  <Th>Name</Th>
-                  <Th>Role</Th>
-                  <Th>Institution</Th>
-                  <Th>Email</Th>
-                  <Th>Email status</Th>
-                  <Th>Identity</Th>
-                  <Th>Approval</Th>
+                  <Th className="min-w-36 xl:min-w-44">Name</Th>
+                  <Th>{isSuper ? 'Role and college' : 'Role'}</Th>
+                  <Th className="xl:min-w-56">Verification and approval</Th>
                   <Th>Registered</Th>
-                  <Th>Last login</Th>
                   <Th>Actions</Th>
                 </Tr>
               </thead>
@@ -199,6 +204,7 @@ export function AccountsPage() {
                   <AccountTableRow
                     key={row.id}
                     row={row}
+                    showCollege={isSuper}
                     canRemind={can('users.manage')}
                     onHistory={() => setHistory(row)}
                   />
@@ -213,34 +219,41 @@ export function AccountsPage() {
   );
 }
 
-function SummaryCards({
-  summary,
-  loading,
-  error,
-}: {
-  summary: VerificationSummary | undefined;
-  loading: boolean;
-  error: Error | null;
-}) {
-  if (loading) {
+function SummaryCards({ query }: { query: UseQueryResult<VerificationSummary> }) {
+  if (query.isPending) {
     return (
-      <div className="mb-6 flex justify-center py-6">
-        <Spinner label="Loading the counts" />
+      <div role="status" aria-label="Loading the counts" className="mb-6">
+        <StatGrid columns={5}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Card key={i} className="flex items-center gap-4 p-5">
+              <Skeleton className="size-11" />
+              <div className="flex-1 space-y-2.5">
+                <Skeleton className="h-3 w-3/4" />
+                <Skeleton className="h-5 w-2/5" />
+              </div>
+            </Card>
+          ))}
+        </StatGrid>
       </div>
     );
   }
-  if (!summary) {
+  if (query.isError) {
     return (
-      <Alert tone="danger" className="mb-6">
-        {error ? problemText(error) : 'The counts could not be loaded.'}
-      </Alert>
+      <Card className="mb-6 p-5">
+        <ErrorState
+          compact
+          message={problemText(query.error)}
+          onRetry={() => void query.refetch()}
+        />
+      </Card>
     );
   }
+  const summary = query.data;
   const pct = summary.total ? Math.round((summary.verified / summary.total) * 100) : 0;
   return (
     <div className="mb-6 flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard label="Total accounts" value={summary.total} icon={UsersRound} />
+      <StatGrid columns={5}>
+        <StatCard label="Total accounts" value={summary.total} icon={UsersRound} tone="brand" />
         <StatCard
           label="Verified emails"
           value={summary.verified}
@@ -252,7 +265,7 @@ function SummaryCards({
           label="Unverified emails"
           value={summary.unverified}
           icon={MailWarning}
-          tone="warning"
+          tone={summary.unverified ? 'warning' : 'neutral'}
           to="/accounts?view=unverified"
         />
         <StatCard
@@ -266,11 +279,14 @@ function SummaryCards({
           label="Active accounts"
           value={summary.active}
           icon={Users}
+          tone="accent"
           to="/accounts?view=active"
         />
-      </div>
+      </StatGrid>
       <Card>
         <CardHeader
+          icon={MailCheck}
+          tone="success"
           title="Verified and unverified emails"
           description={`${pct}% of accounts have a verified email.`}
         />
@@ -328,10 +344,12 @@ function VerifiedBar({
 
 function AccountTableRow({
   row,
+  showCollege,
   canRemind,
   onHistory,
 }: {
   row: AccountRow;
+  showCollege: boolean;
   canRemind: boolean;
   onHistory(): void;
 }) {
@@ -340,53 +358,75 @@ function AccountTableRow({
   return (
     <Tr>
       <Td>
-        <div className="font-medium text-ink">{row.full_name}</div>
-        {row.student_id_no || row.employee_no ? (
-          <div className="text-xs text-ink-muted">
-            {row.student_id_no
-              ? `Student ID ${row.student_id_no}`
-              : `Employee ID ${row.employee_no}`}
-          </div>
-        ) : null}
-      </Td>
-      <Td>{ROLE_LABEL[row.role]}</Td>
-      <Td>{row.institution_name ?? '—'}</Td>
-      <Td className="break-all">
-        {row.email}
-        {row.pending_email ? (
-          <div className="text-xs text-ink-muted">Changing to {row.pending_email}</div>
-        ) : null}
+        <PersonCell
+          name={row.full_name}
+          detail={
+            <>
+              <EmailText text={row.email} />
+              {row.pending_email ? (
+                <span className="block">Changing to {row.pending_email}</span>
+              ) : null}
+              {row.student_id_no || row.employee_no ? (
+                <span className="block">
+                  {row.student_id_no
+                    ? `Student ID ${row.student_id_no}`
+                    : `Employee ID ${row.employee_no}`}
+                </span>
+              ) : null}
+            </>
+          }
+        />
       </Td>
       <Td>
-        {row.email_verified ? (
-          <Badge tone="success" dot>
-            Verified
-          </Badge>
-        ) : (
-          <Badge tone="warning" dot>
-            Not verified
-          </Badge>
-        )}
-        {row.reminders_sent ? (
-          <div className="mt-1 text-xs text-ink-muted">
-            {row.reminders_sent} reminder{row.reminders_sent === 1 ? '' : 's'}
-          </div>
+        {ROLE_LABEL[row.role]}
+        {showCollege ? (
+          <p className="text-xs text-ink-muted">{row.institution_name ?? 'No college'}</p>
         ) : null}
       </Td>
       <Td>
-        <Badge tone={identityTone}>{identity}</Badge>
+        {/* Three separate checks, one under the other. */}
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5">
+          <dt className="text-xs text-ink-muted">Email</dt>
+          <dd className="flex flex-wrap items-center gap-x-2">
+            {row.email_verified ? (
+              <Badge tone="success" dot>
+                Verified
+              </Badge>
+            ) : (
+              <Badge tone="warning" dot>
+                Not verified
+              </Badge>
+            )}
+            {row.reminders_sent ? (
+              <span className="text-xs text-ink-muted">
+                {row.reminders_sent} reminder{row.reminders_sent === 1 ? '' : 's'}
+              </span>
+            ) : null}
+          </dd>
+          <dt className="text-xs text-ink-muted">Identity</dt>
+          <dd>
+            <Badge tone={identityTone}>{identity}</Badge>
+          </dd>
+          <dt className="text-xs text-ink-muted">Approval</dt>
+          <dd>
+            {row.approval_status === 'pending' ? (
+              <Link to="/signups" className="hover:underline">
+                <Badge tone={approvalTone}>{approval}</Badge>
+              </Link>
+            ) : (
+              <Badge tone={approvalTone}>{approval}</Badge>
+            )}
+          </dd>
+        </dl>
       </Td>
       <Td>
-        {row.approval_status === 'pending' ? (
-          <Link to="/signups" className="hover:underline">
-            <Badge tone={approvalTone}>{approval}</Badge>
-          </Link>
-        ) : (
-          <Badge tone={approvalTone}>{approval}</Badge>
-        )}
+        {formatDate(row.created_at)}
+        <p className="text-xs text-ink-muted">
+          {row.last_login_at
+            ? `Last login ${formatDateTime(row.last_login_at)}`
+            : 'Never logged in'}
+        </p>
       </Td>
-      <Td>{formatDate(row.created_at)}</Td>
-      <Td>{row.last_login_at ? formatDateTime(row.last_login_at) : 'Never'}</Td>
       <Td>
         <div className="flex flex-wrap gap-2">
           {canRemind && !row.email_verified ? <ReminderButton row={row} /> : null}
@@ -420,6 +460,7 @@ function ReminderButton({ row }: { row: AccountRow }) {
   return (
     <Button
       size="sm"
+      className="h-auto! min-h-9 max-w-36 py-1.5 whitespace-normal! xl:max-w-44"
       variant={failed ? 'primary' : 'secondary'}
       loading={send.isPending}
       title={blocked}
@@ -457,9 +498,13 @@ function HistoryModal({ account, onClose }: { account: AccountRow; onClose(): vo
       }
     >
       {history.isPending ? (
-        <Spinner />
+        <TableSkeleton rows={3} columns={5} label="Loading reminders" />
       ) : history.isError ? (
-        <Alert tone="danger">{problemText(history.error)}</Alert>
+        <ErrorState
+          compact
+          message={problemText(history.error)}
+          onRetry={() => void history.refetch()}
+        />
       ) : history.data.reminders.length === 0 ? (
         <p className="text-sm text-ink-muted">No reminders were sent to this account.</p>
       ) : (
@@ -479,7 +524,9 @@ function HistoryModal({ account, onClose }: { account: AccountRow; onClose(): vo
                 <Td>{formatDateTime(r.sent_at)}</Td>
                 <Td>{KIND_LABEL[r.reminder_type]}</Td>
                 <Td>{r.sent_by_name}</Td>
-                <Td className="break-all">{r.email}</Td>
+                <Td>
+                  <EmailText text={r.email} />
+                </Td>
                 <Td>
                   {r.provider_accepted ? (
                     <Badge tone="success">Accepted by the email service</Badge>

@@ -366,6 +366,41 @@ function announcement(overrides: Partial<AnnouncementDetail> = {}): Announcement
   };
 }
 
+describe('a detail page that cannot be shown', () => {
+  it('keeps its title and offers a retry when the server fails', async () => {
+    startSignedIn();
+    let attempts = 0;
+    mockApi({
+      ...asAdmin,
+      '/api/v1/forms/form-1': () =>
+        ++attempts === 1 ? fail(500, 'internal_error', 'Something went wrong.') : ok(form()),
+    });
+    renderRoute('/forms/form-1');
+
+    expect(await screen.findByText('The form could not be loaded')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Form' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Scholarship documents/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('says so when the record does not exist, with a way back and no retry', async () => {
+    startSignedIn();
+    mockApi({
+      ...asAdmin,
+      '/api/v1/forms/gone': () => fail(404, 'not_found', 'Form not found.'),
+    });
+    renderRoute('/forms/gone');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Form not found' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Forms' })).toHaveAttribute('href', '/forms');
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+});
+
 describe('announcements (staff)', () => {
   it('publishes an event and shows its readership', async () => {
     startSignedIn();

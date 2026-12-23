@@ -9,10 +9,13 @@ import {
   DescriptionList,
   EmptyState,
   SelectField,
-  Spinner,
+  ErrorState,
+  TableSkeleton,
   TextAreaField,
   TextField,
   useToast,
+  Avatar,
+  FilterBar,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { School } from 'lucide-react';
@@ -54,7 +57,7 @@ export function ClassRequestsPage() {
         description="Students who chose their own class. Check the semester, division and roll number, change them if needed, then accept."
       />
       <Card>
-        <div className="border-b border-line p-4">
+        <FilterBar>
           <SelectField
             label="Show"
             className="max-w-52"
@@ -65,17 +68,15 @@ export function ClassRequestsPage() {
               label: STATUS_LABEL[s],
             }))}
           />
-        </div>
+        </FilterBar>
         {requests.isPending ? (
-          <CardBody>
-            <Spinner label="Loading class requests" />
-          </CardBody>
+          <TableSkeleton rows={4} columns={4} label="Loading class requests" />
         ) : requests.isError ? (
-          <CardBody>
-            <p role="alert" className="text-sm text-danger">
-              {problemText(requests.error)}
-            </p>
-          </CardBody>
+          <ErrorState
+            title="The class requests could not be loaded"
+            message={problemText(requests.error)}
+            onRetry={() => void requests.refetch()}
+          />
         ) : requests.data.length === 0 ? (
           <CardBody>
             <EmptyState
@@ -87,9 +88,10 @@ export function ClassRequestsPage() {
         ) : (
           <ul className="divide-y divide-line">
             {requests.data.map((r) => (
-              <li key={r.id} className="flex flex-col gap-3 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
+              <li key={r.id} className="flex flex-col gap-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <Avatar name={r.full_name} />
                     <h3 className="text-base font-semibold text-ink">{r.full_name}</h3>
                     <Badge
                       tone={
@@ -113,6 +115,7 @@ export function ClassRequestsPage() {
                   ) : null}
                 </div>
                 <DescriptionList
+                  columns={3}
                   items={[
                     { label: 'Admission number', value: r.enrollment_no },
                     { label: 'Course', value: r.course },

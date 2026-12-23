@@ -13,15 +13,17 @@ import {
   Spinner,
   TextField,
   type BrandProps,
+  ErrorState,
+  SkeletonText,
+  EmailText,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, MailWarning } from 'lucide-react';
+import { CircleCheck, MailWarning, MailCheck } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { emailStatusQueryKey } from './accountState';
 import { errorMessage, formatDateTime } from './format';
-
-const linkClass = 'font-medium text-brand-700 hover:underline';
+import { aloneLinkClass } from './links';
 
 /**
  * Account Settings → Email Verification. The status comes from the sign-in service
@@ -65,6 +67,8 @@ export function EmailVerificationCard({ className }: { className?: string }) {
   return (
     <Card className={className}>
       <CardHeader
+        icon={MailCheck}
+        tone="success"
         title="Email Verification"
         description="Verified emails get college updates and account notices reliably."
         actions={
@@ -83,13 +87,20 @@ export function EmailVerificationCard({ className }: { className?: string }) {
       />
       <CardBody className="flex flex-col gap-4">
         {status.isPending ? (
-          <Spinner />
+          <SkeletonText lines={2} />
         ) : status.isError ? (
-          <Alert tone="danger">{errorMessage(status.error)}</Alert>
+          <ErrorState
+            compact
+            message={errorMessage(status.error)}
+            onRetry={() => void status.refetch()}
+          />
         ) : (
           <>
             <p className="text-sm">
-              Registered email: <strong className="break-all">{status.data.email}</strong>
+              Registered email:{' '}
+              <strong>
+                <EmailText text={status.data.email} />
+              </strong>
             </p>
             {verified ? (
               <div className="flex items-start gap-2 text-sm text-success">
@@ -128,7 +139,7 @@ export function EmailVerificationCard({ className }: { className?: string }) {
                 action={
                   <button
                     type="button"
-                    className={linkClass}
+                    className={aloneLinkClass}
                     onClick={() => cancel.mutate()}
                     disabled={cancel.isPending}
                   >
@@ -136,14 +147,17 @@ export function EmailVerificationCard({ className }: { className?: string }) {
                   </button>
                 }
               >
-                Open the link we sent to <strong>{status.data.pending_email}</strong>. Until then
-                you keep logging in with {status.data.email}.
+                Open the link we sent to{' '}
+                <strong>
+                  <EmailText text={status.data.pending_email} />
+                </strong>
+                . Until then you keep logging in with <EmailText text={status.data.email} />.
               </Alert>
             ) : changing ? (
               <ChangeEmailForm onDone={() => setChanging(false)} />
             ) : (
               <div>
-                <button type="button" className={linkClass} onClick={() => setChanging(true)}>
+                <button type="button" className={aloneLinkClass} onClick={() => setChanging(true)}>
                   Change email address
                 </button>
               </div>
@@ -207,7 +221,7 @@ function ChangeEmailForm({ onDone }: { onDone: () => void }) {
       <p className="text-xs text-ink-muted">
         We send a link to the new address. Your email changes only when you open it.
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={change.isPending}>
           Send confirmation link
         </Button>
@@ -251,11 +265,11 @@ export function VerifyEmailPage({ brand }: { brand: BrandProps }) {
 
   const next =
     authStatus === 'signed_in' ? (
-      <Link to="/account" className={linkClass}>
+      <Link to="/account" className={aloneLinkClass}>
         Go to Account Settings
       </Link>
     ) : (
-      <Link to="/login" className={linkClass}>
+      <Link to="/login" className={aloneLinkClass}>
         Log in
       </Link>
     );

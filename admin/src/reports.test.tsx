@@ -260,7 +260,7 @@ describe('analytics', () => {
     const table = screen.getByRole('table', { name: 'Department-wise statistics' });
     expect(within(table).getByRole('cell', { name: '₹37,500' })).toBeInTheDocument();
     // The chart links to the report behind it.
-    expect(screen.getAllByRole('link', { name: 'Shortage report' })[0]).toHaveAttribute(
+    expect(screen.getAllByRole('link', { name: /^Shortage report/ })[0]).toHaveAttribute(
       'href',
       '/reports/attendance-shortage',
     );

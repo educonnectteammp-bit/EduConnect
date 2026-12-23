@@ -10,11 +10,12 @@ import {
   Td,
   Th,
   Tr,
+  FilterBar,
 } from '@educonnect/ui';
 import { useQuery } from '@tanstack/react-query';
-import { UserCheck } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router';
-import { AdminHeader, QueryBlock } from '../../components/ListParts';
+import { UserCheck, TriangleAlert } from 'lucide-react';
+import { useSearchParams } from 'react-router';
+import { AdminHeader, QueryBlock, PersonCell } from '../../components/ListParts';
 import {
   attendanceKeys,
   formatPercent,
@@ -57,9 +58,10 @@ export function ShortagesPage() {
         description={shortages.data ? policySentence(shortages.data.policy) : undefined}
       />
       <Card>
-        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-3">
+        <FilterBar>
           <SelectField
             label="Division"
+            className="sm:min-w-72"
             placeholder="All divisions"
             options={divisions}
             value={division}
@@ -67,7 +69,7 @@ export function ShortagesPage() {
               setParams(e.target.value ? { division: e.target.value } : {}, { replace: true })
             }
           />
-        </div>
+        </FilterBar>
         <QueryBlock query={shortages} label="attendance shortages">
           {(data) =>
             data.students.length === 0 ? (
@@ -79,6 +81,8 @@ export function ShortagesPage() {
             ) : (
               <>
                 <CardHeader
+                  icon={TriangleAlert}
+                  tone="warning"
                   title={`${data.student_count} student${data.student_count === 1 ? '' : 's'} · ${data.total} shortage${data.total === 1 ? '' : 's'}`}
                   description="Lowest first. Guardians are alerted automatically when a student falls below the minimum."
                 />
@@ -108,15 +112,13 @@ export function ShortageTable({ rows, threshold }: { rows: ShortageRow[]; thresh
         {rows.map((r) => (
           <Tr key={`${r.student_id}:${r.subject_id ?? 'overall'}`}>
             <Td>
-              <Link
+              <PersonCell
+                name={r.full_name}
                 to={`/students/${r.student_id}`}
-                className="font-medium text-brand-700 hover:underline"
-              >
-                {r.full_name}
-              </Link>
-              <span className="block text-xs text-ink-muted">{r.enrollment_no}</span>
+                detail={r.enrollment_no}
+              />
             </Td>
-            <Td>{r.division_code}</Td>
+            <Td className="whitespace-nowrap">{r.division_code}</Td>
             <Td>{r.subject_code ? `${r.subject_code} · ${r.subject_name}` : 'Overall'}</Td>
             <Td className="text-right tabular-nums">
               {r.attended}/{r.counted}

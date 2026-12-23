@@ -1,6 +1,6 @@
 import type { Assignment } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
-import { Button, Card, ConfirmDialog, SelectField, useToast } from '@educonnect/ui';
+import { Button, Card, ConfirmDialog, SelectField, useToast, FilterBar } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -67,7 +67,7 @@ export function AssignmentsPage() {
         }
       />
       <Card>
-        <div className="flex flex-wrap items-end gap-3 border-b border-line p-4">
+        <FilterBar>
           <SelectField
             label="Semester"
             className="min-w-56"
@@ -100,7 +100,7 @@ export function AssignmentsPage() {
               list.setFilter('active', e.target.value === 'true' ? '' : e.target.value)
             }
           />
-        </div>
+        </FilterBar>
         <QueryBlock query={assignments} label="assignments">
           {(items) => (
             <AssignmentTable

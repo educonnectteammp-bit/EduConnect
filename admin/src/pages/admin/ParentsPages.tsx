@@ -28,12 +28,18 @@ import {
   useToast,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Pencil, Plus, Trash2, UsersRound } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Trash2, UsersRound, IdCard, GraduationCap } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { DuplicateWarning } from '../../components/DuplicateWarning';
 import { FormModal } from '../../components/FormModal';
-import { AdminHeader, ListToolbar, PagedBody, QueryBlock } from '../../components/ListParts';
+import {
+  AdminHeader,
+  ListToolbar,
+  PagedBody,
+  QueryBlock,
+  PersonCell,
+} from '../../components/ListParts';
 import {
   blankToNull,
   duplicateMatches,
@@ -141,13 +147,7 @@ export function ParentsPage() {
                 {items.map((p) => (
                   <Tr key={p.id}>
                     <Td>
-                      <Link
-                        to={`/parents/${p.id}`}
-                        className="font-medium text-ink hover:text-brand-700 hover:underline"
-                      >
-                        {p.full_name}
-                      </Link>
-                      {p.email ? <p className="text-xs text-ink-muted">{p.email}</p> : null}
+                      <PersonCell name={p.full_name} to={`/parents/${p.id}`} detail={p.email} />
                     </Td>
                     <Td className="tabular-nums">{p.phone}</Td>
                     <Td className="text-right tabular-nums">{p.child_count}</Td>
@@ -370,6 +370,7 @@ export function ParentDetailPage() {
     <>
       <AdminHeader
         crumbs={[{ label: 'Parents', to: '/parents' }, { label: p?.full_name ?? 'Parent' }]}
+        person={p?.full_name}
         title={p?.full_name ?? 'Parent'}
         description={p ? `${p.phone}${p.email ? ` · ${p.email}` : ''}` : undefined}
         actions={
@@ -405,7 +406,11 @@ export function ParentDetailPage() {
         {(data) => (
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
-              <CardHeader title="Details" actions={<AccountBadge status={data.account_status} />} />
+              <CardHeader
+                icon={IdCard}
+                title="Details"
+                actions={<AccountBadge status={data.account_status} />}
+              />
               <CardBody className="py-1">
                 <DescriptionList
                   items={[
@@ -428,56 +433,38 @@ export function ParentDetailPage() {
             </Card>
             <Card>
               <CardHeader
+                icon={GraduationCap}
+                tone="info"
                 title="Linked students"
                 description="Link or unlink guardians from the student's page."
               />
               {data.children.length === 0 ? (
                 <EmptyState title="No students linked" />
               ) : (
-                <Table caption="Linked students">
-                  <thead>
-                    <tr>
-                      <Th>Student</Th>
-                      <Th>Relationship</Th>
-                      <Th>Status</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.children.map((c) => (
-                      <Tr key={c.id}>
-                        <Td>
-                          <Link
-                            to={`/students/${c.id}`}
-                            className="font-medium text-ink hover:underline"
-                          >
-                            {c.full_name}
-                          </Link>
-                          <p className="text-xs text-ink-muted">
-                            {c.enrollment_no} · {c.course_name}
-                            {c.division_name ? ` · ${c.division_name}` : ''}
-                          </p>
-                        </Td>
-                        <Td>
-                          {titleCase(c.relationship)}
-                          {c.is_primary ? (
-                            <Badge tone="info" className="ml-2">
-                              Primary
-                            </Badge>
-                          ) : null}
-                        </Td>
-                        <Td>
-                          <Badge tone={statusTone(c.status)}>{titleCase(c.status)}</Badge>
-                        </Td>
-                      </Tr>
-                    ))}
-                  </tbody>
-                </Table>
+                <ul className="divide-y divide-line/70 pb-2">
+                  {data.children.map((c) => (
+                    <li
+                      key={c.id}
+                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3"
+                    >
+                      <PersonCell
+                        name={c.full_name}
+                        to={`/students/${c.id}`}
+                        detail={`${titleCase(c.relationship)} · ${c.enrollment_no} · ${c.course_name}${c.division_name ? ` · ${c.division_name}` : ''}`}
+                      />
+                      <span className="flex flex-wrap gap-2">
+                        {c.is_primary ? <Badge tone="info">Primary</Badge> : null}
+                        <Badge tone={statusTone(c.status)}>{titleCase(c.status)}</Badge>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               )}
             </Card>
             {can('notifications.manage') ? (
               <>
-                <ParentConsentCard parentId={data.id} />
-                <MessageHistoryCard parentId={data.id} />
+                <ParentConsentCard parentId={data.id} className="lg:col-span-2" />
+                <MessageHistoryCard parentId={data.id} className="lg:col-span-2" />
               </>
             ) : null}
           </div>

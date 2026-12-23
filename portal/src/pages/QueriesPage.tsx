@@ -5,29 +5,50 @@ import {
   type QueryStatus,
 } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
-import { DownloadButton, errorMessage, fileSize, formatDateTime } from '@educonnect/screens';
+import {
+  DownloadButton,
+  errorMessage,
+  fileSize,
+  formatDateTime,
+  linkedStudentsQueryKey,
+  FILE_ACCEPT,
+} from '@educonnect/screens';
 import {
   Alert,
+  Avatar,
   Badge,
-  Breadcrumbs,
   Button,
+  buttonStyles,
   Card,
   CardBody,
   CardHeader,
   ConfirmDialog,
   ContentSkeleton,
+  cx,
   EmptyState,
-  PageHeader,
+  IconTile,
+  PanelEmpty,
   SelectField,
   TextAreaField,
   TextField,
   type Tone,
   useToast,
+  FileField,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, MessageSquare } from 'lucide-react';
+import {
+  CircleHelp,
+  FileText,
+  MessageSquare,
+  MessagesSquare,
+  PencilLine,
+  Plus,
+  Send,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { LoadError, PortalHeader } from '../components/PortalHeader';
+import { RowLink } from '../components/RowLink';
 import { api } from '../lib/api';
 
 const queriesKey = ['portal', 'queries'] as const;
@@ -40,10 +61,6 @@ const QUERY_STATUS: Record<QueryStatus, { label: string; tone: Tone }> = {
   closed: { label: 'Closed', tone: 'neutral' },
 };
 
-function Loading({ label }: { label: string }) {
-  return <ContentSkeleton label={label} />;
-}
-
 /** Own queries, newest open ones first. */
 export function QueriesPage() {
   const list = useQuery({
@@ -52,33 +69,25 @@ export function QueriesPage() {
   });
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Questions' }]} />
-      <PageHeader
+      <PortalHeader
+        crumbs={[{ label: 'Questions' }]}
         title="Questions and feedback"
         description="Ask the college office anything, or send a suggestion or complaint. The office answers here."
         actions={
-          <Link
-            to="/queries/new"
-            className="inline-flex h-10 items-center rounded-control bg-primary px-4 text-sm font-medium text-on-primary hover:bg-primary-hover"
-          >
+          <Link to="/queries/new" className={buttonStyles()}>
+            <Plus className="size-4" aria-hidden />
             Ask a question
           </Link>
         }
       />
       {list.isPending ? (
-        <Loading label="Loading your questions" />
+        <ContentSkeleton label="Loading your questions" />
       ) : list.isError ? (
-        <Alert
-          tone="danger"
+        <LoadError
           title="We couldn't load your questions"
-          action={
-            <Button variant="secondary" size="sm" onClick={() => void list.refetch()}>
-              Try again
-            </Button>
-          }
-        >
-          {errorMessage(list.error)}
-        </Alert>
+          error={list.error}
+          retry={() => void list.refetch()}
+        />
       ) : list.data.queries.length === 0 ? (
         <Card>
           <EmptyState
@@ -89,29 +98,27 @@ export function QueriesPage() {
         </Card>
       ) : (
         <Card>
-          <ul className="divide-y divide-line">
+          <CardHeader title="Your questions" icon={MessagesSquare} />
+          <ul className="divide-y divide-line/70 pb-2">
             {list.data.queries.map((q) => (
-              <li key={q.id}>
-                <Link
-                  to={`/queries/${q.id}`}
-                  className="flex items-center gap-3 px-5 py-4 hover:bg-subtle"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-ink">{q.subject}</span>
-                      <Badge tone={QUERY_STATUS[q.status].tone} dot>
-                        {QUERY_STATUS[q.status].label}
-                      </Badge>
-                    </p>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      {q.category_label}
-                      {q.student_name ? ` · about ${q.student_name}` : ''} · sent{' '}
-                      {formatDateTime(q.created_at)}
-                    </p>
-                  </div>
-                  <ChevronRight className="size-5 text-ink-faint" aria-hidden />
-                </Link>
-              </li>
+              <RowLink
+                key={q.id}
+                to={`/queries/${q.id}`}
+                leading={<IconTile icon={CircleHelp} tone={QUERY_STATUS[q.status].tone} />}
+                title={q.subject}
+                badges={
+                  <Badge tone={QUERY_STATUS[q.status].tone} dot>
+                    {QUERY_STATUS[q.status].label}
+                  </Badge>
+                }
+                detail={
+                  <>
+                    {q.category_label}
+                    {q.student_name ? ` · about ${q.student_name}` : ''} · sent{' '}
+                    {formatDateTime(q.created_at)}
+                  </>
+                }
+              />
             ))}
           </ul>
         </Card>
@@ -131,7 +138,7 @@ export function NewQueryPage() {
     queryFn: ({ signal }) => api.portal.queries.list(signal),
   });
   const students = useQuery({
-    queryKey: ['portal', 'students'],
+    queryKey: linkedStudentsQueryKey,
     queryFn: ({ signal }) => api.portal.students(signal),
     enabled: user?.role === 'PARENT',
   });
@@ -179,17 +186,15 @@ export function NewQueryPage() {
 
   return (
     <>
-      <Breadcrumbs
-        items={[
-          { label: 'Home', to: '/' },
-          { label: 'Questions', to: '/queries' },
-          { label: 'Ask a question' },
-        ]}
+      <PortalHeader
+        crumbs={[{ label: 'Questions', to: '/queries' }, { label: 'Ask a question' }]}
+        title="Ask a question"
+        description="The college office answers here, and you get a message in your inbox."
       />
-      <PageHeader title="Ask a question" />
-      <Card className="max-w-2xl">
+      <Card className="max-w-3xl">
+        <CardHeader title="Your question to the office" icon={PencilLine} />
         <CardBody>
-          <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          <form onSubmit={onSubmit} className="space-y-5" noValidate>
             {send.isError && !Object.keys(fieldErrors).length ? (
               <Alert tone="danger">{errorMessage(send.error)}</Alert>
             ) : null}
@@ -211,7 +216,7 @@ export function NewQueryPage() {
                 value={studentId}
                 onChange={(e) => setStudentId(e.target.value)}
                 options={[
-                  { value: '', label: 'A general question (no particular student)' },
+                  { value: '', label: 'A general question' },
                   ...(students.data ?? []).map((s) => ({ value: s.id, label: s.full_name })),
                 ]}
                 error={fieldErrors.student_id}
@@ -245,14 +250,15 @@ export function NewQueryPage() {
                 setFileError(problem);
               }}
             />
-            <div className="flex gap-3">
-              <Button type="submit" disabled={send.isPending || Boolean(fileError)}>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                type="submit"
+                disabled={send.isPending || Boolean(fileError)}
+                leadingIcon={<Send className="size-4" aria-hidden />}
+              >
                 {send.isPending ? 'Sending…' : 'Send question'}
               </Button>
-              <Link
-                to="/queries"
-                className="inline-flex h-10 items-center rounded-control px-3 text-sm font-medium text-ink-muted hover:bg-subtle"
-              >
+              <Link to="/queries" className={buttonStyles({ variant: 'ghost' })}>
                 Cancel
               </Link>
             </div>
@@ -263,7 +269,6 @@ export function NewQueryPage() {
   );
 }
 
-const ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 const MAX_MB = 10; // the server applies the college's own limit
 
@@ -282,36 +287,22 @@ function FilePicker({
   onChange(file: File | null, problem: string | null): void;
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium text-ink">
-        {label}
-      </label>
-      <input
-        id={id}
-        type="file"
-        accept={ACCEPT}
-        className="text-sm"
-        aria-describedby={`${id}-hint`}
-        onChange={(e) => {
-          const f = e.target.files?.[0] ?? null;
-          if (!f) return onChange(null, null);
-          if (f.size === 0) return onChange(null, 'The file is empty.');
-          if (f.size > MAX_MB * 1024 * 1024)
-            return onChange(null, `The file is larger than ${MAX_MB} MB.`);
-          if (f.type && !TYPES.includes(f.type))
-            return onChange(null, 'Choose a PDF, JPG or PNG file.');
-          onChange(f, null);
-        }}
-      />
-      <p id={`${id}-hint`} className="text-xs text-ink-muted">
-        {file ? `${file.name} · ${fileSize(file.size)}` : 'PDF, JPG or PNG.'}
-      </p>
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    <FileField
+      accept={FILE_ACCEPT}
+      id={id}
+      label={label}
+      hint={file ? `${file.name} · ${fileSize(file.size)}` : 'PDF, JPG or PNG.'}
+      error={error}
+      onChange={(f) => {
+        if (!f) return onChange(null, null);
+        if (f.size === 0) return onChange(null, 'The file is empty.');
+        if (f.size > MAX_MB * 1024 * 1024)
+          return onChange(null, `The file is larger than ${MAX_MB} MB.`);
+        if (f.type && !TYPES.includes(f.type))
+          return onChange(null, 'Choose a PDF, JPG or PNG file.');
+        onChange(f, null);
+      }}
+    />
   );
 }
 
@@ -388,7 +379,9 @@ function Detail({ q }: { q: PortalQuery }) {
   });
   return (
     <>
-      <PageHeader
+      <PortalHeader
+        crumbs={[{ label: 'Questions', to: '/queries' }, { label: q.subject }]}
+        hero
         title={q.subject}
         description={
           <>
@@ -403,16 +396,20 @@ function Detail({ q }: { q: PortalQuery }) {
           </Badge>
         }
       />
-      <div className="max-w-2xl space-y-4">
+      <div className="max-w-3xl space-y-4">
         <Card>
-          <CardHeader title="Your question" />
+          <CardHeader title="Your question" icon={CircleHelp} />
           <CardBody>
-            <p className="text-sm whitespace-pre-line text-ink">{q.message}</p>
+            <p className="text-[0.9375rem] leading-7 whitespace-pre-line text-ink">{q.message}</p>
             {q.attachments?.length ? (
-              <ul className="mt-3 space-y-2" aria-label="Your files">
+              <ul className="mt-4 space-y-2" aria-label="Your files">
                 {q.attachments.map((a) => (
-                  <li key={a.id} className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="text-ink">{a.original_name}</span>
+                  <li
+                    key={a.id}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-tile bg-subtle/60 px-4 py-2.5 text-sm"
+                  >
+                    <FileText className="size-4 shrink-0 text-ink-muted" aria-hidden />
+                    <span className="min-w-0 break-words text-ink">{a.original_name}</span>
                     <span className="text-xs text-ink-muted">{fileSize(a.size_bytes)}</span>
                     <DownloadButton
                       label="Open"
@@ -425,7 +422,7 @@ function Detail({ q }: { q: PortalQuery }) {
             ) : null}
             {q.can_attach ? (
               <form
-                className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-3"
+                className="mt-5 flex flex-wrap items-start justify-between gap-3 border-t border-line/70 pt-4"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (file) attach.mutate();
@@ -445,7 +442,7 @@ function Detail({ q }: { q: PortalQuery }) {
                 <Button
                   type="submit"
                   variant="secondary"
-                  size="sm"
+                  className="sm:mt-6.5"
                   loading={attach.isPending}
                   disabled={!file}
                 >
@@ -456,55 +453,72 @@ function Detail({ q }: { q: PortalQuery }) {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title={hasReply ? 'Conversation' : 'Reply from the college'} />
-          <CardBody>
-            {replies.length ? (
-              <ol className="space-y-4" aria-label="Replies">
-                {replies.map((r) => (
-                  <li
-                    key={r.id}
-                    className={
-                      r.kind === 'follow_up'
-                        ? 'border-l-2 border-brand-300 pl-3'
-                        : 'border-l-2 border-line pl-3'
-                    }
-                  >
-                    <p className="text-xs text-ink-muted">
-                      {r.kind === 'follow_up'
-                        ? `You wrote (${r.actor_name ?? 'you'})`
-                        : (r.actor_name ?? 'College office')}{' '}
-                      · {formatDateTime(r.created_at)}
-                    </p>
-                    <p className="mt-1 text-sm whitespace-pre-line text-ink">{r.body}</p>
-                  </li>
-                ))}
-              </ol>
-            ) : null}
-            {!hasReply ? (
-              <p className="mt-2 text-sm text-ink-muted">
-                No reply yet. You will see a message in your inbox when the college answers.
-              </p>
-            ) : null}
-            {changes.length ? (
-              <ul className="mt-4 space-y-1 border-t border-line pt-3 text-xs text-ink-muted">
-                {changes.map((c) => (
-                  <li key={c.id}>
-                    {c.kind === 'closed'
-                      ? 'Closed'
-                      : c.kind === 'reopened'
-                        ? 'Reopened'
-                        : `Now: ${QUERY_STATUS[c.to_status ?? q.status].label}`}{' '}
-                    · {formatDateTime(c.created_at)}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </CardBody>
+          <CardHeader
+            title={hasReply ? 'Conversation' : 'Reply from the college'}
+            icon={MessagesSquare}
+            tone="success"
+          />
+          {!hasReply ? (
+            <PanelEmpty>
+              No reply yet. You will see a message in your inbox when the college answers.
+            </PanelEmpty>
+          ) : null}
+          {replies.length || changes.length ? (
+            <CardBody>
+              {replies.length ? (
+                <ol className="space-y-4" aria-label="Replies">
+                  {replies.map((r) => {
+                    const mine = r.kind === 'follow_up';
+                    return (
+                      <li key={r.id} className={cx('flex gap-3', mine && 'flex-row-reverse')}>
+                        <Avatar
+                          name={r.actor_name ?? (mine ? 'You' : 'College office')}
+                          size="sm"
+                        />
+                        <div
+                          className={cx(
+                            'max-w-[85%] min-w-0 rounded-card px-4 py-3',
+                            mine ? 'rounded-tr-md bg-brand-50' : 'rounded-tl-md bg-subtle',
+                          )}
+                        >
+                          <p className="text-xs text-ink-muted">
+                            {mine
+                              ? `You wrote (${r.actor_name ?? 'you'})`
+                              : (r.actor_name ?? 'College office')}{' '}
+                            · {formatDateTime(r.created_at)}
+                          </p>
+                          <p className="mt-1 text-sm leading-6 break-words whitespace-pre-line text-ink">
+                            {r.body}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : null}
+              {changes.length ? (
+                <ul className="mt-5 space-y-1 border-t border-line/70 pt-4 text-xs text-ink-muted first:mt-0 first:border-t-0 first:pt-0">
+                  {changes.map((c) => (
+                    <li key={c.id}>
+                      {c.kind === 'closed'
+                        ? 'Closed'
+                        : c.kind === 'reopened'
+                          ? 'Reopened'
+                          : `Now: ${QUERY_STATUS[c.to_status ?? q.status].label}`}{' '}
+                      · {formatDateTime(c.created_at)}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </CardBody>
+          ) : null}
         </Card>
         {(q.can_follow_up ?? q.status !== 'closed') ? (
           <Card>
             <CardHeader
               title="Write again"
+              icon={PencilLine}
+              tone="accent"
               description={
                 q.status === 'resolved'
                   ? 'Not answered fully? Your message sends the question back to the office.'
@@ -528,7 +542,12 @@ function Detail({ q }: { q: PortalQuery }) {
                   onChange={(e) => setMore(e.target.value)}
                   error={moreError}
                 />
-                <Button type="submit" loading={followUp.isPending} disabled={!more.trim()}>
+                <Button
+                  type="submit"
+                  loading={followUp.isPending}
+                  disabled={!more.trim()}
+                  leadingIcon={<Send className="size-4" aria-hidden />}
+                >
                   Send message
                 </Button>
               </form>
@@ -573,27 +592,29 @@ export function QueryDetailPage() {
   });
   return (
     <>
-      <Breadcrumbs
-        items={[
-          { label: 'Home', to: '/' },
-          { label: 'Questions', to: '/queries' },
-          { label: query.data?.subject ?? 'Question' },
-        ]}
-      />
+      {query.isSuccess ? null : (
+        <PortalHeader
+          crumbs={[{ label: 'Questions', to: '/queries' }, { label: 'Question' }]}
+          title="Question"
+        />
+      )}
       {query.isPending ? (
-        <Loading label="Loading the question" />
+        <ContentSkeleton label="Loading the question" />
       ) : query.isError ? (
         query.error instanceof ApiClientError && query.error.status === 404 ? (
           <Card>
             <EmptyState
+              icon={<CircleHelp className="size-5" aria-hidden />}
               title="Question not found"
               description="It may belong to another account."
             />
           </Card>
         ) : (
-          <Alert tone="danger" title="We couldn't load the question">
-            {errorMessage(query.error)}
-          </Alert>
+          <LoadError
+            title="We couldn't load the question"
+            error={query.error}
+            retry={() => void query.refetch()}
+          />
         )
       ) : (
         <Detail q={query.data} />

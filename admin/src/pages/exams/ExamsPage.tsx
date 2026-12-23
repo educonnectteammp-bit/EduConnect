@@ -60,10 +60,10 @@ export function ExamsPage() {
         title="Examinations"
         description="Create an examination, set its timetable and papers, follow marks entry and publish the results."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Link
               to="/exams/setup"
-              className="hover:bg-surface-muted inline-flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-sm font-medium text-ink"
+              className="inline-flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-subtle"
             >
               <Settings2 className="size-4" aria-hidden />
               Types and grading
@@ -145,7 +145,7 @@ export function ExamsPage() {
                     <Td>
                       <Link
                         to={`/exams/${exam.id}`}
-                        className="font-medium text-brand-700 hover:underline"
+                        className="font-medium text-ink hover:text-brand-700 hover:underline"
                       >
                         {exam.name}
                       </Link>

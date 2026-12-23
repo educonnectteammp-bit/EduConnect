@@ -1,5 +1,6 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'react';
 import { cx } from '../utils/cx';
+import { fieldStyles } from './fieldStyles';
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {
   /** Visible label (always shown; placeholders are only for format hints). */
@@ -23,7 +24,8 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
     .join(' ');
 
   return (
-    <div className={cx('flex flex-col gap-1.5', className)}>
+    // On phones a wide date and time box shrinks to its card instead of pushing past it.
+    <div className={cx('flex flex-col gap-1.5 max-sm:min-w-0', className)}>
       <div className="flex items-baseline justify-between gap-3">
         <label htmlFor={inputId} className="text-sm font-medium text-ink">
           {label}
@@ -35,11 +37,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         id={inputId}
         aria-invalid={messages.length ? true : undefined}
         aria-describedby={describedBy || undefined}
-        className={cx(
-          'h-11 w-full rounded-control border bg-surface px-3 text-base text-ink sm:h-10 sm:text-sm',
-          'placeholder:text-ink-faint disabled:cursor-not-allowed disabled:bg-subtle',
-          messages.length ? 'border-danger' : 'border-line-strong focus:border-brand-600',
-        )}
+        className={fieldStyles({ invalid: messages.length > 0, className: 'h-11 px-3.5' })}
         {...rest}
       />
       {hint ? (

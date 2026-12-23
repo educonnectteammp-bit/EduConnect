@@ -4,63 +4,85 @@
  *   @import "tailwindcss";
  *   @import "@educonnect/ui/theme.css";
  *   @source "../../packages/ui/src";
+ *   @source "../../packages/screens/src";
  * Values mirror src/tokens.ts (checked by tokens.test.ts).
  */
 
 @theme {
-  --color-brand-50: #fbf3f2;
-  --color-brand-100: #f5e1df;
-  --color-brand-200: #ebc2be;
-  --color-brand-300: #db9891;
-  --color-brand-400: #c4675e;
-  --color-brand-500: #a8443a;
-  --color-brand-600: #8e3229;
-  --color-brand-700: #75281f;
-  --color-brand-800: #5e2019;
-  --color-brand-900: #461811;
-
-  --color-gold-100: #fdf3cf;
-  --color-gold-300: #f6d66b;
-  --color-gold-500: #d9a91a;
-  --color-gold-700: #8a6a0c;
-
-  --color-canvas: #f7f6f4;
+  --color-brand-50: #eee8fa;
+  --color-brand-100: #e2d9f6;
+  --color-brand-200: #cdc0ee;
+  --color-brand-300: #ad9ddf;
+  --color-brand-400: #8171c5;
+  --color-brand-500: #8171c5;
+  --color-brand-600: #6c5bb2;
+  --color-brand-700: #5b4a9e;
+  --color-brand-800: #473a80;
+  --color-brand-900: #342a60;
+  --color-accent-soft: #fbe8d7;
+  --color-accent-line: #f3cfb0;
+  --color-accent-base: #e89a63;
+  --color-accent-strong: #c97845;
+  --color-accent-ink: #8a4a20;
+  --color-canvas: #fff8f0;
   --color-surface: #ffffff;
-  --color-subtle: #f1efec;
-  --color-line: #e4e1dc;
-  --color-line-strong: #8c847e;
-  --color-ink: #1c1917;
-  --color-ink-muted: #57534e;
-  --color-ink-faint: #6d6661;
-
-  --color-success: #15803d;
-  --color-success-soft: #dcfce7;
-  --color-warning: #b45309;
-  --color-warning-soft: #fef3c7;
-  --color-danger: #b91c1c;
-  --color-danger-soft: #fee2e2;
-  --color-info: #1d4ed8;
-  --color-info-soft: #dbeafe;
-
-  --color-success-solid: #15803d;
-  --color-warning-solid: #b45309;
-  --color-danger-solid: #b91c1c;
-  --color-info-solid: #1d4ed8;
-  --color-primary: #75281f;
-  --color-primary-hover: #5e2019;
-  --color-primary-active: #461811;
-  --color-on-primary: #ffffff;
+  --color-subtle: #faf1e7;
+  --color-line: #e8dccf;
+  --color-line-strong: #8a8071;
+  --color-ink: #25243a;
+  --color-ink-muted: #5b586b;
+  --color-ink-faint: #676475;
+  --color-success: #2f6b50;
+  --color-success-soft: #e4f2e8;
+  --color-warning: #8a4b12;
+  --color-warning-soft: #fcebcb;
+  --color-danger: #b3372f;
+  --color-danger-soft: #fbe3e1;
+  --color-info: #315c78;
+  --color-info-soft: #e5f1f8;
+  --color-success-solid: #2f6b50;
+  --color-warning-solid: #8a4b12;
+  --color-danger-solid: #b3372f;
+  --color-info-solid: #315c78;
+  --color-brand-solid: #5b4a9e;
+  --color-primary: #e89a63;
+  --color-primary-hover: #e08c50;
+  --color-primary-active: #d47f44;
+  --color-on-primary: #25243a;
 
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue',
-    Arial, sans-serif;
+    'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans',
+    'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
-  --radius-control: 0.5rem;
-  --radius-card: 0.75rem;
+  --radius-control: 0.75rem;
+  --radius-tile: 1rem;
+  --radius-card: 1.25rem;
 
-  --shadow-card: 0 1px 2px 0 rgb(28 25 23 / 0.06);
-  --shadow-overlay: 0 10px 30px -10px rgb(28 25 23 / 0.25);
+  --shadow-card: 0 1px 2px 0 rgb(72 52 32 / 0.04), 0 10px 28px -16px rgb(72 52 32 / 0.16);
+  --shadow-raised: 0 2px 4px 0 rgb(72 52 32 / 0.05), 0 18px 36px -18px rgb(72 52 32 / 0.24);
+  --shadow-overlay: 0 24px 56px -20px rgb(37 36 58 / 0.35);
+
+  --animate-fade: fade 180ms ease-out;
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  --animate-sheet: sheet 220ms ease-out;
+  @keyframes sheet {
+    from {
+      opacity: 0;
+      transform: translateY(2rem);
+    }
+  }
+  --animate-rise: rise 180ms ease-out;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
 }
 
 @layer base {
@@ -75,6 +97,42 @@
     font-size: 1rem;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+  }
+
+  /* Plain tick boxes and radio buttons (in tables) use the lavender, not browser blue,
+     and are large enough to hit; on a touch screen they grow to the 24px minimum. */
+  :is(input[type='checkbox'], input[type='radio']) {
+    width: 1.125rem;
+    height: 1.125rem;
+    accent-color: var(--color-brand-solid);
+  }
+
+  @media (pointer: coarse) {
+    :is(input[type='checkbox'], input[type='radio']) {
+      width: 1.5rem;
+      height: 1.5rem;
+    }
+  }
+
+  /* File pickers: the browser's button looks like our secondary button. */
+  input[type='file'] {
+    max-width: 100%;
+    color: var(--color-ink-muted);
+  }
+  input[type='file']::file-selector-button {
+    min-height: 2.75rem;
+    margin-right: 0.75rem;
+    padding-inline: 1rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  input[type='file']::file-selector-button:hover {
+    background: var(--color-subtle);
   }
 
   :focus-visible {
@@ -97,92 +155,230 @@
 /*
  * Dark theme (Phase 12, ADR-051). Values mirror darkColors in src/tokens.ts.
  * Applied when the device prefers dark and the user has not chosen light, or when
- * the user chose dark (data-theme on <html>, set by src/theme.ts).
+ * the user chose dark (data-theme on <html>, set by src/theme.ts). Screens only, so a
+ * page printed from the dark theme has dark text on white paper.
  */
+/* A phone held sideways: too low for bars that stay in place. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 27rem));
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --color-brand-50: #2c1714;
-    --color-brand-100: #3a1d19;
-    --color-brand-200: #5c2c25;
-    --color-brand-300: #8a4238;
-    --color-brand-400: #c4675e;
-    --color-brand-500: #d98a80;
-    --color-brand-600: #eaa79e;
-    --color-brand-700: #f0bab2;
-    --color-brand-800: #f6d3cd;
-    --color-brand-900: #fbe7e4;
-    --color-gold-100: #3a300f;
-    --color-gold-300: #f6d66b;
-    --color-gold-500: #e3b83a;
-    --color-gold-700: #f0cf6b;
-    --color-canvas: #121010;
-    --color-surface: #1c1918;
-    --color-subtle: #262220;
-    --color-line: #36302d;
-    --color-line-strong: #7a716b;
-    --color-ink: #f5f2ef;
-    --color-ink-muted: #c9c1ba;
-    --color-ink-faint: #a89f98;
-    --color-success: #5cd08a;
-    --color-success-soft: #12301f;
-    --color-warning: #f0b357;
-    --color-warning-soft: #33250f;
-    --color-danger: #f58b8b;
-    --color-danger-soft: #3a1717;
-    --color-info: #8ab4ff;
-    --color-info-soft: #14223d;
-    --color-success-solid: #15803d;
-    --color-warning-solid: #b45309;
-    --color-danger-solid: #b91c1c;
-    --color-info-solid: #1d4ed8;
-    --color-primary: #8e3229;
-    --color-primary-hover: #a8443a;
-    --color-primary-active: #75281f;
-    --color-on-primary: #ffffff;
+    --color-brand-50: #2f2946;
+    --color-brand-100: #3a3258;
+    --color-brand-200: #4d4374;
+    --color-brand-300: #6a5d9c;
+    --color-brand-400: #8171c5;
+    --color-brand-500: #9385d3;
+    --color-brand-600: #a797e2;
+    --color-brand-700: #c3b7f0;
+    --color-brand-800: #d9d0f8;
+    --color-brand-900: #ece7fc;
+    --color-accent-soft: #3d2b22;
+    --color-accent-line: #5c4030;
+    --color-accent-base: #e89a63;
+    --color-accent-strong: #f0ab79;
+    --color-accent-ink: #f3bc93;
+    --color-canvas: #17151f;
+    --color-surface: #211e2c;
+    --color-subtle: #2b2738;
+    --color-line: #3a3549;
+    --color-line-strong: #857d9a;
+    --color-ink: #f6f1ec;
+    --color-ink-muted: #cbc4d4;
+    --color-ink-faint: #aba3b8;
+    --color-success: #86cfa8;
+    --color-success-soft: #1e3329;
+    --color-warning: #f0bb72;
+    --color-warning-soft: #3a2c16;
+    --color-danger: #f59a93;
+    --color-danger-soft: #3f2024;
+    --color-info: #94c5e4;
+    --color-info-soft: #1d2f3d;
+    --color-success-solid: #2f6b50;
+    --color-warning-solid: #8a4b12;
+    --color-danger-solid: #b3372f;
+    --color-info-solid: #315c78;
+    --color-brand-solid: #5b4a9e;
+    --color-primary: #e89a63;
+    --color-primary-hover: #f0ab79;
+    --color-primary-active: #d98a52;
+    --color-on-primary: #25243a;
   }
 }
 
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --color-brand-50: #2c1714;
-  --color-brand-100: #3a1d19;
-  --color-brand-200: #5c2c25;
-  --color-brand-300: #8a4238;
-  --color-brand-400: #c4675e;
-  --color-brand-500: #d98a80;
-  --color-brand-600: #eaa79e;
-  --color-brand-700: #f0bab2;
-  --color-brand-800: #f6d3cd;
-  --color-brand-900: #fbe7e4;
-  --color-gold-100: #3a300f;
-  --color-gold-300: #f6d66b;
-  --color-gold-500: #e3b83a;
-  --color-gold-700: #f0cf6b;
-  --color-canvas: #121010;
-  --color-surface: #1c1918;
-  --color-subtle: #262220;
-  --color-line: #36302d;
-  --color-line-strong: #7a716b;
-  --color-ink: #f5f2ef;
-  --color-ink-muted: #c9c1ba;
-  --color-ink-faint: #a89f98;
-  --color-success: #5cd08a;
-  --color-success-soft: #12301f;
-  --color-warning: #f0b357;
-  --color-warning-soft: #33250f;
-  --color-danger: #f58b8b;
-  --color-danger-soft: #3a1717;
-  --color-info: #8ab4ff;
-  --color-info-soft: #14223d;
-  --color-success-solid: #15803d;
-  --color-warning-solid: #b45309;
-  --color-danger-solid: #b91c1c;
-  --color-info-solid: #1d4ed8;
-  --color-primary: #8e3229;
-  --color-primary-hover: #a8443a;
-  --color-primary-active: #75281f;
-  --color-on-primary: #ffffff;
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --color-brand-50: #2f2946;
+    --color-brand-100: #3a3258;
+    --color-brand-200: #4d4374;
+    --color-brand-300: #6a5d9c;
+    --color-brand-400: #8171c5;
+    --color-brand-500: #9385d3;
+    --color-brand-600: #a797e2;
+    --color-brand-700: #c3b7f0;
+    --color-brand-800: #d9d0f8;
+    --color-brand-900: #ece7fc;
+    --color-accent-soft: #3d2b22;
+    --color-accent-line: #5c4030;
+    --color-accent-base: #e89a63;
+    --color-accent-strong: #f0ab79;
+    --color-accent-ink: #f3bc93;
+    --color-canvas: #17151f;
+    --color-surface: #211e2c;
+    --color-subtle: #2b2738;
+    --color-line: #3a3549;
+    --color-line-strong: #857d9a;
+    --color-ink: #f6f1ec;
+    --color-ink-muted: #cbc4d4;
+    --color-ink-faint: #aba3b8;
+    --color-success: #86cfa8;
+    --color-success-soft: #1e3329;
+    --color-warning: #f0bb72;
+    --color-warning-soft: #3a2c16;
+    --color-danger: #f59a93;
+    --color-danger-soft: #3f2024;
+    --color-info: #94c5e4;
+    --color-info-soft: #1d2f3d;
+    --color-success-solid: #2f6b50;
+    --color-warning-solid: #8a4b12;
+    --color-danger-solid: #b3372f;
+    --color-info-solid: #315c78;
+    --color-brand-solid: #5b4a9e;
+    --color-primary: #e89a63;
+    --color-primary-hover: #f0ab79;
+    --color-primary-active: #d98a52;
+    --color-on-primary: #25243a;
+  }
+}
+
+/*
+ * Tables in a narrow space (phones, half-width cards): each row is a small card and every cell carries its column heading
+ * (data-label, set by components/Table.tsx). Outside the layers on purpose, so it wins
+ * over the cells' own padding and width utilities. Headings that sort or select stay
+ * as a row of controls above the cards; the rest are kept for screen readers only.
+ */
+@container table (max-width: 35.98rem) {
+  [data-stack] > table {
+    display: block;
+    min-width: 0;
+  }
+  [data-stack] > table > :is(tbody, tfoot) {
+    display: block;
+  }
+  [data-stack] > table > thead {
+    display: block;
+  }
+  [data-stack] > table > thead > tr {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1rem;
+  }
+  [data-stack] > table > thead > tr > th {
+    border: 0;
+    background: none;
+    padding: 0.25rem 0 0.25rem 1.25rem;
+    width: auto;
+  }
+  [data-stack] > table > thead > tr > th:not(:has(button, input)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  [data-stack] > table > :is(tbody, tfoot) > tr {
+    display: block;
+    border-bottom: 1px solid var(--color-line);
+    padding: 0.875rem 0;
+  }
+  [data-stack] > table > :is(tbody, tfoot) > tr:last-child {
+    border-bottom: 0;
+  }
+  [data-stack] > table > :is(tbody, tfoot) > tr > :is(td, th) {
+    position: relative;
+    display: block;
+    width: auto;
+    max-width: none;
+    min-height: 2rem;
+    border: 0;
+    background: none;
+    padding: 0.3125rem 1.25rem 0.3125rem 42%;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  [data-stack] > table > :is(tbody, tfoot) > tr > :is(td, th)[data-label='']:empty {
+    display: none;
+  }
+  [data-stack] > table > :is(tbody, tfoot) > tr > :is(td, th)::before {
+    content: attr(data-label);
+    position: absolute;
+    top: 0.4375rem;
+    left: 1.25rem;
+    width: calc(42% - 2rem);
+    color: var(--color-ink-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.125rem;
+    overflow-wrap: anywhere;
+  }
+  /* The first cell names the row; a cell across columns, or one with form controls that
+     name themselves (data-wide), has no label. */
+  [data-stack] > table > :is(tbody, tfoot) > tr > :is(td, th):first-child,
+  [data-stack] > table > :is(tbody, tfoot) > tr > :is(td, th)[data-label=''],
+  [data-stack] > table > tbody > tr > td[data-wide] {
+    padding-left: 1.25rem;
+  }
+  [data-stack] > table > :is(tbody, tfoot) > tr > :is(td, th):first-child {
+    font-weight: 600;
+  }
+  [data-stack] > table > :is(tbody, tfoot) > tr > :is(td, th):first-child::before,
+  [data-stack] > table > :is(tbody, tfoot) > tr > :is(td, th)[data-label='']::before,
+  [data-stack] > table > tbody > tr > td[data-wide]::before {
+    content: none;
+  }
+}
+
+/* With less room than a full desktop column, cells sit closer so the last one stays in view. */
+@container table (min-width: 36rem) and (max-width: 51.98rem) {
+  [data-stack] > table > * > tr > :is(td, th) {
+    padding-inline: 0.5rem;
+  }
+  [data-stack] > table > * > tr > :is(td, th):first-child {
+    padding-left: 1rem;
+  }
+  [data-stack] > table > * > tr > :is(td, th):last-child {
+    padding-right: 1rem;
+  }
+  [data-stack] > table > tbody > tr > td.whitespace-nowrap {
+    white-space: normal;
+  }
+}
+
+/* Loading, empty and error blocks draw their own card when they stand directly on the page;
+   inside a card or dialog they stay plain. */
+@layer components {
+  [data-alone]:not([data-card] *, dialog *) {
+    border: 1px solid color-mix(in oklab, var(--color-line) 70%, transparent);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+  [data-alone='padded']:not([data-card] *, dialog *) {
+    padding: 1.25rem;
+  }
+}
+
+/* The menu drawer slides in from the left (reduced motion is handled above). */
+dialog.drawer[open] {
+  animation: drawer-in 200ms ease-out;
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
 }

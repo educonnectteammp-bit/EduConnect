@@ -4,7 +4,7 @@ import type {
   SettingDefinition,
 } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
-import { roleLabel } from '@educonnect/screens';
+import { roleLabel, titleCase } from '@educonnect/screens';
 import {
   Badge,
   Button,
@@ -21,7 +21,7 @@ import {
   useToast,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Minus, Plus } from 'lucide-react';
+import { Check, Minus, Plus, School, SlidersHorizontal, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { FormModal } from '../../components/FormModal';
@@ -47,7 +47,7 @@ export function InstitutionPage() {
       />
       <QueryBlock query={institution} label="college details">
         {(data) => (
-          <div className="grid gap-6 xl:grid-cols-2">
+          <div className="grid items-start gap-6 xl:grid-cols-2">
             <InstitutionForm
               key={`${data.id}-info`}
               institution={data}
@@ -129,6 +129,7 @@ function InstitutionForm({
   return (
     <Card>
       <CardHeader
+        icon={School}
         title="College information"
         description={`${institution.student_count} students · ${institution.teacher_count} teachers`}
       />
@@ -233,6 +234,7 @@ function SettingsForm({
       );
     }
     if (def.kind === 'choice') {
+      const chosen = def.choice_labels?.[String(value)] ?? '';
       return (
         <SelectField
           key={def.key}
@@ -242,6 +244,8 @@ function SettingsForm({
           options={def.choices.map((c) => ({ value: c, label: def.choice_labels?.[c] ?? c }))}
           value={String(value)}
           onChange={(e) => set(e.target.value)}
+          // A long choice does not fit the closed box on a phone, so it is repeated below.
+          hint={chosen.length > 28 ? <span className="sm:hidden">{chosen}</span> : undefined}
         />
       );
     }
@@ -265,12 +269,15 @@ function SettingsForm({
     );
   }
 
-  const numbers = schema.filter((d) => d.kind !== 'bool');
+  const numbers = schema.filter((d) => d.kind !== 'bool' && d.kind !== 'choice');
+  const choices = schema.filter((d) => d.kind === 'choice');
   const toggles = schema.filter((d) => d.kind === 'bool');
 
   return (
     <Card>
       <CardHeader
+        icon={SlidersHorizontal}
+        tone="accent"
         title="Institution-wide settings"
         description="Used by attendance alerts, fee reminders and notifications."
       />
@@ -284,12 +291,14 @@ function SettingsForm({
           className="flex flex-col gap-5"
         >
           <div className="grid gap-4 sm:grid-cols-2">{numbers.map(control)}</div>
+          {/* Their choices are whole sentences, so they get the full width. */}
+          {choices.map(control)}
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-1 text-sm font-medium text-ink">Notifications</legend>
             {toggles.map(control)}
           </fieldset>
           {editable ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button type="submit" loading={save.isPending} disabled={!dirty}>
                 Save settings
               </Button>
@@ -354,7 +363,9 @@ export function InstitutionsPage() {
                     <Td className="text-right tabular-nums">{i.student_count}</Td>
                     <Td className="text-right tabular-nums">{i.teacher_count}</Td>
                     <Td>
-                      <Badge tone={i.status === 'active' ? 'success' : 'neutral'}>{i.status}</Badge>
+                      <Badge tone={i.status === 'active' ? 'success' : 'neutral'}>
+                        {titleCase(i.status)}
+                      </Badge>
                     </Td>
                     <Td className="text-right">
                       <Button
@@ -461,6 +472,8 @@ export function RolesPage() {
       />
       <Card>
         <CardHeader
+          icon={ShieldCheck}
+          tone="success"
           title="Permission matrix"
           description={
             <>

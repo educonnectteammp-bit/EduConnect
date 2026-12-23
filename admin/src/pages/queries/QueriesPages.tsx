@@ -33,12 +33,27 @@ import {
   Tr,
   useToast,
   type Tone,
+  StatGrid,
+  StatCard,
+  FilterBar,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, MessageSquare, Search } from 'lucide-react';
+import {
+  CircleCheck,
+  MessageSquare,
+  Clock,
+  UserX,
+  MessageCircleQuestion,
+  Mail,
+  History,
+  Reply,
+  StickyNote,
+  UserRound,
+  UserCheck,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { AdminHeader, QueryBlock } from '../../components/ListParts';
+import { AdminHeader, QueryBlock, PersonCell, ListToolbar } from '../../components/ListParts';
 import { problemText } from '../../lib/admin';
 
 const STATUS: Record<QueryStatus, { label: string; tone: Tone }> = {
@@ -62,7 +77,6 @@ export function QueriesPage() {
   const [status, setStatus] = useState<StaffQueryQuery['status'] | ''>('active');
   const [assigned, setAssigned] = useState<StaffQueryQuery['assigned'] | ''>('');
   const [category, setCategory] = useState<QueryCategory | ''>('');
-  const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const filters: StaffQueryQuery = {
@@ -97,34 +111,37 @@ export function QueriesPage() {
         }
       />
       {counts ? (
-        <div className="mb-4 flex flex-wrap gap-2 text-sm">
-          <Badge tone="info">{counts.open} new</Badge>
-          <Badge tone="warning">{counts.in_progress} in progress</Badge>
-          {admin ? <Badge tone="danger">{counts.unassigned} not assigned</Badge> : null}
-        </div>
+        <StatGrid columns={3} className="mb-6">
+          <StatCard label="New" value={counts.open} icon={MessageCircleQuestion} tone="info" />
+          <StatCard
+            label="In progress"
+            value={counts.in_progress}
+            icon={Clock}
+            tone={counts.in_progress ? 'warning' : 'neutral'}
+          />
+          {admin ? (
+            <StatCard
+              label="Not assigned"
+              value={counts.unassigned}
+              icon={UserX}
+              tone={counts.unassigned ? 'danger' : 'neutral'}
+            />
+          ) : null}
+        </StatGrid>
       ) : null}
       <Card>
-        <CardBody className="grid gap-3 border-b border-line sm:grid-cols-2 lg:grid-cols-4">
-          <form
-            className="flex items-end gap-2 sm:col-span-2 lg:col-span-1"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setQ(search.trim());
-              setPage(1);
-            }}
-          >
-            <TextField
-              label="Search"
-              placeholder="Subject, sender or student"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <Button type="submit" variant="secondary" aria-label="Search queries">
-              <Search className="size-4" aria-hidden />
-            </Button>
-          </form>
+        <ListToolbar
+          label="Search queries"
+          placeholder="Subject, sender or student"
+          value={q}
+          onSearch={(value) => {
+            setQ(value.trim());
+            setPage(1);
+          }}
+        >
           <SelectField
             label="Status"
+            className="max-sm:col-span-full"
             value={status}
             onChange={(e) => {
               setStatus(e.target.value as StaffQueryQuery['status']);
@@ -167,7 +184,7 @@ export function QueriesPage() {
               ...(options.data?.categories ?? []).map((c) => ({ value: c.value, label: c.label })),
             ]}
           />
-        </CardBody>
+        </ListToolbar>
         <QueryBlock query={list} label="queries">
           {(data) =>
             data.items.length === 0 ? (
@@ -208,13 +225,14 @@ export function QueriesPage() {
                           </p>
                         </Td>
                         <Td>
-                          {row.submitted_by_name}
-                          <p className="text-xs text-ink-muted">
-                            {roleLabel(row.submitted_by_role as never)}
-                            {row.student_name
-                              ? ` · ${row.relationship ? `${titleCase(row.relationship)} of ` : ''}${row.student_name}`
-                              : ''}
-                          </p>
+                          <PersonCell
+                            name={row.submitted_by_name}
+                            detail={`${roleLabel(row.submitted_by_role as never)}${
+                              row.student_name
+                                ? ` · ${row.relationship ? `${titleCase(row.relationship)} of ` : ''}${row.student_name}`
+                                : ''
+                            }`}
+                          />
                         </Td>
                         <Td>
                           <Badge tone={STATUS[row.status].tone} dot>
@@ -306,7 +324,11 @@ export function QueryDetailPage() {
   });
 
   return (
-    <QueryBlock query={detail} label="query">
+    <QueryBlock
+      query={detail}
+      label="query"
+      page={{ title: 'Query', crumbs: [{ label: 'Queries', to: '/queries' }] }}
+    >
       {(q) => {
         const replyErrors = errorsOf(respond.error);
         const noteErrors = errorsOf(addNote.error);
@@ -314,18 +336,21 @@ export function QueryDetailPage() {
           <>
             <AdminHeader
               crumbs={[{ label: 'Queries', to: '/queries' }, { label: q.subject }]}
-              title={q.subject}
-              description={`${q.category_label} · received ${formatDateTime(q.created_at)}`}
-              actions={
-                <Badge tone={STATUS[q.status].tone} dot>
-                  {STATUS[q.status].label}
-                </Badge>
+              hero
+              title={
+                <span className="flex flex-wrap items-center gap-3">
+                  {q.subject}
+                  <Badge tone={STATUS[q.status].tone} dot>
+                    {STATUS[q.status].label}
+                  </Badge>
+                </span>
               }
+              description={`${q.category_label} · received ${formatDateTime(q.created_at)}`}
             />
-            <div className="grid gap-4 lg:grid-cols-3">
-              <div className="space-y-4 lg:col-span-2">
+            <div className="grid gap-6 lg:grid-cols-3">
+              <div className="space-y-6 lg:col-span-2">
                 <Card>
-                  <CardHeader title="Message" />
+                  <CardHeader icon={Mail} tone="accent" title="Message" />
                   <CardBody>
                     <p className="text-sm whitespace-pre-line text-ink">{q.message}</p>
                     {q.attachments?.length ? (
@@ -347,6 +372,8 @@ export function QueryDetailPage() {
                 </Card>
                 <Card>
                   <CardHeader
+                    icon={History}
+                    tone="info"
                     title="History"
                     description="Every reply, note and change, oldest first. Internal notes and assignments are never shown to the sender."
                   />
@@ -356,6 +383,8 @@ export function QueryDetailPage() {
                 </Card>
                 <Card>
                   <CardHeader
+                    icon={Reply}
+                    tone="success"
                     title="Reply"
                     description="The sender sees every reply in the portal and gets an in-app notice."
                   />
@@ -401,6 +430,8 @@ export function QueryDetailPage() {
                 {q.can_respond ? (
                   <Card>
                     <CardHeader
+                      icon={StickyNote}
+                      tone="warning"
                       title="Internal note"
                       description="For staff only: the sender never sees notes."
                     />
@@ -432,9 +463,9 @@ export function QueryDetailPage() {
                   </Card>
                 ) : null}
               </div>
-              <div className="space-y-4">
+              <div className="space-y-6">
                 <Card>
-                  <CardHeader title="From" />
+                  <CardHeader icon={UserRound} title="From" />
                   <CardBody>
                     <DescriptionList
                       items={[
@@ -471,7 +502,7 @@ export function QueryDetailPage() {
                 </Card>
                 {admin ? (
                   <Card>
-                    <CardHeader title="Assignment" />
+                    <CardHeader icon={UserCheck} tone="info" title="Assignment" />
                     <CardBody className="space-y-3">
                       <SelectField
                         label="Answered by"
@@ -482,7 +513,7 @@ export function QueryDetailPage() {
                           { value: '', label: 'The office (not assigned)' },
                           ...(options.data?.assignees ?? []).map((a) => ({
                             value: a.profile_id,
-                            label: `${a.full_name} (${a.role === 'TEACHER' ? `teacher${a.employee_no ? ` ${a.employee_no}` : ''}` : 'administrator'})`,
+                            label: `${a.full_name} (${a.role === 'TEACHER' ? (a.employee_no ?? 'teacher') : 'administrator'})`,
                           })),
                         ]}
                       />
@@ -562,9 +593,9 @@ function QueryTimeline({ events }: { events: QueryEvent[] }) {
           key={e.id}
           className={
             e.kind === 'note'
-              ? 'rounded-md border border-line bg-warning-soft p-3'
+              ? 'rounded-tile border border-warning/25 bg-warning-soft p-4'
               : e.kind === 'reply' || e.kind === 'submitted' || e.kind === 'follow_up'
-                ? 'rounded-md border border-line p-3'
+                ? 'rounded-tile border border-line bg-subtle/40 p-4'
                 : 'px-3 text-xs text-ink-muted'
           }
         >
@@ -621,28 +652,29 @@ export function ContactRequestsPage() {
   return (
     <>
       <AdminHeader
-        crumbs={[{ label: 'Parents', to: '/parents' }, { label: 'Change requests' }]}
+        crumbs={[{ label: 'People' }, { label: 'Change requests' }]}
         title="Change requests"
         description="Guardians and students change their phone numbers in the portal themselves. A guardian's email, and a student's name, date of birth or email, wait here: check them against the college's records before approving. An approved email must be verified again by its owner."
       />
-      <div className="mb-4 max-w-xs">
-        <SelectField
-          label="Show"
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setPage(1);
-          }}
-          options={[
-            { value: 'pending', label: 'Waiting for a decision' },
-            { value: 'approved', label: 'Approved' },
-            { value: 'rejected', label: 'Rejected' },
-            { value: 'cancelled', label: 'Withdrawn' },
-            { value: '', label: 'All' },
-          ]}
-        />
-      </div>
       <Card>
+        <FilterBar>
+          <SelectField
+            className="sm:min-w-64"
+            label="Show"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+            options={[
+              { value: 'pending', label: 'Waiting for a decision' },
+              { value: 'approved', label: 'Approved' },
+              { value: 'rejected', label: 'Rejected' },
+              { value: 'cancelled', label: 'Withdrawn' },
+              { value: '', label: 'All' },
+            ]}
+          />
+        </FilterBar>
         <QueryBlock query={list} label="requests">
           {(data) =>
             data.items.length === 0 ? (
@@ -667,30 +699,17 @@ export function ContactRequestsPage() {
                       <Tr key={r.id}>
                         <Td>
                           {r.requester_kind === 'student' ? (
-                            <>
-                              <Link
-                                to={`/students/${r.student_id}`}
-                                className="font-medium text-ink hover:underline"
-                              >
-                                {r.student_name}
-                              </Link>
-                              <p className="text-xs text-ink-muted">
-                                Student{r.enrollment_no ? ` · ${r.enrollment_no}` : ''}
-                              </p>
-                            </>
+                            <PersonCell
+                              name={r.student_name ?? 'Student'}
+                              to={`/students/${r.student_id}`}
+                              detail={`Student${r.enrollment_no ? ` · ${r.enrollment_no}` : ''}`}
+                            />
                           ) : (
-                            <>
-                              <Link
-                                to={`/parents/${r.parent_id}`}
-                                className="font-medium text-ink hover:underline"
-                              >
-                                {r.parent_name}
-                              </Link>
-                              <p className="text-xs text-ink-muted">
-                                {r.phone}
-                                {r.children ? ` · parent of ${r.children}` : ''}
-                              </p>
-                            </>
+                            <PersonCell
+                              name={r.parent_name ?? 'Parent'}
+                              to={`/parents/${r.parent_id}`}
+                              detail={`${r.phone ?? ''}${r.children ? ` · parent of ${r.children}` : ''}`}
+                            />
                           )}
                         </Td>
                         <Td>
@@ -762,7 +781,7 @@ export function ContactRequestsPage() {
                                 onChange={(e) => setNote(e.target.value)}
                                 error={rejectErrors.note}
                               />
-                              <div className="flex gap-2">
+                              <div className="flex flex-wrap gap-2">
                                 <Button size="sm" type="submit" disabled={reject.isPending}>
                                   Reject request
                                 </Button>

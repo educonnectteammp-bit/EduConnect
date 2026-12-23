@@ -34,12 +34,28 @@ import {
   useToast,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { GraduationCap, Mail, Pencil, Plus, UserCheck, UserX } from 'lucide-react';
+import {
+  GraduationCap,
+  Mail,
+  Pencil,
+  Plus,
+  UserCheck,
+  UserX,
+  IdCard,
+  NotebookPen,
+  KeyRound,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { AssignmentFormModal } from '../../components/AssignmentFormModal';
 import { FormModal } from '../../components/FormModal';
-import { AdminHeader, ListToolbar, PagedBody, QueryBlock } from '../../components/ListParts';
+import {
+  AdminHeader,
+  ListToolbar,
+  PagedBody,
+  QueryBlock,
+  PersonCell,
+} from '../../components/ListParts';
 import {
   blankToNull,
   fieldErrorsOf,
@@ -157,13 +173,7 @@ export function TeachersPage() {
                 {items.map((t) => (
                   <Tr key={t.id}>
                     <Td>
-                      <Link
-                        to={`/teachers/${t.id}`}
-                        className="font-medium text-ink hover:text-brand-700 hover:underline"
-                      >
-                        {t.full_name}
-                      </Link>
-                      <p className="text-xs text-ink-muted">{t.email}</p>
+                      <PersonCell name={t.full_name} to={`/teachers/${t.id}`} detail={t.email} />
                     </Td>
                     <Td className="tabular-nums">{t.employee_no}</Td>
                     <Td>{t.department_name ?? '–'}</Td>
@@ -393,6 +403,7 @@ export function TeacherDetailPage() {
     <>
       <AdminHeader
         crumbs={[{ label: 'Teachers', to: '/teachers' }, { label: t?.full_name ?? 'Teacher' }]}
+        person={t?.full_name}
         title={t?.full_name ?? 'Teacher'}
         description={
           t
@@ -448,6 +459,7 @@ export function TeacherDetailPage() {
             <div className="grid gap-6 lg:grid-cols-2">
               <Card>
                 <CardHeader
+                  icon={IdCard}
                   title="Details"
                   actions={<AccountBadge status={data.account_status} />}
                 />
@@ -469,6 +481,7 @@ export function TeacherDetailPage() {
 
             <Card className="mt-6">
               <CardHeader
+                icon={NotebookPen}
                 title="Teaching assignments"
                 description="Classes this teacher can mark attendance and enter marks for."
                 actions={
@@ -582,12 +595,7 @@ export function AssignmentTable({
           <Tr key={a.id}>
             {showTeacher ? (
               <Td>
-                <Link
-                  to={`/teachers/${a.teacher_id}`}
-                  className="font-medium text-ink hover:underline"
-                >
-                  {a.teacher_name}
-                </Link>
+                <PersonCell name={a.teacher_name} to={`/teachers/${a.teacher_id}`} />
               </Td>
             ) : null}
             <Td>
@@ -602,7 +610,11 @@ export function AssignmentTable({
             </Td>
             <Td>{a.academic_year}</Td>
             <Td className="whitespace-nowrap">
-              {formatDate(a.starts_on)} – {a.ends_on ? formatDate(a.ends_on) : 'now'}
+              {a.starts_on
+                ? `${formatDate(a.starts_on)} – ${a.ends_on ? formatDate(a.ends_on) : 'now'}`
+                : a.ends_on
+                  ? `Until ${formatDate(a.ends_on)}`
+                  : 'No dates set'}
             </Td>
             <Td>
               <Badge tone={a.is_active ? 'success' : 'neutral'}>
@@ -648,6 +660,8 @@ function GrantsCard({ teacher, onSaved }: { teacher: TeacherDetail; onSaved(): P
   return (
     <Card>
       <CardHeader
+        icon={KeyRound}
+        tone="accent"
         title="Extra permissions"
         description="On top of the Teacher role. Only these permissions can be granted to teachers."
       />

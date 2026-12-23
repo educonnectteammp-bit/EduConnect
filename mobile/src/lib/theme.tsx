@@ -1,12 +1,12 @@
 /**
- * Colours from the shared design tokens (packages/ui/src/tokens.ts), light and dark,
+ * Colours from the phone's own palette (./palette.ts), light and dark,
  * following the phone's setting unless the person chose one in Settings (ADR-051).
  * The choice is a display preference kept on the phone, not application data.
  */
-import { colors as light, darkColors as dark, radii } from '@educonnect/ui/tokens';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, useColorScheme } from 'react-native';
+import { colors as light, darkColors as dark, radii } from './palette';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type Palette = typeof light | typeof dark;

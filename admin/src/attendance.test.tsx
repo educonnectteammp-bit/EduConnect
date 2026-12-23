@@ -8,6 +8,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  fail,
   healthy,
   mockApi,
   ok,
@@ -423,90 +424,91 @@ describe('attendance history and reports', () => {
 });
 
 describe('teacher dashboard', () => {
+  const DASHBOARD: TeacherDashboard = {
+    today: '2026-12-05',
+    assignments: [
+      {
+        id: 'ta-1',
+        assignment_type: 'subject',
+        division_id: 'div-1',
+        division_name: 'A',
+        division_code: 'CO3A',
+        semester_id: 'sem-3',
+        semester_number: 3,
+        course_code: 'CO',
+        course_name: 'Diploma in Computer Engineering',
+        academic_year: '2026-27',
+        subject_id: 'sub-1',
+        subject_code: 'DSU',
+        subject_name: 'Data Structures Using C',
+        student_count: 2,
+      },
+    ],
+    counts: {
+      subjects: 1,
+      divisions: 1,
+      students: 2,
+      classes_today: 1,
+      classes_marked: 0,
+      short_students: 1,
+      shortages: 1,
+    },
+    todays_classes: [
+      {
+        id: 'ta-1',
+        assignment_type: 'subject',
+        division_id: 'div-1',
+        division_name: 'A',
+        division_code: 'CO3A',
+        semester_id: 'sem-3',
+        semester_number: 3,
+        course_code: 'CO',
+        course_name: 'Diploma in Computer Engineering',
+        academic_year: '2026-27',
+        subject_id: 'sub-1',
+        subject_code: 'DSU',
+        subject_name: 'Data Structures Using C',
+        student_count: 2,
+        status: 'not_marked',
+        sessions: [],
+      },
+    ],
+    shortages: [
+      {
+        student_id: 'stu-2',
+        division_id: 'div-1',
+        subject_id: 'sub-1',
+        full_name: 'Neha Joshi',
+        enrollment_no: 'EN002',
+        division_code: 'CO3A',
+        subject_code: 'DSU',
+        subject_name: 'Data Structures Using C',
+        present: 7,
+        absent: 5,
+        approved_leave: 0,
+        attended: 7,
+        counted: 12,
+        percentage: 58.33,
+        is_short: true,
+      },
+    ],
+    policy: POLICY,
+    recent_updates: [],
+    announcements: [
+      {
+        id: 'an-1',
+        title: 'Staff meeting on Monday',
+        body: 'All teaching staff meet in the seminar hall.',
+        category: 'general',
+        priority: 'important',
+        published_at: '2026-12-04T09:00:00+05:30',
+      },
+    ],
+  };
+
   it('shows only the teacher’s own classes, today’s status and shortages', async () => {
     startSignedIn();
-    const dashboard: TeacherDashboard = {
-      today: '2026-12-05',
-      assignments: [
-        {
-          id: 'ta-1',
-          assignment_type: 'subject',
-          division_id: 'div-1',
-          division_name: 'A',
-          division_code: 'CO3A',
-          semester_id: 'sem-3',
-          semester_number: 3,
-          course_code: 'CO',
-          course_name: 'Diploma in Computer Engineering',
-          academic_year: '2026-27',
-          subject_id: 'sub-1',
-          subject_code: 'DSU',
-          subject_name: 'Data Structures Using C',
-          student_count: 2,
-        },
-      ],
-      counts: {
-        subjects: 1,
-        divisions: 1,
-        students: 2,
-        classes_today: 1,
-        classes_marked: 0,
-        short_students: 1,
-        shortages: 1,
-      },
-      todays_classes: [
-        {
-          id: 'ta-1',
-          assignment_type: 'subject',
-          division_id: 'div-1',
-          division_name: 'A',
-          division_code: 'CO3A',
-          semester_id: 'sem-3',
-          semester_number: 3,
-          course_code: 'CO',
-          course_name: 'Diploma in Computer Engineering',
-          academic_year: '2026-27',
-          subject_id: 'sub-1',
-          subject_code: 'DSU',
-          subject_name: 'Data Structures Using C',
-          student_count: 2,
-          status: 'not_marked',
-          sessions: [],
-        },
-      ],
-      shortages: [
-        {
-          student_id: 'stu-2',
-          division_id: 'div-1',
-          subject_id: 'sub-1',
-          full_name: 'Neha Joshi',
-          enrollment_no: 'EN002',
-          division_code: 'CO3A',
-          subject_code: 'DSU',
-          subject_name: 'Data Structures Using C',
-          present: 7,
-          absent: 5,
-          approved_leave: 0,
-          attended: 7,
-          counted: 12,
-          percentage: 58.33,
-          is_short: true,
-        },
-      ],
-      policy: POLICY,
-      recent_updates: [],
-      announcements: [
-        {
-          id: 'an-1',
-          title: 'Staff meeting on Monday',
-          body: 'All teaching staff meet in the seminar hall.',
-          category: 'general',
-          priority: 'important',
-          published_at: '2026-12-04T09:00:00+05:30',
-        },
-      ],
-    };
-    const fetch = mockApi({ ...asTeacher, '/api/v1/teacher/dashboard': () => ok(dashboard) });
+    const fetch = mockApi({ ...asTeacher, '/api/v1/teacher/dashboard': () => ok(DASHBOARD) });
     renderRoute('/');
 
     expect(await screen.findByRole('heading', { name: 'Welcome, Ravi' })).toBeInTheDocument();
@@ -522,5 +524,65 @@ describe('teacher dashboard', () => {
     );
     expect(screen.getByText('Staff meeting on Monday')).toBeInTheDocument();
     expect(requestsMade(fetch).some((r) => r.includes('/admin/'))).toBe(false);
+  });
+
+  it('lists pending work, and keeps the rest when one request fails', async () => {
+    startSignedIn();
+    const user = userEvent.setup();
+    let queriesUp = false;
+    const fetch = mockApi({
+      ...asTeacher,
+      '/api/v1/teacher/dashboard': () => ok(DASHBOARD),
+      '/api/v1/exams/mark-sheets': () =>
+        ok([
+          {
+            examination_id: 'ex-1',
+            examination_name: 'Term End December',
+            examination_status: 'scheduled',
+            exam_type_name: 'Term-end examination',
+            course_code: 'CO',
+            semester_number: 3,
+            examination_subject_id: 'paper-1',
+            subject_code: 'DSU',
+            subject_name: 'Data Structures Using C',
+            exam_date: '2026-12-11',
+            division_id: 'div-1',
+            division_code: 'CO3A',
+            division_name: 'A',
+            status: 'draft',
+            submitted_at: null,
+            reopen_count: 0,
+            reopen_reason: null,
+            students: 2,
+            entered: 1,
+          },
+        ]),
+      '/api/v1/staff/queries': () =>
+        queriesUp
+          ? ok([], { page: 1, page_size: 1, total: 3 })
+          : fail(500, 'internal_error', 'Something went wrong. Try again.'),
+    });
+    renderRoute('/');
+
+    expect(
+      await screen.findByRole('link', { name: 'Enter marks: DSU, Division A' }),
+    ).toHaveAttribute('href', '/marks/paper-1/div-1');
+    expect(screen.getByText('Term End December · 1 of 2 entered')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "Record today's attendance" })).toHaveAttribute(
+      'href',
+      '/attendance',
+    );
+    expect(await screen.findByText('Queries could not be checked.')).toBeInTheDocument();
+    expect(requestsMade(fetch).some((r) => r.includes('/exams/mark-sheets?status=draft'))).toBe(
+      true,
+    );
+
+    queriesUp = true;
+    const failed = screen.getByText('Queries could not be checked.').parentElement!;
+    await user.click(within(failed).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('link', { name: 'Answer 3 queries' })).toHaveAttribute(
+      'href',
+      '/queries',
+    );
   });
 });

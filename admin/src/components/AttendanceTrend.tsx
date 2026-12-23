@@ -22,7 +22,17 @@ function percent(point: Point): number | null {
  * One series in the brand colour, a dashed line at the institution's threshold,
  * a tooltip on hover and keyboard focus, and a table view with the same numbers.
  */
-export function AttendanceTrend({ points, threshold }: { points: Point[]; threshold: number }) {
+export function AttendanceTrend({
+  points,
+  threshold,
+  tall = false,
+}: {
+  points: Point[];
+  threshold: number;
+  /** More height, beside a long card. */
+  tall?: boolean;
+}) {
+  const height = tall ? 'h-48 xl:h-72' : 'h-48';
   const [active, setActive] = useState<number | null>(null);
   const [asTable, setAsTable] = useState(false);
   const marked = points.filter((p) => p.marked > 0);
@@ -81,11 +91,11 @@ export function AttendanceTrend({ points, threshold }: { points: Point[]; thresh
           </tbody>
         </Table>
       ) : (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {/* y axis: recessive, three ticks */}
           <div
             aria-hidden
-            className="relative h-48 w-9 shrink-0 text-right text-[11px] text-ink-faint tabular-nums"
+            className={`relative w-9 shrink-0 text-right text-[11px] text-ink-faint tabular-nums ${height}`}
           >
             <span className="absolute top-0 right-0 -translate-y-1/2">100%</span>
             <span className="absolute top-1/2 right-0 -translate-y-1/2">50%</span>
@@ -95,7 +105,7 @@ export function AttendanceTrend({ points, threshold }: { points: Point[]; thresh
             <div
               role="list"
               aria-label="Daily attendance"
-              className="relative flex h-48 items-end border-b border-line-strong"
+              className={`relative flex items-end border-b border-line-strong ${height}`}
             >
               <div aria-hidden className="absolute inset-x-0 top-0 border-t border-line" />
               <div aria-hidden className="absolute inset-x-0 top-1/2 border-t border-line" />
@@ -132,7 +142,7 @@ export function AttendanceTrend({ points, threshold }: { points: Point[]; thresh
                         <span
                           aria-hidden
                           className={`block w-full max-w-6 rounded-t-[4px] transition-colors ${
-                            active === index ? 'bg-brand-500' : 'bg-brand-600'
+                            active === index ? 'bg-brand-700' : 'bg-brand-500'
                           }`}
                           style={{ height: `${Math.max(value, 1)}%` }}
                         />
@@ -160,7 +170,7 @@ export function AttendanceTrend({ points, threshold }: { points: Point[]; thresh
             </div>
             <div aria-hidden className="mt-1.5 flex text-[11px] text-ink-faint">
               {points.map((point, index) => (
-                <span key={point.date} className="min-w-0 flex-1 truncate text-center">
+                <span key={point.date} className="flex w-0 flex-1 justify-center whitespace-nowrap">
                   {/* label every other day so labels never collide on small screens */}
                   {index % 2 === (points.length - 1) % 2 ? dayLabel.format(asDate(point.date)) : ''}
                 </span>

@@ -1,10 +1,9 @@
 import { useAuth, useServiceChecks } from '@educonnect/api-client/react';
 import { roleLabel } from '@educonnect/screens';
 import { Alert, Button, Card, CardBody, PageHeader, ServiceStatusPanel } from '@educonnect/ui';
-import { GraduationCap, UserCog, Users, type LucideIcon } from 'lucide-react';
+import { UserCog, Users, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { api } from '../lib/api';
-import { TeacherClassesCard } from './MyClassesPage';
 
 function Shortcut({
   to,
@@ -35,7 +34,7 @@ function Shortcut({
 }
 
 export function OverviewPage() {
-  const { user, can, hasRole } = useAuth();
+  const { user, can } = useAuth();
   const status = useServiceChecks(api);
   if (!user) return null;
 
@@ -62,24 +61,12 @@ export function OverviewPage() {
       ) : null}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {hasRole('TEACHER') ? (
-          <Shortcut
-            to="/classes"
-            icon={GraduationCap}
-            title="My classes"
-            text="Divisions and subjects assigned to you, with their students."
-          />
-        ) : null}
         {can('students.read') ? (
           <Shortcut
             to="/students"
             icon={Users}
             title="Students"
-            text={
-              hasRole('TEACHER')
-                ? 'Search the students in your assigned divisions.'
-                : 'Search student records, enrollments and guardians.'
-            }
+            text="Search student records, enrollments and guardians."
           />
         ) : null}
         {can('users.read') ? (
@@ -93,7 +80,6 @@ export function OverviewPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {hasRole('TEACHER') ? <TeacherClassesCard /> : null}
         <ServiceStatusPanel
           description="Live checks of the API, database and schema."
           checks={status.checks}

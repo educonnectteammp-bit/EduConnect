@@ -4,7 +4,7 @@ import { cx } from '../utils/cx';
 export type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
 
 const tones: Record<Tone, string> = {
-  neutral: 'bg-subtle text-ink-muted',
+  neutral: 'bg-line/60 text-ink-muted',
   success: 'bg-success-soft text-success',
   warning: 'bg-warning-soft text-warning',
   danger: 'bg-danger-soft text-danger',
@@ -31,7 +31,7 @@ export function Badge({ tone = 'neutral', dot = false, children, className }: Ba
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium',
+        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-4 font-semibold',
         tones[tone],
         className,
       )}

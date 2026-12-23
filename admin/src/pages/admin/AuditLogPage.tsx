@@ -1,6 +1,6 @@
 import type { AuditEntry } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
-import { formatDateTime, roleLabel } from '@educonnect/screens';
+import { formatDateTime, roleLabel, titleCase } from '@educonnect/screens';
 import {
   Badge,
   Button,
@@ -14,12 +14,13 @@ import {
   Th,
   Tr,
   useToast,
+  DescriptionList,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { FileDown, FileSpreadsheet, ScrollText } from 'lucide-react';
 import { useState } from 'react';
-import { AdminHeader, ListToolbar, PagedBody } from '../../components/ListParts';
-import { fieldErrorsOf, problemText, useListState } from '../../lib/admin';
+import { AdminHeader, ListToolbar, PagedBody, PersonCell } from '../../components/ListParts';
+import { fieldErrorsOf, problemText, useListState, auditActionLabel } from '../../lib/admin';
 import { saveFile } from '../../lib/attendance';
 
 const OUTCOME_TONES = { success: 'success', denied: 'warning', failure: 'danger' } as const;
@@ -60,10 +61,9 @@ export function AuditLogPage() {
         title="Audit log"
         description="Who changed what and when. Entries cannot be edited or deleted."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
-              size="sm"
               leadingIcon={<FileSpreadsheet className="size-4" aria-hidden />}
               loading={exportFile.isPending && exportFile.variables === 'csv'}
               disabled={exportFile.isPending}
@@ -73,7 +73,6 @@ export function AuditLogPage() {
             </Button>
             <Button
               variant="secondary"
-              size="sm"
               leadingIcon={<FileDown className="size-4" aria-hidden />}
               loading={exportFile.isPending && exportFile.variables === 'pdf'}
               disabled={exportFile.isPending}
@@ -95,7 +94,10 @@ export function AuditLogPage() {
             label="Action"
             className="min-w-48"
             placeholder="All actions"
-            options={(facets.data?.actions ?? []).map((a) => ({ value: a, label: a }))}
+            options={(facets.data?.actions ?? []).map((a) => ({
+              value: a,
+              label: auditActionLabel(a),
+            }))}
             value={list.filters.action}
             onChange={(e) => list.setFilter('action', e.target.value)}
           />
@@ -103,7 +105,10 @@ export function AuditLogPage() {
             label="Record type"
             className="min-w-40"
             placeholder="All"
-            options={(facets.data?.entity_types ?? []).map((a) => ({ value: a, label: a }))}
+            options={(facets.data?.entity_types ?? []).map((a) => ({
+              value: a,
+              label: titleCase(a),
+            }))}
             value={list.filters.entity_type}
             onChange={(e) => list.setFilter('entity_type', e.target.value)}
           />
@@ -168,20 +173,22 @@ export function AuditLogPage() {
                   <Tr key={entry.id}>
                     <Td className="whitespace-nowrap">{formatDateTime(entry.occurred_at)}</Td>
                     <Td>
-                      {entry.actor_name ?? 'System'}
-                      <p className="text-xs text-ink-muted">
-                        {entry.actor_role ? roleLabel(entry.actor_role) : ''}
-                        {entry.actor_email ? ` · ${entry.actor_email}` : ''}
-                      </p>
+                      <PersonCell
+                        name={entry.actor_name ?? 'System'}
+                        detail={[
+                          entry.actor_role ? roleLabel(entry.actor_role) : '',
+                          entry.actor_email ?? '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      />
                     </Td>
                     <Td>
-                      <code className="text-xs">{entry.action}</code>
-                      {entry.entity_type ? (
-                        <p className="text-xs text-ink-muted">{entry.entity_type}</p>
-                      ) : null}
+                      <p className="font-medium text-ink">{auditActionLabel(entry.action)}</p>
+                      <code className="text-xs text-ink-muted">{entry.action}</code>
                     </Td>
                     <Td>
-                      <Badge tone={OUTCOME_TONES[entry.outcome]}>{entry.outcome}</Badge>
+                      <Badge tone={OUTCOME_TONES[entry.outcome]}>{titleCase(entry.outcome)}</Badge>
                     </Td>
                     <Td className="text-right">
                       <Button variant="ghost" size="sm" onClick={() => setOpen(entry)}>
@@ -198,7 +205,7 @@ export function AuditLogPage() {
 
       <Modal
         open={open !== null}
-        title={open?.action ?? ''}
+        title={open ? auditActionLabel(open.action) : ''}
         description={open ? formatDateTime(open.occurred_at) : undefined}
         size="lg"
         onClose={() => setOpen(null)}
@@ -209,26 +216,30 @@ export function AuditLogPage() {
         }
       >
         {open ? (
-          <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
-            <dt className="text-ink-muted">Actor</dt>
-            <dd>{open.actor_name ? `${open.actor_name} (${open.actor_email})` : 'System'}</dd>
-            <dt className="text-ink-muted">Record</dt>
-            <dd className="break-all">
-              {open.entity_type ? `${open.entity_type} ${open.entity_id ?? ''}` : '–'}
-            </dd>
-            <dt className="text-ink-muted">IP address</dt>
-            <dd>{open.ip_address ?? '–'}</dd>
-            <dt className="text-ink-muted">Request</dt>
-            <dd className="break-all">{open.request_id ?? '–'}</dd>
-            <dt className="text-ink-muted">Device</dt>
-            <dd className="break-all">{open.user_agent ?? '–'}</dd>
-            <dt className="text-ink-muted">Details</dt>
-            <dd>
-              <pre className="max-h-72 overflow-auto rounded-control bg-subtle p-3 text-xs">
-                {JSON.stringify(open.metadata, null, 2)}
-              </pre>
-            </dd>
-          </dl>
+          <DescriptionList
+            items={[
+              { label: 'Action', value: <code className="text-xs">{open.action}</code> },
+              {
+                label: 'Actor',
+                value: open.actor_name ? `${open.actor_name} (${open.actor_email})` : 'System',
+              },
+              {
+                label: 'Record',
+                value: open.entity_type ? `${open.entity_type} ${open.entity_id ?? ''}` : '–',
+              },
+              { label: 'IP address', value: open.ip_address ?? '–' },
+              { label: 'Request', value: open.request_id ?? '–' },
+              { label: 'Device', value: open.user_agent ?? '–' },
+              {
+                label: 'Details',
+                value: (
+                  <pre className="max-h-72 overflow-auto rounded-control bg-subtle p-3 text-xs">
+                    {JSON.stringify(open.metadata, null, 2)}
+                  </pre>
+                ),
+              },
+            ]}
+          />
         ) : null}
       </Modal>
     </>

@@ -13,6 +13,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  EmailText,
   SelectField,
   Table,
   TableSkeleton,
@@ -21,9 +22,29 @@ import {
   Th,
   Tr,
   useToast,
+  IconTile,
+  type AccentTone,
+  ErrorState,
+  EmptyState,
+  StatusPage,
+  buttonStyles,
+  cx,
 } from '@educonnect/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { FileDown, FileSpreadsheet, Play } from 'lucide-react';
+import {
+  FileDown,
+  FileSpreadsheet,
+  Play,
+  FileChartColumn,
+  ChevronRight,
+  type LucideIcon,
+  GraduationCap,
+  CalendarCheck,
+  IndianRupee,
+  Trophy,
+  FileText,
+  Send,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { AdminHeader, QueryBlock } from '../../components/ListParts';
@@ -44,6 +65,18 @@ function useCatalogue() {
   });
 }
 
+/** Icon and colour of each group of reports; a group added later gets the plain one. */
+const GROUP_LOOK: Record<string, { icon: LucideIcon; tone: AccentTone }> = {
+  Students: { icon: GraduationCap, tone: 'info' },
+  Attendance: { icon: CalendarCheck, tone: 'success' },
+  Fees: { icon: IndianRupee, tone: 'accent' },
+  Examinations: { icon: Trophy, tone: 'brand' },
+  'Forms and documents': { icon: FileText, tone: 'warning' },
+  Communication: { icon: Send, tone: 'info' },
+};
+const groupLook = (group: string) =>
+  GROUP_LOOK[group] ?? { icon: FileChartColumn, tone: 'neutral' as const };
+
 /** The fourteen reports, grouped. */
 export function ReportsPage() {
   const catalogue = useCatalogue();
@@ -57,26 +90,43 @@ export function ReportsPage() {
       <QueryBlock query={catalogue} label="reports">
         {(reports) => {
           const groups = [...new Set(reports.map((r) => r.group))];
+          if (!groups.length)
+            return (
+              <EmptyState
+                icon={<FileChartColumn aria-hidden />}
+                title="No reports for you"
+                description="Your role has no reports to run."
+              />
+            );
           return (
-            <div className="space-y-6">
+            <div className="space-y-8">
               {groups.map((group) => (
                 <section key={group} aria-labelledby={`group-${group}`}>
-                  <h2 id={`group-${group}`} className="mb-3 text-sm font-semibold text-ink">
+                  <h2 id={`group-${group}`} className="mb-3 text-xl font-semibold text-ink">
                     {group}
                   </h2>
-                  <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {reports
                       .filter((r) => r.group === group)
                       .map((r) => (
                         <li key={r.key}>
                           <Link
                             to={`/reports/${r.key}`}
-                            className="block h-full rounded-card border border-line bg-surface p-4 hover:border-line-strong focus-visible:outline-2"
+                            className="group flex h-full items-start gap-4 rounded-card border border-line bg-surface p-5 shadow-card transition-[box-shadow,border-color] hover:border-brand-300 hover:shadow-raised"
                           >
-                            <span className="block text-sm font-medium text-ink">{r.title}</span>
-                            <span className="mt-1 block text-xs text-ink-muted">
-                              {r.description}
+                            <IconTile {...groupLook(group)} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-base font-semibold text-ink group-hover:text-brand-700">
+                                {r.title}
+                              </span>
+                              <span className="mt-1 block text-sm text-ink-muted">
+                                {r.description}
+                              </span>
                             </span>
+                            <ChevronRight
+                              className="mt-1 size-4 shrink-0 text-ink-faint group-hover:text-brand-700"
+                              aria-hidden
+                            />
                           </Link>
                         </li>
                       ))}
@@ -136,22 +186,31 @@ export function ReportPage() {
 
   if (catalogue.isSuccess && !definition) {
     return (
-      <>
-        <AdminHeader
-          crumbs={[{ label: 'Reports', to: '/reports' }, { label: 'Not found' }]}
-          title="Report not found"
-        />
-        <Alert tone="warning">
-          There is no such report. <Link to="/reports">Choose a report</Link>.
-        </Alert>
-      </>
+      <StatusPage
+        code="404"
+        title="Report not found"
+        description="There is no such report."
+        action={
+          <Link to="/reports" className={buttonStyles()}>
+            Choose a report
+          </Link>
+        }
+      />
     );
   }
   return (
-    <QueryBlock query={catalogue} label="report">
+    <QueryBlock
+      query={catalogue}
+      label="report"
+      page={{ title: 'Report', crumbs: [{ label: 'Reports', to: '/reports' }] }}
+    >
       {() =>
         definition ? (
-          <QueryBlock query={options} label="filters">
+          <QueryBlock
+            query={options}
+            label="filters"
+            page={{ title: definition.title, crumbs: [{ label: 'Reports', to: '/reports' }] }}
+          >
             {(opts) => <ReportView key={definition.key} definition={definition} options={opts} />}
           </QueryBlock>
         ) : null
@@ -226,7 +285,7 @@ function ReportView({
       <Card className="mb-6">
         <CardBody>
           <form noValidate onSubmit={run} aria-label="Report filters">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-x-3 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
               {definition.filters.map((name) => (
                 <FilterField
                   key={name}
@@ -263,12 +322,16 @@ function ReportView({
           <TableSkeleton rows={6} columns={5} label="Running report" />
         </Card>
       ) : report.isError ? (
-        <Alert tone="danger" title="The report could not be run">
-          {problemText(report.error)}
-        </Alert>
+        <ErrorState
+          title="The report could not be run"
+          message={problemText(report.error)}
+          onRetry={() => void report.refetch()}
+        />
       ) : (
         <Card>
           <CardHeader
+            icon={FileChartColumn}
+            tone={groupLook(definition.group).tone}
             title={report.data.table.title}
             description={
               <span className="grid gap-0.5">
@@ -279,7 +342,7 @@ function ReportView({
               </span>
             }
             actions={
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   variant="secondary"
                   size="sm"
@@ -329,8 +392,17 @@ function ReportView({
                       // Rows have no id of their own; the order is fixed by the report.
                       <Tr key={i}>
                         {row.map((cell, j) => (
-                          <Td key={j} className="whitespace-nowrap tabular-nums">
-                            {cell ?? ''}
+                          // Long text (subjects, reasons, addresses) wraps; dates and numbers do not.
+                          <Td
+                            key={j}
+                            className={cx(
+                              'tabular-nums',
+                              String(cell ?? '').length > 24
+                                ? '@min-[36rem]/table:min-w-40'
+                                : 'whitespace-nowrap',
+                            )}
+                          >
+                            <EmailText text={cell ?? ''} />
                           </Td>
                         ))}
                       </Tr>
@@ -519,7 +591,7 @@ function PersonPicker({
   });
   const choices = results.data ?? [];
   return (
-    <div className="space-y-1">
+    <div className="grid content-start gap-3 sm:col-span-2 sm:grid-cols-2">
       <TextField
         label={`Find ${kind === 'student' ? 'a student' : 'a guardian'}`}
         type="search"
@@ -535,8 +607,7 @@ function PersonPicker({
         options={[
           {
             value: '',
-            label:
-              term.length < 2 ? 'Type 2 letters above' : choices.length ? 'Choose…' : 'No matches',
+            label: term.length < 2 ? 'Search first' : choices.length ? 'Choose…' : 'No matches',
           },
           ...(value && !choices.some((c) => c.value === value)
             ? [{ value, label: 'Current choice' }]

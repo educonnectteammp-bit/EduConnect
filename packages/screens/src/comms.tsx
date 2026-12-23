@@ -8,15 +8,20 @@ import {
 } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import {
-  Alert,
   Badge,
   Button,
   Card,
   CardBody,
   CardHeader,
+  DateTile,
   EmptyState,
   ErrorState,
+  FilterBar,
+  IconTile,
   Pagination,
+  PanelEmpty,
+  PanelList,
+  PanelRow,
   SelectField,
   Skeleton,
   Table,
@@ -24,10 +29,22 @@ import {
   Th,
   Tr,
   cx,
+  type AccentTone,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { CalendarDays, FileDown, MapPin, Megaphone, Paperclip } from 'lucide-react';
-import { useState } from 'react';
+import {
+  CalendarClock,
+  CalendarDays,
+  ClipboardPen,
+  FileDown,
+  MapPin,
+  Megaphone,
+  Newspaper,
+  Paperclip,
+  UserRound,
+  type LucideIcon,
+} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   EVENT_LABEL,
@@ -114,6 +131,7 @@ function Timetable({ timetable }: { timetable: ExamTimetable }) {
   return (
     <Card>
       <CardHeader
+        icon={CalendarDays}
         title={`Timetable: ${timetable.name}`}
         description={`${timetable.course_code} · ${timetable.semester_name}${
           timetable.starts_on
@@ -200,41 +218,42 @@ export function NoticeContent({ notice }: { notice: NoticeDetail }) {
   return (
     <div className="flex flex-col gap-4">
       {notice.kind === 'event' && notice.event_starts_at ? (
-        <Alert tone="info" title="Event">
-          <span className="flex flex-col gap-1">
-            <span className="inline-flex items-center gap-2">
-              <CalendarDays className="size-4" aria-hidden />
-              {eventWhen(notice.event_starts_at, notice.event_ends_at)}
-            </span>
-            {notice.event_venue ? (
-              <span className="inline-flex items-center gap-2">
-                <MapPin className="size-4" aria-hidden />
-                {notice.event_venue}
-              </span>
-            ) : null}
-            {notice.event_organizer ? (
-              <span>
-                {STRINGS.events.organizer}: {notice.event_organizer}
-              </span>
-            ) : null}
-            {notice.event_registration ? (
-              <span className="whitespace-pre-line">
-                {STRINGS.events.registration}: {notice.event_registration}
-              </span>
-            ) : null}
-          </span>
-        </Alert>
+        <Card>
+          <CardBody className="flex gap-4 pt-5">
+            <DateTile value={notice.event_starts_at} />
+            <dl className="grid min-w-0 flex-1 gap-3 text-sm sm:grid-cols-2">
+              <EventFact icon={CalendarClock} label="When">
+                {eventWhen(notice.event_starts_at, notice.event_ends_at)}
+              </EventFact>
+              {notice.event_venue ? (
+                <EventFact icon={MapPin} label={STRINGS.events.venue}>
+                  {notice.event_venue}
+                </EventFact>
+              ) : null}
+              {notice.event_organizer ? (
+                <EventFact icon={UserRound} label={STRINGS.events.organizer}>
+                  {notice.event_organizer}
+                </EventFact>
+              ) : null}
+              {notice.event_registration ? (
+                <EventFact icon={ClipboardPen} label={STRINGS.events.registration}>
+                  <span className="whitespace-pre-line">{notice.event_registration}</span>
+                </EventFact>
+              ) : null}
+            </dl>
+          </CardBody>
+        </Card>
       ) : null}
       <Card>
-        <CardBody>
-          <div className="flex flex-col gap-3 text-sm leading-6 text-ink">
+        <CardBody className="pt-5">
+          <div className="flex flex-col gap-3 text-[0.9375rem] leading-7 text-ink">
             {notice.body.split(/\n{2,}/).map((paragraph, index) => (
               <p key={index} className="whitespace-pre-line">
                 {paragraph}
               </p>
             ))}
           </div>
-          <p className="mt-4 text-xs text-ink-muted">
+          <p className="mt-5 border-t border-line/70 pt-4 text-xs text-ink-muted">
             Published {formatDateTime(notice.published_at)}
             {(notice.published_by_name ?? notice.created_by_name)
               ? ` by ${notice.published_by_name ?? notice.created_by_name}`
@@ -247,7 +266,7 @@ export function NoticeContent({ notice }: { notice: NoticeDetail }) {
       {notice.timetable ? <Timetable timetable={notice.timetable} /> : null}
       {notice.attachments.length > 0 ? (
         <Card>
-          <CardHeader title="Attachments" />
+          <CardHeader icon={Paperclip} tone="accent" title="Attachments" />
           <CardBody>
             <AttachmentList attachments={notice.attachments} />
           </CardBody>
@@ -256,6 +275,33 @@ export function NoticeContent({ notice }: { notice: NoticeDetail }) {
     </div>
   );
 }
+
+function EventFact({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="flex items-center gap-1.5 text-xs text-ink-muted">
+        <Icon className="size-3.5" aria-hidden />
+        {label}
+      </dt>
+      <dd className="mt-0.5 font-medium break-words text-ink">{children}</dd>
+    </div>
+  );
+}
+
+const KIND_LOOK: Record<AnnouncementKind, { icon: LucideIcon; tone: AccentTone }> = {
+  announcement: { icon: Megaphone, tone: 'accent' },
+  notice: { icon: Newspaper, tone: 'info' },
+  exam_schedule: { icon: CalendarClock, tone: 'success' },
+  event: { icon: CalendarDays, tone: 'brand' },
+};
 
 const KIND_FILTERS = (Object.keys(KIND_LABEL) as AnnouncementKind[]).map((value) => ({
   value,
@@ -277,8 +323,9 @@ export function NoticeFeed({ basePath }: { basePath: string }) {
 
   return (
     <Card>
-      <div className="flex flex-wrap items-end gap-3 border-b border-line p-4">
+      <FilterBar>
         <SelectField
+          className="max-sm:col-span-full"
           label="Show"
           placeholder="Everything"
           options={KIND_FILTERS}
@@ -288,10 +335,13 @@ export function NoticeFeed({ basePath }: { basePath: string }) {
             setPage(1);
           }}
         />
-        <div className="flex gap-2" role="group" aria-label="Read state">
+        <div
+          className="flex flex-wrap gap-2 max-sm:col-span-full"
+          role="group"
+          aria-label="Read state"
+        >
           <Button
-            variant={unread ? 'secondary' : 'primary'}
-            size="sm"
+            variant={unread ? 'secondary' : 'tonal'}
             aria-pressed={!unread}
             onClick={() => {
               setUnread(false);
@@ -301,8 +351,7 @@ export function NoticeFeed({ basePath }: { basePath: string }) {
             All
           </Button>
           <Button
-            variant={unread ? 'primary' : 'secondary'}
-            size="sm"
+            variant={unread ? 'tonal' : 'secondary'}
             aria-pressed={unread}
             onClick={() => {
               setUnread(true);
@@ -312,7 +361,7 @@ export function NoticeFeed({ basePath }: { basePath: string }) {
             Unread{feed.data ? ` (${feed.data.unread})` : ''}
           </Button>
         </div>
-      </div>
+      </FilterBar>
       {feed.isPending ? (
         <div className="flex flex-col gap-3 p-4" aria-label="Loading notices">
           <Skeleton className="h-14" />
@@ -339,42 +388,51 @@ export function NoticeFeed({ basePath }: { basePath: string }) {
         />
       ) : (
         <div className={feed.isPlaceholderData ? 'opacity-60' : undefined}>
-          <ul className="divide-y divide-line">
-            {feed.data.items.map((item) => (
-              <li key={item.id}>
-                <Link
-                  to={`${basePath}/${item.id}`}
-                  className="flex flex-col gap-1 px-4 py-3 hover:bg-subtle/40 focus-visible:bg-subtle/40"
-                >
-                  <span className="flex flex-wrap items-center gap-2">
-                    {!item.is_read ? (
-                      <span className="size-2 rounded-full bg-brand-600" aria-label="Unread" />
-                    ) : null}
-                    <span className={cx('text-sm text-ink', !item.is_read && 'font-semibold')}>
-                      {item.title}
+          <ul className="divide-y divide-line/70">
+            {feed.data.items.map((item) => {
+              const { icon, tone } = KIND_LOOK[item.kind];
+              return (
+                <li key={item.id}>
+                  <Link
+                    to={`${basePath}/${item.id}`}
+                    className="group flex gap-3 px-5 py-4 transition-colors hover:bg-subtle/50 focus-visible:bg-subtle/50 sm:gap-4"
+                  >
+                    <IconTile icon={icon} tone={tone} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span
+                          className={cx(
+                            'text-[0.9375rem] break-words text-ink group-hover:underline',
+                            item.is_read ? 'font-medium' : 'font-semibold',
+                          )}
+                        >
+                          {item.title}
+                        </span>
+                        {!item.is_read ? <Badge tone="info">New</Badge> : null}
+                        {item.priority !== 'normal' ? (
+                          <Badge tone={PRIORITY_TONE[item.priority]}>
+                            {item.priority === 'urgent' ? 'Urgent' : 'Important'}
+                          </Badge>
+                        ) : null}
+                      </span>
+                      <span className="text-sm break-words text-ink-muted">{item.excerpt}</span>
+                      <span className="text-xs text-ink-muted">
+                        {item.kind_label} ·{' '}
+                        {item.kind === 'event' && item.event_starts_at
+                          ? `${eventWhen(item.event_starts_at, item.event_ends_at)}${
+                              item.event_venue ? ` · ${item.event_venue}` : ''
+                            } · `
+                          : ''}
+                        Published {formatDateTime(item.published_at)}
+                        {item.attachment_count > 0
+                          ? ` · ${item.attachment_count} attachment${item.attachment_count === 1 ? '' : 's'}`
+                          : ''}
+                      </span>
                     </span>
-                    <Badge tone="info">{item.kind_label}</Badge>
-                    {item.priority !== 'normal' ? (
-                      <Badge tone={PRIORITY_TONE[item.priority]}>
-                        {item.priority === 'urgent' ? 'Urgent' : 'Important'}
-                      </Badge>
-                    ) : null}
-                  </span>
-                  <span className="text-sm text-ink-muted">{item.excerpt}</span>
-                  <span className="text-xs text-ink-muted">
-                    {item.kind === 'event' && item.event_starts_at
-                      ? `${eventWhen(item.event_starts_at, item.event_ends_at)}${
-                          item.event_venue ? ` · ${item.event_venue}` : ''
-                        } · `
-                      : ''}
-                    Published {formatDateTime(item.published_at)}
-                    {item.attachment_count > 0
-                      ? ` · ${item.attachment_count} attachment${item.attachment_count === 1 ? '' : 's'}`
-                      : ''}
-                  </span>
-                </Link>
-              </li>
-            ))}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
           <Pagination
             page={feed.data.page}
@@ -399,6 +457,8 @@ export function EventList({ basePath }: { basePath: string }) {
   return (
     <Card>
       <CardHeader
+        icon={CalendarDays}
+        tone="accent"
         title={past ? 'All events' : 'Upcoming events'}
         actions={
           <Button variant="ghost" size="sm" onClick={() => setPast((value) => !value)}>
@@ -406,43 +466,42 @@ export function EventList({ basePath }: { basePath: string }) {
           </Button>
         }
       />
-      <CardBody>
-        {events.isPending ? (
+      {events.isPending ? (
+        <CardBody>
           <Skeleton className="h-16" />
-        ) : events.isError ? (
+        </CardBody>
+      ) : events.isError ? (
+        <CardBody>
           <ErrorState
             title="The events could not be loaded"
             message={errorMessage(events.error)}
             onRetry={() => void events.refetch()}
           />
-        ) : events.data.length === 0 ? (
-          <p className="text-sm text-ink-muted">
-            {past ? 'No events have been announced.' : 'No upcoming events.'}
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {events.data.map((event) => (
-              <li key={event.id} className="flex gap-3">
-                <CalendarDays className="mt-0.5 size-4 shrink-0 text-brand-700" aria-hidden />
-                <div className="text-sm">
-                  <Link to={`${basePath}/${event.id}`} className="font-medium text-brand-700">
-                    {event.title}
-                  </Link>
-                  {event.priority !== 'normal' ? (
-                    <Badge tone={PRIORITY_TONE[event.priority]} className="ml-2">
-                      {event.priority === 'urgent' ? 'Urgent' : 'Important'}
-                    </Badge>
-                  ) : null}
-                  <p className="text-ink-muted">
-                    {eventWhen(event.event_starts_at, event.event_ends_at)}
-                    {event.event_venue ? ` · ${event.event_venue}` : ''}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardBody>
+        </CardBody>
+      ) : events.data.length === 0 ? (
+        <PanelEmpty>{past ? 'No events have been announced.' : 'No upcoming events.'}</PanelEmpty>
+      ) : (
+        <PanelList>
+          {events.data.map((event) => (
+            <PanelRow
+              key={event.id}
+              leading={<DateTile value={event.event_starts_at} />}
+              title={event.title}
+              to={`${basePath}/${event.id}`}
+              detail={`${eventWhen(event.event_starts_at, event.event_ends_at)}${
+                event.event_venue ? ` · ${event.event_venue}` : ''
+              }`}
+              trailing={
+                event.priority !== 'normal' ? (
+                  <Badge tone={PRIORITY_TONE[event.priority]}>
+                    {event.priority === 'urgent' ? 'Urgent' : 'Important'}
+                  </Badge>
+                ) : undefined
+              }
+            />
+          ))}
+        </PanelList>
+      )}
     </Card>
   );
 }

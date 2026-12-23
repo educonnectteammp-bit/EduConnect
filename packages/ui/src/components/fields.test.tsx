@@ -5,7 +5,9 @@ import { useState } from 'react';
 import { CheckboxField } from './CheckboxField';
 import { CodeInput } from './CodeInput';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FileField } from './FileField';
 import { Modal } from './Modal';
+import { RadioGroup } from './RadioGroup';
 import { SelectField } from './SelectField';
 import { TextAreaField } from './TextAreaField';
 import { TextField } from './TextField';
@@ -183,5 +185,58 @@ describe('CodeInput', () => {
     await userEvent.keyboard('{Backspace}');
     expect(screen.getByRole('status')).toHaveTextContent('7');
     expect(screen.getByLabelText('Digit 2 of 6')).toHaveFocus();
+  });
+});
+
+describe('FileField', () => {
+  it('ties its hint and its problem to the input, and gives back the chosen file', async () => {
+    const onChange = vi.fn();
+    render(
+      <FileField
+        id="certificate"
+        label="Certificate"
+        accept=".pdf"
+        hint="PDF only."
+        error="The file is empty."
+        onChange={onChange}
+      />,
+    );
+    const input = screen.getByLabelText('Certificate');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('PDF only. The file is empty.');
+    const file = new File(['x'], 'income.pdf', { type: 'application/pdf' });
+    await userEvent.upload(input, file);
+    expect(onChange).toHaveBeenCalledWith(file);
+  });
+});
+
+describe('RadioGroup', () => {
+  const options = [
+    { value: 'all', label: 'Import nothing', hint: 'Recommended.' },
+    { value: 'valid', label: 'Skip bad rows' },
+  ] as const;
+
+  it('names the group, marks the choice and reports a new one', async () => {
+    const onChange = vi.fn();
+    render(<RadioGroup legend="With errors" options={options} value="all" onChange={onChange} />);
+    expect(screen.getByRole('group', { name: 'With errors' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Import nothing/ })).toBeChecked();
+    await userEvent.click(screen.getByRole('radio', { name: 'Skip bad rows' }));
+    expect(onChange).toHaveBeenCalledWith('valid');
+  });
+
+  it('ties a problem to the group', () => {
+    render(
+      <RadioGroup
+        legend="With errors"
+        required
+        error="Choose one."
+        options={options}
+        value={null}
+        onChange={() => {}}
+      />,
+    );
+    expect(screen.getByRole('group')).toHaveAccessibleDescription('Choose one.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose one.');
   });
 });

@@ -1,5 +1,6 @@
 import { forwardRef, useId, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { cx } from '../utils/cx';
+import { fieldStyles } from './fieldStyles';
 
 export interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: ReactNode;
@@ -33,11 +34,10 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
         id={selectId}
         aria-invalid={messages.length ? true : undefined}
         aria-describedby={describedBy || undefined}
-        className={cx(
-          'h-11 w-full rounded-control border bg-surface px-3 text-base text-ink sm:h-10 sm:text-sm',
-          'disabled:cursor-not-allowed disabled:bg-subtle',
-          messages.length ? 'border-danger' : 'border-line-strong focus:border-brand-600',
-        )}
+        className={fieldStyles({
+          invalid: messages.length > 0,
+          className: 'h-11 px-3 max-[24rem]:tracking-tight',
+        })}
         {...rest}
       >
         {placeholder !== undefined ? <option value="">{placeholder}</option> : null}

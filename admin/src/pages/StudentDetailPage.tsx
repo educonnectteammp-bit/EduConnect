@@ -4,6 +4,7 @@ import {
   type Guardian,
   type Relationship,
   type StudentDetail,
+  type StudentHistory,
   type StudentStatus,
 } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
@@ -28,6 +29,7 @@ import {
   CheckboxField,
   ConfirmDialog,
   DescriptionList,
+  EmailText,
   EmptyState,
   SelectField,
   StatusPage,
@@ -38,9 +40,28 @@ import {
   Th,
   Tr,
   useToast,
+  Avatar,
+  StatCard,
+  StatGrid,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Pencil, Plus, ShieldAlert, Trash2, UserPlus } from 'lucide-react';
+import {
+  KeyRound,
+  Pencil,
+  Plus,
+  ShieldAlert,
+  Trash2,
+  UserPlus,
+  IdCard,
+  School,
+  CalendarCheck,
+  NotebookPen,
+  IndianRupee,
+  Trophy,
+  FileText,
+  UsersRound,
+  Wallet,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { FormModal } from '../components/FormModal';
@@ -73,7 +94,7 @@ export function StudentDetailPage() {
         actions={
           <Link
             to={`/attendance/reports?tab=student&student=${studentId}`}
-            className="text-sm font-medium text-brand-700 hover:underline"
+            className="inline-block text-sm font-medium text-brand-700 hover:underline pointer-coarse:py-3"
           >
             Attendance history
           </Link>
@@ -169,6 +190,7 @@ function StudentAdminPage({ studentId }: { studentId: string }) {
     <>
       <AdminHeader
         crumbs={[{ label: 'Students', to: '/students' }, { label: s?.full_name ?? 'Student' }]}
+        person={s?.full_name}
         title={
           s ? (
             <span className="inline-flex flex-wrap items-center gap-3">
@@ -217,7 +239,7 @@ function StudentAdminPage({ studentId }: { studentId: string }) {
           <>
             <div className="grid gap-6 lg:grid-cols-2">
               <Card>
-                <CardHeader title="Details" />
+                <CardHeader icon={IdCard} title="Details" />
                 <CardBody className="py-1">
                   <DescriptionList
                     items={[
@@ -256,6 +278,7 @@ function StudentAdminPage({ studentId }: { studentId: string }) {
 
             <Card className="mt-6">
               <CardHeader
+                icon={School}
                 title="Enrollments"
                 description="One active enrollment at a time; enrolling in a new semester completes the previous one."
                 actions={
@@ -321,12 +344,15 @@ function StudentAdminPage({ studentId }: { studentId: string }) {
         )}
       </QueryBlock>
 
-      <h2 className="mt-8 mb-3 text-lg font-semibold text-ink">Academic history</h2>
+      <h2 className="mt-8 mb-4 text-xl font-semibold text-ink">Academic history</h2>
       <QueryBlock query={history} label="academic history">
         {(h) => (
           <div className="grid gap-6">
+            <HistoryFigures history={h} enrollments={s?.enrollments ?? []} />
             <Card>
               <CardHeader
+                icon={CalendarCheck}
+                tone="success"
                 title="Attendance by semester"
                 description="Counted lectures only: cancelled lectures are left out, and approved leave follows the college's attendance policy."
                 actions={
@@ -381,6 +407,7 @@ function StudentAdminPage({ studentId }: { studentId: string }) {
             <div className="grid gap-6 xl:grid-cols-2">
               <Card>
                 <CardHeader
+                  icon={NotebookPen}
                   title="Marks"
                   description="Internal + external marks; results not yet published are marked."
                 />
@@ -438,6 +465,8 @@ function StudentAdminPage({ studentId }: { studentId: string }) {
               </Card>
               <Card>
                 <CardHeader
+                  icon={IndianRupee}
+                  tone="accent"
                   title="Fees"
                   actions={
                     can('fees.manage') ? (
@@ -506,7 +535,7 @@ function StudentAdminPage({ studentId }: { studentId: string }) {
                 )}
               </Card>
               <Card>
-                <CardHeader title="Report cards" />
+                <CardHeader icon={Trophy} title="Report cards" />
                 {h.reports.length === 0 ? (
                   <EmptyState title="No report cards yet" />
                 ) : (
@@ -531,7 +560,7 @@ function StudentAdminPage({ studentId }: { studentId: string }) {
                 )}
               </Card>
               <Card>
-                <CardHeader title="Forms" />
+                <CardHeader icon={FileText} tone="info" title="Forms" />
                 {h.forms.length === 0 ? (
                   <EmptyState title="No forms assigned" />
                 ) : (
@@ -640,6 +669,58 @@ function StudentAdminPage({ studentId }: { studentId: string }) {
   );
 }
 
+/** Totals of the tables below, so the record can be read at a glance. */
+function HistoryFigures({
+  history: h,
+  enrollments,
+}: {
+  history: StudentHistory;
+  enrollments: Enrollment[];
+}) {
+  const current = enrollments.find((e) => e.status === 'active');
+  const semester = h.semesters.find((row) => row.enrollment_id === current?.id) ?? h.semesters[0];
+  const due = h.fees.reduce((sum, f) => sum + f.balance, 0);
+  const overdue = h.fees.some((f) => f.is_overdue);
+  const open = h.forms.filter((f) => f.status !== 'submitted' && f.status !== 'approved').length;
+  const published = new Set(h.marks.filter((m) => m.published_at).map((m) => m.examination_id));
+  return (
+    <StatGrid>
+      <StatCard
+        label="Attendance"
+        value={
+          !semester || semester.attendance_percentage === null
+            ? '–'
+            : `${semester.attendance_percentage}%`
+        }
+        hint={semester ? `Semester ${semester.semester_number}` : 'No semester yet'}
+        icon={CalendarCheck}
+        tone={semester?.is_short ? 'danger' : 'success'}
+      />
+      <StatCard
+        label="Fees to pay"
+        value={rupees(due)}
+        hint={overdue ? 'Includes overdue fees' : `${h.fees.length} assigned`}
+        icon={Wallet}
+        tone={overdue ? 'danger' : 'accent'}
+      />
+      <StatCard
+        label="Published results"
+        value={published.size}
+        hint="Examinations with marks"
+        icon={Trophy}
+        tone="brand"
+      />
+      <StatCard
+        label="Forms to complete"
+        value={open}
+        hint={`${h.forms.length} assigned`}
+        icon={FileText}
+        tone={open ? 'warning' : 'info'}
+      />
+    </StatGrid>
+  );
+}
+
 function GuardiansCard({
   student,
   canManage,
@@ -657,6 +738,8 @@ function GuardiansCard({
   return (
     <Card>
       <CardHeader
+        icon={UsersRound}
+        tone="accent"
         title="Parents and guardians"
         description="Who sees this student in the parent portal and receives notifications."
         actions={
@@ -679,23 +762,29 @@ function GuardiansCard({
       ) : (
         <ul className="divide-y divide-line">
           {guardians.map((g) => (
-            <li key={g.id} className="flex items-start justify-between gap-3 px-5 py-3">
-              <div className="min-w-0">
+            <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">
+              <Avatar name={g.full_name} />
+              <div className="min-w-0 flex-1 basis-40">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
-                  <Link to={`/parents/${g.id}`} className="hover:underline">
+                  <Link
+                    to={`/parents/${g.id}`}
+                    className="wrap-anywhere hover:underline pointer-coarse:-my-2 pointer-coarse:py-2"
+                  >
                     {g.full_name}
                   </Link>
                   <span className="font-normal text-ink-muted">{titleCase(g.relationship)}</span>
                   {g.is_primary ? <Badge tone="info">Primary</Badge> : null}
                 </p>
                 <p className="text-xs text-ink-muted">
-                  {g.phone}
-                  {g.email ? ` · ${g.email}` : ''}
-                  {g.receives_notifications ? '' : ' · Notifications off'}
+                  <EmailText
+                    text={`${g.phone}${g.email ? ` · ${g.email}` : ''}${
+                      g.receives_notifications ? '' : ' · Notifications off'
+                    }`}
+                  />
                 </p>
               </div>
               {canManage ? (
-                <div className="flex shrink-0">
+                <div className="ml-auto flex shrink-0">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -987,14 +1076,14 @@ function GuardianModal({
       onClose={onClose}
     >
       {guardian ? null : (
-        <div role="radiogroup" aria-label="Guardian" className="flex gap-2">
+        <div role="radiogroup" aria-label="Guardian" className="flex flex-wrap gap-2">
           {(['existing', 'new'] as const).map((value) => (
             <Button
               key={value}
               type="button"
               role="radio"
               aria-checked={mode === value}
-              variant={mode === value ? 'primary' : 'secondary'}
+              variant={mode === value ? 'tonal' : 'secondary'}
               size="sm"
               onClick={() => setMode(value)}
             >

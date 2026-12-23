@@ -9,22 +9,23 @@ import { errorMessage, formatDate, formatDateTime, titleCase } from '@educonnect
 import {
   Alert,
   Badge,
-  Breadcrumbs,
   Button,
   Card,
   CardBody,
   CardHeader,
   ContentSkeleton,
   DescriptionList,
-  PageHeader,
+  EmailText,
   SelectField,
   TextAreaField,
   TextField,
   useToast,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { IdCard, Mail, Phone, SquarePen, UserRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { LoadError, PortalHeader } from '../components/PortalHeader';
 import { api } from '../lib/api';
 
 const profileKey = ['portal', 'profile'] as const;
@@ -74,6 +75,8 @@ function ContactForm({ profile }: { profile: PortalProfile }) {
             ? 'Changes take effect at once. The college sends attendance, fee and result alerts to these numbers.'
             : 'Changes take effect at once.'
         }
+        icon={Phone}
+        tone="success"
       />
       <CardBody>
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
@@ -157,9 +160,11 @@ function EmailCard({ profile }: { profile: PortalProfile }) {
   if (profile.kind === 'student') {
     return (
       <Card>
-        <CardHeader title="Email and sign-in" />
+        <CardHeader title="Email and sign-in" icon={Mail} tone="info" />
         <CardBody>
-          <p className="text-sm text-ink">{current ?? 'No email on record'}</p>
+          <p className="text-sm font-medium break-words text-ink">
+            {current ?? 'No email on record'}
+          </p>
           <p className="mt-1 text-sm text-ink-muted">
             Your email is your sign-in. To change it, ask for a correction below; after the office
             approves it, you verify the new address.
@@ -175,11 +180,15 @@ function EmailCard({ profile }: { profile: PortalProfile }) {
       <CardHeader
         title="Email and sign-in"
         description="Your email is also how you sign in, so the college office checks a change before it takes effect."
+        icon={Mail}
+        tone="info"
       />
       <CardBody className="space-y-4">
         <p className="text-sm">
           <span className="text-ink-muted">Current email: </span>
-          <span className="font-medium text-ink">{current ?? 'None'}</span>
+          <span className="font-medium text-ink">
+            <EmailText text={current ?? 'None'} />
+          </span>
         </p>
         {last && !pending ? (
           <Alert
@@ -195,7 +204,7 @@ function EmailCard({ profile }: { profile: PortalProfile }) {
           </Alert>
         ) : null}
         {pending ? (
-          <div className="rounded-control border border-line bg-subtle p-4">
+          <div className="rounded-tile bg-warning-soft/60 p-4">
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <Badge tone="warning" dot>
                 Waiting for the office
@@ -303,6 +312,8 @@ function CorrectionCard({ profile }: { profile: Extract<PortalProfile, { kind: '
       <CardHeader
         title="Ask for a correction"
         description="Your name, date of birth and email are kept by the college. If one is wrong, tell the office what it should be; they check it against your documents."
+        icon={SquarePen}
+        tone="accent"
       />
       <CardBody className="space-y-5">
         <form
@@ -355,11 +366,14 @@ function CorrectionCard({ profile }: { profile: Extract<PortalProfile, { kind: '
           </div>
         </form>
         {corrections.length ? (
-          <ul className="divide-y divide-line border-t border-line" aria-label="Your requests">
+          <ul
+            className="divide-y divide-line/70 border-t border-line/70"
+            aria-label="Your requests"
+          >
             {corrections.map((c) => (
-              <li key={c.id} className="flex flex-wrap items-start gap-3 py-3 text-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-ink">
+              <li key={c.id} className="flex flex-wrap items-center gap-3 py-3.5 text-sm">
+                <div className="min-w-0 flex-1 basis-56">
+                  <p className="font-medium break-words text-ink">
                     {c.field_label}: {c.new_value}
                   </p>
                   <p className="text-xs text-ink-muted">
@@ -369,7 +383,7 @@ function CorrectionCard({ profile }: { profile: Extract<PortalProfile, { kind: '
                     <p className="mt-1 text-xs text-ink-muted">Office: {c.decision_note}</p>
                   ) : null}
                 </div>
-                <Badge tone={CORRECTION_STATUS[c.status].tone}>
+                <Badge tone={CORRECTION_STATUS[c.status].tone} dot>
                   {CORRECTION_STATUS[c.status].label}
                 </Badge>
                 {c.status === 'pending' ? (
@@ -398,32 +412,31 @@ export function ProfilePage() {
   });
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'My details' }]} />
-      <PageHeader
+      <PortalHeader
+        crumbs={[{ label: 'My details' }]}
         title="My details"
+        person={profile.data?.details.full_name}
         description="What the college has on record for you. Ask the college office to correct anything you cannot change here."
       />
       {profile.isPending ? (
         <ContentSkeleton label="Loading your details" />
       ) : profile.isError ? (
-        <Alert
-          tone="danger"
+        <LoadError
           title="We couldn't load your details"
-          action={
-            <Button variant="secondary" size="sm" onClick={() => void profile.refetch()}>
-              Try again
-            </Button>
-          }
-        >
-          {errorMessage(profile.error)}
-        </Alert>
+          error={profile.error}
+          retry={() => void profile.refetch()}
+        />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="lg:col-span-2">
-            <CardHeader title={profile.data.details.full_name} />
+            <CardHeader
+              title={profile.data.details.full_name}
+              icon={profile.data.kind === 'student' ? IdCard : UserRound}
+            />
             <CardBody>
               {profile.data.kind === 'student' ? (
                 <DescriptionList
+                  columns={3}
                   items={[
                     { label: 'Enrollment no.', value: profile.data.details.enrollment_no },
                     { label: 'Course', value: profile.data.details.course_name },
@@ -448,6 +461,7 @@ export function ProfilePage() {
                 />
               ) : (
                 <DescriptionList
+                  columns={3}
                   items={[
                     { label: 'Name', value: profile.data.details.full_name },
                     { label: 'Mobile', value: profile.data.details.phone },

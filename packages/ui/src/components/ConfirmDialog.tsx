@@ -1,5 +1,8 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { CircleHelp, TriangleAlert } from 'lucide-react';
+import { useId, type ReactNode } from 'react';
 import { Button } from './Button';
+import { dialogStyles, useDialog } from './dialog';
+import { IconTile } from './IconTile';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -29,20 +32,8 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useDialog(open);
   const titleId = useId();
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      if (typeof dialog.showModal === 'function') dialog.showModal();
-      else dialog.setAttribute('open', '');
-    } else if (!open && dialog.open) {
-      if (typeof dialog.close === 'function') dialog.close();
-      else dialog.removeAttribute('open');
-    }
-  }, [open]);
 
   return (
     <dialog
@@ -52,15 +43,23 @@ export function ConfirmDialog({
         event.preventDefault();
         if (!busy) onCancel();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-card border border-line bg-surface p-0 text-ink shadow-overlay backdrop:bg-black/50"
+      className={dialogStyles('sm')}
     >
       {open ? (
-        <div className="p-5">
-          <h2 id={titleId} className="text-base font-semibold">
-            {title}
-          </h2>
-          {children ? <div className="mt-2 text-sm text-ink-muted">{children}</div> : null}
-          <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <div className="p-5 sm:p-6">
+          <div className="flex items-start gap-4">
+            <IconTile
+              icon={tone === 'danger' ? TriangleAlert : CircleHelp}
+              tone={tone === 'danger' ? 'danger' : 'brand'}
+            />
+            <div className="min-w-0 flex-1 pt-1.5">
+              <h2 id={titleId} className="text-lg leading-snug font-semibold break-words">
+                {title}
+              </h2>
+              {children ? <div className="mt-2 text-sm text-ink-muted">{children}</div> : null}
+            </div>
+          </div>
+          <div className="mt-6 flex flex-wrap justify-end gap-2 max-sm:[&>*]:flex-1">
             <Button variant="secondary" onClick={onCancel} disabled={busy}>
               {cancelLabel}
             </Button>

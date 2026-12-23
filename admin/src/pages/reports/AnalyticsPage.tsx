@@ -7,11 +7,18 @@ import {
   CardHeader,
   SelectField,
   StatCard,
+  StatGrid,
   Table,
   Td,
   TextField,
   Th,
   Tr,
+  type AccentTone,
+  BarList,
+  ColumnChart,
+  type Datum,
+  CardLink,
+  FilterBar,
 } from '@educonnect/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
@@ -21,11 +28,17 @@ import {
   Send,
   TriangleAlert,
   Wallet,
+  Building2,
+  CreditCard,
+  FileText,
+  Trophy,
+  type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import { BarList, ColumnChart, SplitBars, type Datum } from '../../components/Charts';
+import { useSearchParams } from 'react-router';
+import { SplitBars } from '../../components/Charts';
 import { AdminHeader, QueryBlock } from '../../components/ListParts';
+import { CHANNEL_LABEL } from '../../lib/notifications';
 
 const FILTERS = ['from', 'to', 'academic_year_id', 'department_id', 'course_id'] as const;
 
@@ -41,11 +54,15 @@ const percent = (value: number | null | undefined) =>
   value === null || value === undefined ? 'No data' : `${Math.round(value * 10) / 10}%`;
 
 function ChartCard({
+  icon,
+  tone,
   title,
   description,
   report,
   children,
 }: {
+  icon: LucideIcon;
+  tone?: AccentTone;
   title: string;
   description?: string;
   /** The report with the rows behind this chart. */
@@ -53,16 +70,14 @@ function ChartCard({
   children: ReactNode;
 }) {
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader
+        icon={icon}
+        tone={tone}
         title={title}
         description={description}
         actions={
-          report ? (
-            <Link to={report.to} className="text-sm font-medium text-brand-700 hover:underline">
-              {report.label}
-            </Link>
-          ) : undefined
+          report ? <CardLink to={report.to} label={report.label} about={title} /> : undefined
         }
       />
       <CardBody>{children}</CardBody>
@@ -117,51 +132,50 @@ export function AnalyticsPage() {
         title="Analytics"
         description="Figures computed from the college's records when you open this page. Each chart links to the report with the rows behind it."
       />
-      <div
-        role="group"
-        aria-label="Filters"
-        className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
-      >
-        <TextField
-          label="From"
-          type="date"
-          value={params.get('from') ?? analytics.data?.range.from ?? ''}
-          onChange={(e) => set('from', e.target.value)}
-        />
-        <TextField
-          label="To"
-          type="date"
-          value={params.get('to') ?? analytics.data?.range.to ?? ''}
-          onChange={(e) => set('to', e.target.value)}
-        />
-        <SelectField
-          label="Academic year"
-          value={filters.academic_year_id ?? ''}
-          onChange={(e) => set('academic_year_id', e.target.value)}
-          options={[
-            { value: '', label: 'All years' },
-            ...(options.data?.academic_years ?? []).map((y) => ({ value: y.id, label: y.label })),
-          ]}
-        />
-        <SelectField
-          label="Department"
-          value={filters.department_id ?? ''}
-          onChange={(e) => set('department_id', e.target.value)}
-          options={[
-            { value: '', label: 'All departments' },
-            ...(options.data?.departments ?? []).map((d) => ({ value: d.id, label: d.name })),
-          ]}
-        />
-        <SelectField
-          label="Course"
-          value={filters.course_id ?? ''}
-          onChange={(e) => set('course_id', e.target.value)}
-          options={[
-            { value: '', label: 'All courses' },
-            ...courses.map((c) => ({ value: c.id, label: `${c.code} ${c.name}` })),
-          ]}
-        />
-      </div>
+      <Card className="mb-6">
+        <FilterBar className="grid border-b-0 sm:grid-cols-3 xl:grid-cols-5">
+          <TextField
+            label="From"
+            type="date"
+            value={params.get('from') ?? analytics.data?.range.from ?? ''}
+            onChange={(e) => set('from', e.target.value)}
+          />
+          <TextField
+            label="To"
+            type="date"
+            value={params.get('to') ?? analytics.data?.range.to ?? ''}
+            onChange={(e) => set('to', e.target.value)}
+          />
+          <SelectField
+            label="Academic year"
+            value={filters.academic_year_id ?? ''}
+            onChange={(e) => set('academic_year_id', e.target.value)}
+            options={[
+              { value: '', label: 'All years' },
+              ...(options.data?.academic_years ?? []).map((y) => ({ value: y.id, label: y.label })),
+            ]}
+          />
+          <SelectField
+            label="Department"
+            className="max-sm:col-span-full max-sm:row-start-3"
+            value={filters.department_id ?? ''}
+            onChange={(e) => set('department_id', e.target.value)}
+            options={[
+              { value: '', label: 'All departments' },
+              ...(options.data?.departments ?? []).map((d) => ({ value: d.id, label: d.name })),
+            ]}
+          />
+          <SelectField
+            label="Course"
+            value={filters.course_id ?? ''}
+            onChange={(e) => set('course_id', e.target.value)}
+            options={[
+              { value: '', label: 'All courses' },
+              ...courses.map((c) => ({ value: c.id, label: `${c.code} ${c.name}` })),
+            ]}
+          />
+        </FilterBar>
+      </Card>
       <QueryBlock query={analytics} label="analytics">
         {(a) => <Body a={a} link={link} />}
       </QueryBlock>
@@ -195,18 +209,20 @@ function Body({
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <StatGrid columns={3}>
         <StatCard
           label="Active students"
           value={a.enrollment.active}
           hint={`${a.enrollment.total} on record`}
           icon={GraduationCap}
+          tone="info"
         />
         <StatCard
           label="Attendance"
           value={percent(a.attendance.overall)}
           hint={`${range} · minimum ${a.attendance.threshold}%`}
           icon={CalendarCheck}
+          tone="brand"
         />
         <StatCard
           label="Students short of attendance"
@@ -228,21 +244,23 @@ function Body({
           value={rupees(a.fees.outstanding)}
           hint={`${rupees(a.fees.overdue)} overdue · ${a.fees.defaulters} students`}
           icon={Wallet}
-          tone={a.fees.overdue ? 'danger' : 'neutral'}
+          tone={a.fees.overdue ? 'danger' : 'accent'}
           to={link('fee-pending')}
         />
         <StatCard
           label="Messages sent"
           value={percent(a.notifications.success_rate)}
-          hint={`${a.notifications.totals.sent} of ${attempted} email and WhatsApp messages`}
+          hint={`${a.notifications.totals.sent} of ${attempted} messages`}
           icon={Send}
-          tone={a.notifications.totals.failed ? 'warning' : 'neutral'}
+          tone={a.notifications.totals.failed ? 'warning' : 'info'}
           to={link('notification-delivery')}
         />
-      </div>
+      </StatGrid>
 
       <div className="grid gap-6 xl:grid-cols-2">
         <ChartCard
+          icon={CalendarCheck}
+          tone="success"
           title="Attendance by week"
           description={`Share of attendance marks counted as present, ${range}. Leave policy: ${a.attendance.leave_policy}.`}
           report={{ to: link('attendance-shortage'), label: 'Shortage report' }}
@@ -264,6 +282,8 @@ function Body({
           />
         </ChartCard>
         <ChartCard
+          icon={TriangleAlert}
+          tone="warning"
           title="Students short of attendance, by subject"
           description="Students below the minimum in each subject, as of today."
           report={{ to: link('attendance-shortage'), label: 'Shortage report' }}
@@ -286,6 +306,8 @@ function Body({
         </ChartCard>
 
         <ChartCard
+          icon={Building2}
+          tone="brand"
           title="Enrollment by department"
           description="Active students."
           report={{ to: link('students', { status: 'active' }), label: 'Student report' }}
@@ -304,6 +326,8 @@ function Body({
           />
         </ChartCard>
         <ChartCard
+          icon={GraduationCap}
+          tone="info"
           title="Enrollment by course and semester"
           description="Active students in their current semester."
           report={{ to: link('students', { status: 'active' }), label: 'Student report' }}
@@ -326,6 +350,8 @@ function Body({
         </ChartCard>
 
         <ChartCard
+          icon={IndianRupee}
+          tone="success"
           title="Fee collection by month"
           description={`Cleared payments, ${range}.`}
           report={{
@@ -345,6 +371,8 @@ function Body({
           />
         </ChartCard>
         <ChartCard
+          icon={Wallet}
+          tone="accent"
           title="Outstanding fees by department"
           description="Balance still to pay on assigned fees, as of today."
           report={{ to: link('fee-pending'), label: 'Pending fee report' }}
@@ -370,6 +398,8 @@ function Body({
         </ChartCard>
 
         <ChartCard
+          icon={Trophy}
+          tone="brand"
           title="Examination results"
           description={`Pass rate of each examination whose results were published, ${range}.`}
           report={{ to: link('academic-performance'), label: 'Performance report' }}
@@ -393,6 +423,8 @@ function Body({
           />
         </ChartCard>
         <ChartCard
+          icon={FileText}
+          tone="warning"
           title="Incomplete forms"
           description={`${a.forms.incomplete} of ${a.forms.assigned} assigned forms not yet submitted or approved · ${a.forms.overdue} overdue.`}
           report={{ to: link('form-submissions'), label: 'Form report' }}
@@ -418,7 +450,9 @@ function Body({
         </ChartCard>
 
         <ChartCard
-          title="Email and WhatsApp delivery"
+          icon={Send}
+          tone="info"
+          title="Message delivery"
           description={`Every message created ${range}. Sent means accepted by the provider.`}
           report={{
             to: link('notification-delivery', { from: a.range.from, to: a.range.to }),
@@ -429,7 +463,7 @@ function Body({
             name="Delivery by channel"
             rows={a.notifications.by_channel.map((c) => ({
               key: c.channel,
-              label: c.channel === 'email' ? 'Email' : 'WhatsApp',
+              label: CHANNEL_LABEL[c.channel] ?? c.channel,
               parts: [
                 { key: 'sent', label: 'Sent', value: c.sent },
                 { key: 'failed', label: 'Failed', value: c.failed },
@@ -439,7 +473,12 @@ function Body({
             }))}
           />
         </ChartCard>
-        <ChartCard title="Fee collection by method" description={`Cleared payments, ${range}.`}>
+        <ChartCard
+          icon={CreditCard}
+          tone="accent"
+          title="Fee collection by method"
+          description={`Cleared payments, ${range}.`}
+        >
           <BarList
             name="Fee collection by method"
             data={a.fees.by_method.map((m) => ({
@@ -457,6 +496,7 @@ function Body({
 
       <Card>
         <CardHeader
+          icon={Building2}
           title="Department-wise statistics"
           description={`Attendance, collection and pass rate: ${range}. Students, shortages and outstanding fees: as of today.`}
         />

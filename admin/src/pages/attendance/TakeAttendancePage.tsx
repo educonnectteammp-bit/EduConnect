@@ -28,12 +28,15 @@ import {
   Th,
   Tr,
   useToast,
+  fieldStyles,
+  cx,
+  ErrorState,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarX, CheckCheck, ClipboardCheck, History } from 'lucide-react';
+import { CalendarX, CheckCheck, ClipboardCheck, History, BookOpen, Users } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { AdminHeader, QueryBlock } from '../../components/ListParts';
+import { AdminHeader, QueryBlock, PersonCell, AttendanceCounts } from '../../components/ListParts';
 import { fieldErrorsOf, problemText } from '../../lib/admin';
 import {
   ATTENDANCE_STATUSES,
@@ -62,7 +65,7 @@ export function TakeAttendancePage() {
         title="Take attendance"
         description="Choose the class and lecture, then mark every student."
       />
-      <QueryBlock query={options} label="your classes">
+      <QueryBlock query={options} label="list of your classes">
         {(data) =>
           data.classes.length === 0 ? (
             <Card>
@@ -144,10 +147,11 @@ function AttendanceWorkspace({ options }: { options: AttendanceOptions }) {
     <div className="grid gap-6">
       <Card>
         <CardHeader
+          icon={BookOpen}
           title="Class and lecture"
           description={options.policy ? policySentence(options.policy) : undefined}
         />
-        <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <CardBody className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <SelectField
             label="Academic year"
             options={choices.years}
@@ -193,9 +197,11 @@ function AttendanceWorkspace({ options }: { options: AttendanceOptions }) {
           <TableSkeleton rows={8} columns={4} label="Loading students" />
         </Card>
       ) : sheet.isError ? (
-        <Alert tone="danger" title="The class list could not be loaded">
-          {problemText(sheet.error)}
-        </Alert>
+        <ErrorState
+          title="The class list could not be loaded"
+          message={problemText(sheet.error)}
+          onRetry={() => void sheet.refetch()}
+        />
       ) : (
         <SheetEditor
           // A new lecture or a saved one starts from a clean form.
@@ -265,10 +271,13 @@ function SheetEditor({
     );
   });
   const topicChanged = (session?.topic ?? '') !== topic.trim();
-  const counts = ATTENDANCE_STATUSES.map((status) => ({
-    status,
-    count: students.filter((s) => marks[s.student_id]?.status === status).length,
-  }));
+  const count = (status: AttendanceStatus) =>
+    students.filter((s) => marks[s.student_id]?.status === status).length;
+  const counts = {
+    present: count('present'),
+    absent: count('absent'),
+    approved_leave: count('approved_leave'),
+  };
 
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: attendanceKeys.all });
@@ -360,6 +369,8 @@ function SheetEditor({
   return (
     <Card>
       <CardHeader
+        icon={Users}
+        tone={cancelled ? 'warning' : session ? 'success' : 'accent'}
         title={
           <span className="flex flex-wrap items-center gap-2">
             {title}
@@ -423,19 +434,12 @@ function SheetEditor({
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-ink-muted" aria-live="polite">
-                {counts.map((c, i) => (
-                  <span key={c.status}>
-                    {i > 0 ? ' · ' : ''}
-                    <span className="font-medium text-ink tabular-nums">{c.count}</span>{' '}
-                    {STATUS_LABEL[c.status].toLowerCase()}
-                  </span>
-                ))}
-                {' · '}
-                {students.length} enrolled
-              </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2" aria-live="polite">
+                <AttendanceCounts counts={counts} />
+                <span className="text-sm text-ink-muted">{students.length} enrolled</span>
+              </div>
               {editable ? (
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     variant="secondary"
                     size="sm"
@@ -453,27 +457,41 @@ function SheetEditor({
                 </div>
               ) : null}
             </div>
-            <Table fit caption={`Attendance for ${title}, ${when}`}>
+            <Table
+              className="border-y border-line/70 max-sm:-mx-5 max-sm:w-[calc(100%+2.5rem)] sm:rounded-control sm:border-x"
+              caption={`Attendance for ${title}, ${when}`}
+            >
               <thead>
                 <tr>
-                  <Th className="hidden w-16 sm:table-cell">Roll</Th>
                   <Th>Student</Th>
+                  <Th className="w-16">Roll</Th>
                   <Th>Status and remarks</Th>
                 </tr>
               </thead>
               <tbody>
                 {students.map((s) => (
-                  <Tr key={s.student_id}>
-                    <Td className="hidden tabular-nums sm:table-cell">{s.roll_no ?? '–'}</Td>
-                    <Td className="sm:min-w-48">
-                      <p className="font-medium text-ink">{s.full_name}</p>
-                      <p className="text-xs text-ink-muted">
-                        <span className="sm:hidden">Roll {s.roll_no ?? '–'} · </span>
-                        {s.enrollment_no}
-                      </p>
+                  <Tr
+                    key={s.student_id}
+                    className={cx(marks[s.student_id]?.status === 'absent' && 'bg-danger-soft/40')}
+                  >
+                    <Td className="@min-[36rem]/table:min-w-56">
+                      <PersonCell
+                        name={s.full_name}
+                        detail={
+                          <>
+                            <span className="@min-[36rem]/table:hidden">
+                              Roll {s.roll_no ?? '–'} ·{' '}
+                            </span>
+                            {s.enrollment_no}
+                          </>
+                        }
+                      />
                     </Td>
-                    <Td className="w-full">
-                      <div className="flex flex-col gap-2 md:flex-row md:items-center">
+                    <Td className="tabular-nums @max-[35.99rem]/table:hidden!">
+                      {s.roll_no ?? '–'}
+                    </Td>
+                    <Td data-wide className="w-full">
+                      <div className="flex items-center gap-2">
                         <StatusPicker
                           name={s.full_name}
                           value={marks[s.student_id]?.status ?? 'present'}
@@ -488,7 +506,9 @@ function SheetEditor({
                         <input
                           aria-label={`Remarks for ${s.full_name}`}
                           placeholder="Remarks"
-                          className="h-8 w-full min-w-0 flex-1 rounded-control border border-line-strong bg-surface px-2 text-sm text-ink disabled:bg-subtle disabled:text-ink-muted"
+                          className={fieldStyles({
+                            className: 'h-10 min-w-0 flex-1 px-3',
+                          })}
                           maxLength={300}
                           disabled={!editable}
                           value={marks[s.student_id]?.remarks ?? ''}
@@ -599,7 +619,11 @@ function StatusPicker({
       'peer-checked:bg-info-solid peer-checked:text-white peer-checked:border-info-solid',
   };
   return (
-    <div role="radiogroup" aria-label={`Attendance for ${name}`} className="inline-flex gap-1">
+    <div
+      role="radiogroup"
+      aria-label={`Attendance for ${name}`}
+      className="inline-flex shrink-0 gap-1.5"
+    >
       {ATTENDANCE_STATUSES.map((status) => (
         <label key={status} className="relative">
           <input
@@ -614,7 +638,7 @@ function StatusPicker({
           />
           <span
             title={STATUS_LABEL[status]}
-            className={`flex h-8 min-w-10 cursor-pointer items-center justify-center rounded-control border border-line-strong bg-surface px-2 text-sm font-semibold text-ink-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600 peer-disabled:cursor-not-allowed peer-disabled:opacity-70 ${tone[status]}`}
+            className={`flex h-10 min-w-11 cursor-pointer items-center justify-center rounded-control border border-line-strong bg-surface px-2 text-sm font-semibold text-ink-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600 peer-disabled:cursor-not-allowed peer-disabled:opacity-70 ${tone[status]}`}
           >
             <span aria-hidden>{STATUS_SHORT[status]}</span>
             <span className="sr-only">{STATUS_LABEL[status]}</span>

@@ -1,5 +1,5 @@
 import type { CurrentUser, StudentDetail } from '@educonnect/api-client';
-import { screen, within } from '@testing-library/react';
+import { screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { session } from './lib/api';
@@ -143,7 +143,11 @@ describe('parents', () => {
 
     const switcher = await screen.findByRole('radiogroup', { name: 'Showing information for' });
     const choices = within(switcher).getAllByRole('radio');
-    expect(choices.map((c) => c.textContent)).toEqual(['Neha Patil', 'Rohan Patil']);
+    expect(choices).toHaveLength(2);
+    expect(choices[0]).toHaveAccessibleName('Neha Patil');
+    expect(choices[1]).toHaveAccessibleName('Rohan Patil');
+    // The class is a description, so two children in one class still differ by name.
+    expect(choices[0]).toHaveAccessibleDescription(/Semester 3 · Division A/);
     expect(choices[0]).toHaveAttribute('aria-checked', 'true');
     expect(await screen.findByRole('heading', { name: 'Neha Patil' })).toBeInTheDocument();
 
@@ -159,6 +163,50 @@ describe('parents', () => {
       await screen.findByRole('heading', { name: 'Parents and guardians' }),
     ).toBeInTheDocument();
     expect(screen.getByText(/\+919800000001/)).toBeInTheDocument();
+  });
+
+  it('move between children with the arrow keys', async () => {
+    startSignedIn();
+    mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/dashboard': ({ url }) =>
+        ok(dashboard([neha, rohan], url.searchParams.get('student_id') === 'stu-3' ? rohan : neha)),
+    });
+    renderRoute('/');
+    const first = await screen.findByRole('radio', { name: 'Neha Patil' });
+    const second = screen.getByRole('radio', { name: 'Rohan Patil' });
+    // One Tab stop for the whole group.
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(second).toHaveAttribute('tabindex', '-1');
+    first.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(await screen.findByRole('heading', { name: 'Rohan Patil' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Rohan Patil' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('radio', { name: 'Rohan Patil' })).toHaveFocus();
+  });
+
+  it('switch child from the fees page, without leaving fees', async () => {
+    startSignedIn();
+    const fetch = mockApi({
+      ...healthy,
+      '/api/v1/me': me(users.parent),
+      '/api/v1/me/notifications': emptyInbox,
+      '/api/v1/portal/students': () => ok([neha, rohan]),
+      '/api/v1/fees/students/stu-1': () => fail(404, 'not_found', 'Student not found.'),
+      '/api/v1/fees/students/stu-3': () => fail(404, 'not_found', 'Student not found.'),
+    });
+    renderRoute('/fees/stu-1');
+    await userEvent.click(await screen.findByRole('radio', { name: 'Rohan Patil' }));
+    await waitFor(() => expect(requestsMade(fetch)).toContain('GET /api/v1/fees/students/stu-3'));
+    expect(screen.getByRole('radio', { name: 'Rohan Patil' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
   });
 
   it('see shortage, overdue fee and deadline indicators', async () => {
@@ -269,19 +317,16 @@ describe('access and status', () => {
       '/api/v1/portal/dashboard': () => ok(dashboard([], null, 'STUDENT')),
     });
     renderRoute('/');
-    const nav = (await screen.findAllByRole('navigation', { name: 'Main' }))[0]!;
-    const links = () =>
+    // The sidebar (desktop) lists everything; the tab bar (phones) has the main five
+    // and the rest under More.
+    const [sidebar, tabs] = await screen.findAllByRole('navigation', { name: 'Main' });
+    const links = (nav: HTMLElement) =>
       within(nav)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href'));
-    expect(links()).toEqual(['/', '/attendance', '/results', '/fees', '/inbox']);
-    await userEvent.click(within(nav).getByRole('button', { name: /More/ }));
-    expect(links()).toEqual([
-      '/',
-      '/attendance',
-      '/results',
-      '/fees',
-      '/inbox',
+    const main = ['/', '/attendance', '/results', '/fees', '/inbox'];
+    const all = [
+      ...main,
       '/notices',
       '/events',
       '/forms',
@@ -292,14 +337,18 @@ describe('access and status', () => {
       '/account',
       '/messages',
       '/status',
-    ]);
+    ];
+    expect(links(sidebar!)).toEqual(all);
+    expect(links(tabs!)).toEqual(main);
+    await userEvent.click(within(tabs!).getByRole('button', { name: /More/ }));
+    expect(links(tabs!)).toEqual(all);
   });
 
   it('lists live checks on the status page', async () => {
     startSignedIn();
     mockApi({ ...healthy, '/api/v1/me': me(users.parent) });
     renderRoute('/status');
-    const list = await screen.findByRole('list');
+    const list = await screen.findByRole('list', { name: 'Service status' });
     expect(await within(list).findAllByText('Operational')).toHaveLength(3);
   });
 

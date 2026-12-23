@@ -27,9 +27,19 @@ import {
   Th,
   Tr,
   useToast,
+  buttonStyles,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, ClipboardList, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ClipboardList,
+  Plus,
+  Trash2,
+  UsersRound,
+  ListChecks,
+  Paperclip,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { AdminHeader, ListToolbar, PagedBody, QueryBlock } from '../../components/ListParts';
@@ -74,10 +84,7 @@ export function FormsPage() {
         description="Collect information and documents from students and parents, follow who has submitted, and review what they sent."
         actions={
           canManage ? (
-            <Link
-              to="/forms/new"
-              className="inline-flex items-center gap-2 rounded-control bg-primary px-3 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover"
-            >
+            <Link to="/forms/new" className={buttonStyles()}>
               <Plus className="size-4" aria-hidden />
               Create form
             </Link>
@@ -135,7 +142,7 @@ export function FormsPage() {
                     <Td>
                       <Link
                         to={`/forms/${form.id}`}
-                        className="font-medium text-brand-700 hover:underline"
+                        className="font-medium text-ink hover:text-brand-700 hover:underline"
                       >
                         {form.title}
                       </Link>
@@ -233,13 +240,24 @@ export function FormEditorPage() {
   });
   if (formId && !form.data) {
     return (
-      <QueryBlock query={form} label="form">
+      <QueryBlock
+        query={form}
+        label="form"
+        page={{ title: 'Edit form', crumbs: [{ label: 'Forms', to: '/forms' }] }}
+      >
         {() => null}
       </QueryBlock>
     );
   }
   return (
-    <QueryBlock query={options} label="form choices">
+    <QueryBlock
+      query={options}
+      label="form choices"
+      page={{
+        title: formId ? 'Edit form' : 'Create form',
+        crumbs: [{ label: 'Forms', to: '/forms' }],
+      }}
+    >
       {(opts) => <FormEditor key={formId ?? 'new'} options={opts} form={form.data} />}
     </QueryBlock>
   );
@@ -317,7 +335,7 @@ function FormEditor({ options, form }: { options: FormOptions; form?: FormDetail
           </Alert>
         ) : null}
         <Card>
-          <CardHeader title="About the form" />
+          <CardHeader icon={ClipboardList} title="About the form" />
           <CardBody className="flex flex-col gap-4">
             <TextField
               label="Title"
@@ -386,6 +404,8 @@ function FormEditor({ options, form }: { options: FormOptions; form?: FormDetail
 
         <Card>
           <CardHeader
+            icon={UsersRound}
+            tone="info"
             title="Students"
             description={
               targetsLocked
@@ -447,6 +467,8 @@ function QuestionsCard({
   return (
     <Card>
       <CardHeader
+        icon={ListChecks}
+        tone="accent"
         title="Questions"
         description="Up to 30. A required tick box must be ticked (use it for declarations and consent)."
         actions={
@@ -565,6 +587,8 @@ function DocumentsCard({
   return (
     <Card>
       <CardHeader
+        icon={Paperclip}
+        tone="success"
         title="Documents to attach"
         description="Each is one PDF, JPG or PNG file, up to the college's upload limit. Up to 10."
         actions={

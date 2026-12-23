@@ -8,6 +8,7 @@ import {
   EmptyState,
   SelectField,
   StatCard,
+  StatGrid,
   Table,
   Td,
   TextField,
@@ -18,7 +19,7 @@ import {
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Clock, FileDown, Undo2, Wallet } from 'lucide-react';
 import { Link } from 'react-router';
-import { AdminHeader, ListToolbar, PagedBody } from '../../components/ListParts';
+import { AdminHeader, ListToolbar, PagedBody, PersonCell } from '../../components/ListParts';
 import { PAGE_SIZE, problemText, useListState } from '../../lib/admin';
 import { saveFile } from '../../lib/attendance';
 import { METHOD_LABEL, PAYMENT_METHODS, feeKeys, paymentState, rupees } from '../../lib/fees';
@@ -68,7 +69,7 @@ export function PaymentsPage() {
         description="Every payment recorded at the college office, newest first. Open a fee to record, clear or reverse a payment."
       />
       {summary ? (
-        <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        <StatGrid columns={3} className="mb-6">
           <StatCard
             label="Received"
             value={rupees(summary.collected)}
@@ -92,7 +93,7 @@ export function PaymentsPage() {
             hint={`${summary.bounced_count} bounced · ${summary.reversed_count} reversed`}
             icon={Undo2}
           />
-        </div>
+        </StatGrid>
       ) : null}
       <Card>
         <ListToolbar
@@ -168,14 +169,13 @@ export function PaymentsPage() {
                       <Td>
                         <Link
                           to={`/fees/${p.student_fee_id}`}
-                          className="font-medium text-brand-700 hover:underline"
+                          className="font-medium text-ink hover:text-brand-700 hover:underline"
                         >
                           {p.receipt_no}
                         </Link>
                       </Td>
                       <Td>
-                        {p.full_name}
-                        <span className="block text-xs text-ink-muted">{p.enrollment_no}</span>
+                        <PersonCell name={p.full_name} detail={p.enrollment_no} />
                       </Td>
                       <Td>{p.fee_name}</Td>
                       <Td>

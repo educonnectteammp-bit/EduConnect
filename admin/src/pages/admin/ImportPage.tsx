@@ -9,14 +9,26 @@ import {
   CardHeader,
   CheckboxField,
   StatCard,
+  StatGrid,
   Table,
   Td,
   Th,
   Tr,
   useToast,
+  IconTile,
+  RadioGroup,
 } from '@educonnect/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Download, FileSpreadsheet, FileWarning, Upload } from 'lucide-react';
+import {
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  FileWarning,
+  Upload,
+  FileUp,
+  ListChecks,
+  Database,
+} from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { AdminHeader } from '../../components/ListParts';
@@ -127,19 +139,20 @@ export function ImportPage() {
 
       <Card>
         <CardHeader
+          icon={FileUp}
           title="1. Choose a file"
           description="CSV (UTF-8) or Excel .xlsx, up to 2 MB and 2,000 rows."
         />
         <CardBody>
           <div
-            className="flex flex-col items-center gap-3 rounded-card border-2 border-dashed border-line-strong px-4 py-8 text-center"
+            className="flex flex-col items-center gap-3 rounded-card border-2 border-dashed border-brand-300 bg-brand-50/40 px-4 py-10 text-center"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
               choose(e.dataTransfer.files[0] ?? null);
             }}
           >
-            <FileSpreadsheet className="size-8 text-ink-faint" aria-hidden />
+            <IconTile icon={FileSpreadsheet} size="lg" />
             <p className="text-sm text-ink-muted">
               {file ? (
                 <>
@@ -190,7 +203,7 @@ export function ImportPage() {
 
       {report ? (
         <>
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <StatGrid columns={3} className="mt-6">
             <StatCard label="Rows in file" value={report.total_rows} icon={FileSpreadsheet} />
             <StatCard
               label="Ready to import"
@@ -204,10 +217,12 @@ export function ImportPage() {
               icon={FileWarning}
               tone={report.error_rows ? 'danger' : 'neutral'}
             />
-          </div>
+          </StatGrid>
 
           <Card className="mt-6">
             <CardHeader
+              icon={ListChecks}
+              tone="info"
               title="2. Check the report"
               description={`${report.file_name} — nothing has been saved yet.`}
             />
@@ -322,47 +337,26 @@ export function ImportPage() {
           </Card>
 
           <Card className="mt-6">
-            <CardHeader title="3. Import" />
+            <CardHeader icon={Database} tone="accent" title="3. Import" />
             <CardBody className="flex flex-col gap-4">
-              <fieldset className="flex flex-col gap-3">
-                <legend className="mb-1 text-sm font-medium text-ink">
-                  When some rows have errors
-                </legend>
-                <label className="flex items-start gap-3 text-sm">
-                  <input
-                    type="radio"
-                    name="mode"
-                    className="mt-1 size-4 accent-primary"
-                    checked={mode === 'all_or_nothing'}
-                    onChange={() => setMode('all_or_nothing')}
-                  />
-                  <span>
-                    <span className="font-medium text-ink">
-                      Import nothing until every row is correct
-                    </span>
-                    <span className="block text-ink-muted">
-                      Recommended. Fix the file and upload it again.
-                    </span>
-                  </span>
-                </label>
-                <label className="flex items-start gap-3 text-sm">
-                  <input
-                    type="radio"
-                    name="mode"
-                    className="mt-1 size-4 accent-primary"
-                    checked={mode === 'valid_only'}
-                    onChange={() => setMode('valid_only')}
-                  />
-                  <span>
-                    <span className="font-medium text-ink">
-                      Import the correct rows and skip the others
-                    </span>
-                    <span className="block text-ink-muted">
-                      Skipped rows are listed afterwards.
-                    </span>
-                  </span>
-                </label>
-              </fieldset>
+              <RadioGroup
+                legend="When some rows have errors"
+                stacked
+                options={[
+                  {
+                    value: 'all_or_nothing',
+                    label: 'Import nothing until every row is correct',
+                    hint: 'Recommended. Fix the file and upload it again.',
+                  },
+                  {
+                    value: 'valid_only',
+                    label: 'Import the correct rows and skip the others',
+                    hint: 'Skipped rows are listed afterwards.',
+                  },
+                ]}
+                value={mode}
+                onChange={(choice) => setMode(choice)}
+              />
               {commit.isError ? (
                 <Alert tone="danger" title="Nothing was imported">
                   {problemText(commit.error)}
@@ -401,6 +395,8 @@ function ImportSummary({ result, onAnother }: { result: ImportResult; onAnother(
   return (
     <Card className="mt-6">
       <CardHeader
+        icon={CheckCircle2}
+        tone="success"
         title="Import finished"
         description={result.file_name}
         actions={

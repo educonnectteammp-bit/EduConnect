@@ -26,11 +26,11 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
           type={visible ? 'text' : 'password'}
           value={value}
           labelAction={
-            <span className="flex items-baseline gap-3">
+            <span className="flex items-baseline gap-3 max-[22rem]:gap-2">
               {labelAction}
               <button
                 type="button"
-                className="text-sm font-medium text-brand-700 hover:underline"
+                className="-my-1.5 rounded-sm py-1.5 text-sm font-medium text-brand-700 hover:underline max-[22rem]:text-xs pointer-coarse:-mt-3.5 pointer-coarse:min-w-11 pointer-coarse:pt-3.5 pointer-coarse:text-right"
                 aria-pressed={visible}
                 onClick={() => setVisible((v) => !v)}
               >

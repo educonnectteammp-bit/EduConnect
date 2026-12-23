@@ -13,7 +13,7 @@ import {
 import {
   Alert,
   Badge,
-  Breadcrumbs,
+  BarList,
   Button,
   Card,
   CardBody,
@@ -21,9 +21,11 @@ import {
   ContentSkeleton,
   cx,
   EmptyState,
-  PageHeader,
+  FilterBar,
+  PanelEmpty,
   SelectField,
   StatCard,
+  StatGrid,
   Table,
   Td,
   Th,
@@ -32,17 +34,27 @@ import {
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   Award,
+  BookOpen,
   CalendarClock,
-  ChevronRight,
+  CircleCheck,
+  CircleX,
   FileDown,
   FileSpreadsheet,
-  Printer,
+  ListChecks,
+  Medal,
   NotebookPen,
+  Percent,
+  Printer,
+  Sigma,
   TrendingUp,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
+import { Link, Navigate, useParams, useNavigate } from 'react-router';
+import { LoadError, PortalHeader, AddChildLink } from '../components/PortalHeader';
+import { StudentLinkCard } from '../components/StudentLinkCard';
 import { api } from '../lib/api';
+import { StudentSwitcher } from '../components/StudentSwitcher';
+import { useLinkedStudents } from '../lib/students';
 
 const resultsKey = ['results', 'portal'] as const;
 
@@ -50,28 +62,12 @@ const resultsKey = ['results', 'portal'] as const;
 const retry = (count: number, error: unknown) =>
   !(error instanceof ApiClientError && [403, 404].includes(error.status)) && count < 2;
 
-function Loading({ label }: { label: string }) {
-  return <ContentSkeleton label={label} />;
-}
-
-function LoadError({ error, refetch, title }: { error: unknown; refetch(): void; title: string }) {
-  return (
-    <Alert
-      tone="danger"
-      title={title}
-      action={
-        <Button variant="secondary" size="sm" onClick={refetch}>
-          Try again
-        </Button>
-      }
-    >
-      {errorMessage(error)}
-    </Alert>
-  );
-}
-
 function ResultBadge({ result }: { result: PublishedResultBrief['result'] }) {
-  return <Badge tone={RESULT_TONE[result]}>{RESULT_LABEL[result]}</Badge>;
+  return (
+    <Badge tone={RESULT_TONE[result]} dot>
+      {RESULT_LABEL[result]}
+    </Badge>
+  );
 }
 
 /** Published results for every student the signed-in parent or student may see. */
@@ -82,19 +78,17 @@ export function ResultsPage() {
     queryFn: ({ signal }) => api.exams.portal.overview(signal),
   });
   const header = (
-    <>
-      <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Results' }]} />
-      <PageHeader
-        title="Results"
-        description="Examination timetables, published results with subject-wise marks, and academic progress."
-      />
-    </>
+    <PortalHeader
+      crumbs={[{ label: 'Results' }]}
+      title="Results"
+      description="Examination timetables, published results with subject-wise marks, and academic progress."
+    />
   );
   if (overview.isPending) {
     return (
       <>
         {header}
-        <Loading label="Loading results" />
+        <ContentSkeleton label="Loading results" />
       </>
     );
   }
@@ -105,7 +99,7 @@ export function ResultsPage() {
         <LoadError
           title="We couldn't load the results"
           error={overview.error}
-          refetch={() => void overview.refetch()}
+          retry={() => void overview.refetch()}
         />
       </>
     );
@@ -126,43 +120,33 @@ export function ResultsPage() {
                 ? 'Your account is not linked to a student record yet. Contact the college office.'
                 : 'Students linked to your account appear here once the college office links them.'
             }
+            action={user?.role === 'PARENT' ? <AddChildLink /> : undefined}
           />
         </Card>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2">
           {students.map((s) => (
             <li key={s.student_id}>
-              <Link
+              <StudentLinkCard
                 to={`/results/${s.student_id}`}
-                className="group block rounded-card focus-visible:outline-offset-4"
+                name={s.full_name}
+                enrollmentNo={s.enrollment_no}
               >
-                <Card className="h-full transition-colors group-hover:border-brand-200">
-                  <CardBody className="flex items-center gap-4">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-ink">{s.full_name}</p>
-                      <p className="text-xs text-ink-muted">Enrollment no. {s.enrollment_no}</p>
-                      {s.latest ? (
-                        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink">
-                          {s.latest.examination_name}: {formatMarks(s.latest.percentage)}%
-                          <ResultBadge result={s.latest.result} />
-                        </p>
-                      ) : (
-                        <p className="mt-2 text-sm text-ink-muted">No results published yet</p>
-                      )}
-                      {s.upcoming_count > 0 ? (
-                        <p className="text-xs text-ink-muted">
-                          {s.upcoming_count} upcoming examination
-                          {s.upcoming_count === 1 ? '' : 's'}
-                        </p>
-                      ) : null}
-                    </div>
-                    <ChevronRight
-                      className="size-5 text-ink-faint group-hover:text-brand-700"
-                      aria-hidden
-                    />
-                  </CardBody>
-                </Card>
-              </Link>
+                {s.latest ? (
+                  <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink">
+                    {s.latest.examination_name}: {formatMarks(s.latest.percentage)}%
+                    <ResultBadge result={s.latest.result} />
+                  </p>
+                ) : (
+                  <p className="mt-2 text-sm text-ink-muted">No results published yet</p>
+                )}
+                {s.upcoming_count > 0 ? (
+                  <p className="mt-1 text-xs text-ink-muted">
+                    {s.upcoming_count} upcoming examination
+                    {s.upcoming_count === 1 ? '' : 's'}
+                  </p>
+                ) : null}
+              </StudentLinkCard>
             </li>
           ))}
         </ul>
@@ -174,6 +158,8 @@ export function ResultsPage() {
 /** One student: upcoming timetables, every published result and the progress report. */
 export function StudentResultsPage() {
   const { studentId = '' } = useParams();
+  const navigate = useNavigate();
+  const linked = useLinkedStudents();
   const t = STRINGS.results;
   const [year, setYear] = useState('');
   const [semester, setSemester] = useState('');
@@ -195,14 +181,8 @@ export function StudentResultsPage() {
   const name = view.data?.student.full_name;
   return (
     <>
-      <Breadcrumbs
-        items={[
-          { label: 'Home', to: '/' },
-          { label: 'Results', to: '/results' },
-          { label: name ?? 'Student' },
-        ]}
-      />
-      <PageHeader
+      <PortalHeader
+        crumbs={[{ label: 'Results', to: '/results' }, { label: name ?? 'Student' }]}
         title={name ? `Results · ${name}` : 'Results'}
         description={
           view.data
@@ -210,32 +190,54 @@ export function StudentResultsPage() {
             : undefined
         }
       />
+      <StudentSwitcher
+        students={linked.data ?? []}
+        selected={studentId}
+        onSelect={(id) => {
+          setYear('');
+          setSemester('');
+          setExam('');
+          void navigate(`/results/${id}`);
+        }}
+      />
       {view.isPending ? (
-        <Loading label="Loading results" />
+        <ContentSkeleton label="Loading results" />
       ) : view.isError ? (
         <LoadError
           title="We couldn't load the results"
           error={view.error}
-          refetch={() => void view.refetch()}
+          retry={() => void view.refetch()}
         />
       ) : (
-        <div className="grid gap-6">
+        <div className="space-y-6">
+          <ProgressFigures studentId={studentId} latest={all[0]} />
           {view.data.upcoming.length > 0 ? (
             <Card>
               <CardHeader
                 title="Upcoming examinations"
                 description="The timetable set by the college. Marks appear only after the results are published."
+                icon={CalendarClock}
+                tone="accent"
               />
-              <div className="grid gap-4 p-4 pt-0">
+              <div className="space-y-4">
                 {view.data.upcoming.map((exam) => (
                   <section key={exam.id} aria-label={exam.name}>
-                    <h3 className="text-sm font-semibold text-ink">
-                      {exam.name}{' '}
-                      <span className="font-normal text-ink-muted">· {exam.exam_type_name}</span>
-                    </h3>
-                    {exam.description ? (
-                      <p className="mb-2 text-sm text-ink-muted">{exam.description}</p>
-                    ) : null}
+                    <div className="px-5 pt-1 pb-3">
+                      <h3 className="text-base font-semibold text-ink">{exam.name}</h3>
+                      <p className="mt-0.5 text-sm text-ink-muted">
+                        {exam.exam_type_name}
+                        {exam.starts_on
+                          ? ` · ${formatDate(exam.starts_on)}${
+                              exam.ends_on && exam.ends_on !== exam.starts_on
+                                ? ` to ${formatDate(exam.ends_on)}`
+                                : ''
+                            }`
+                          : ''}
+                      </p>
+                      {exam.description ? (
+                        <p className="mt-1 text-sm text-ink-muted">{exam.description}</p>
+                      ) : null}
+                    </div>
                     <Table caption={`Timetable for ${exam.name}`}>
                       <thead>
                         <tr>
@@ -252,7 +254,7 @@ export function StudentResultsPage() {
                             <Td>{p.exam_date ? formatDate(p.exam_date) : 'To be announced'}</Td>
                             <Td>{timeRange(p.start_time, p.end_time) || '–'}</Td>
                             <Td>
-                              {p.subject_code} · {p.subject_name}
+                              <Subject code={p.subject_code} name={p.subject_name} />
                             </Td>
                             <Td className="text-right tabular-nums">{formatMarks(p.max_marks)}</Td>
                             <Td>{p.venue ?? '–'}</Td>
@@ -266,9 +268,9 @@ export function StudentResultsPage() {
             </Card>
           ) : null}
           <Card>
-            <CardHeader title="Published results" />
+            <CardHeader title="Published results" icon={ListChecks} />
             {all.length > 1 ? (
-              <CardBody className="grid gap-3 sm:grid-cols-3">
+              <FilterBar>
                 <SelectField
                   label={t.academicYear}
                   value={year}
@@ -289,6 +291,7 @@ export function StudentResultsPage() {
                 />
                 <SelectField
                   label={t.examination}
+                  className="max-sm:col-span-full sm:max-w-72"
                   value={exam}
                   onChange={(e) => setExam(e.target.value)}
                   options={[
@@ -296,7 +299,7 @@ export function StudentResultsPage() {
                     ...all.map((x) => ({ value: x.examination_id, label: x.examination_name })),
                   ]}
                 />
-              </CardBody>
+              </FilterBar>
             ) : null}
             {all.length === 0 ? (
               <EmptyState
@@ -343,11 +346,7 @@ export function StudentResultsPage() {
                 </tbody>
               </Table>
             )}
-            {all.length > 0 && shown.length === 0 ? (
-              <CardBody>
-                <p className="text-sm text-ink-muted">{t.noMatch}</p>
-              </CardBody>
-            ) : null}
+            {all.length > 0 && shown.length === 0 ? <PanelEmpty>{t.noMatch}</PanelEmpty> : null}
           </Card>
           <ProgressSection studentId={studentId} />
         </div>
@@ -356,12 +355,66 @@ export function StudentResultsPage() {
   );
 }
 
-function ProgressSection({ studentId }: { studentId: string }) {
-  const progress = useQuery({
+function Subject({ code, name }: { code: string; name: string }) {
+  return (
+    <>
+      <span className="font-medium">{code}</span> <span className="text-ink-muted">{name}</span>
+    </>
+  );
+}
+
+function useProgress(studentId: string) {
+  return useQuery({
     queryKey: [...resultsKey, studentId, 'progress'],
     queryFn: ({ signal }) => api.exams.portal.progress(studentId, signal),
     retry,
   });
+}
+
+/** The latest result and the progress so far, at the top of the page. */
+function ProgressFigures({
+  studentId,
+  latest,
+}: {
+  studentId: string;
+  latest?: PublishedResultBrief;
+}) {
+  const p = useProgress(studentId).data;
+  if (!latest || !p || p.examinations.length === 0) return null;
+  return (
+    <StatGrid>
+      <StatCard
+        label="Latest result"
+        value={`${formatMarks(latest.percentage)}%`}
+        hint={`${latest.examination_name}${latest.grade ? ` · ${latest.grade}` : ''}`}
+        icon={Award}
+        tone="brand"
+        to={`/results/${studentId}/${latest.examination_id}`}
+      />
+      <StatCard
+        label="Average percentage"
+        value={p.average_percentage === null ? '–' : `${formatMarks(p.average_percentage)}%`}
+        icon={TrendingUp}
+        tone="accent"
+      />
+      <StatCard
+        label="Examinations passed"
+        value={p.passed_count}
+        icon={CircleCheck}
+        tone="success"
+      />
+      <StatCard
+        label="Examinations failed"
+        value={p.failed_count}
+        icon={CircleX}
+        tone={p.failed_count ? 'danger' : 'info'}
+      />
+    </StatGrid>
+  );
+}
+
+function ProgressSection({ studentId }: { studentId: string }) {
+  const progress = useProgress(studentId);
   const [exportError, setExportError] = useState<string | null>(null);
   const download = useMutation({
     mutationFn: (format: 'csv' | 'pdf') => api.exams.portal.progressFile(studentId, format),
@@ -370,13 +423,13 @@ function ProgressSection({ studentId }: { studentId: string }) {
       saveFile(blob, fileName ?? `progress-report.${format}`),
     onError: (error) => setExportError(errorMessage(error)),
   });
-  if (progress.isPending) return <Loading label="Loading progress" />;
+  if (progress.isPending) return <ContentSkeleton label="Loading progress" />;
   if (progress.isError) {
     return (
       <LoadError
         title="We couldn't load the progress report"
         error={progress.error}
-        refetch={() => void progress.refetch()}
+        retry={() => void progress.refetch()}
       />
     );
   }
@@ -389,8 +442,10 @@ function ProgressSection({ studentId }: { studentId: string }) {
       <CardHeader
         title="Academic progress"
         description="Published results of the examinations the college counts towards progress."
+        icon={TrendingUp}
+        tone="success"
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
               size="sm"
@@ -414,77 +469,76 @@ function ProgressSection({ studentId }: { studentId: string }) {
           </div>
         }
       />
-      <CardBody className="grid gap-4">
+      <CardBody className="space-y-4">
         {exportError ? (
           <Alert tone="danger" title="The report could not be downloaded">
             {exportError}
           </Alert>
         ) : null}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <StatCard
-            label="Average percentage"
-            value={p.average_percentage === null ? '–' : `${formatMarks(p.average_percentage)}%`}
-            icon={TrendingUp}
+        <section aria-label="Percentage by examination" className="max-w-3xl">
+          <h3 className="text-sm font-medium text-ink-muted">Percentage by examination</h3>
+          <BarList
+            name="Percentage by examination"
+            note="Oldest first"
+            max={100}
+            labelHeader="Examination"
+            valueHeader="Percentage"
+            empty={{ title: 'No results yet', description: '' }}
+            data={exams.map((e) => ({
+              key: e.examination_id,
+              label: e.examination_name,
+              value: e.percentage,
+              display: `${formatMarks(e.percentage)}% · ${RESULT_LABEL[e.result]}`,
+            }))}
           />
-          <StatCard
-            label="Examinations passed"
-            value={p.passed_count}
-            icon={Award}
-            tone="success"
-          />
-          <StatCard
-            label="Examinations failed"
-            value={p.failed_count}
-            icon={CalendarClock}
-            tone={p.failed_count ? 'danger' : 'neutral'}
-          />
-        </div>
-        <Table caption="Subject-wise progress">
-          <thead>
-            <tr>
-              <Th>Subject</Th>
-              {exams.map((e) => (
-                <Th key={e.examination_id} className="text-right">
-                  {e.examination_name}
-                </Th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {p.subjects.map((s) => (
-              <Tr key={s.subject_code}>
-                <Td>
-                  {s.subject_code} · {s.subject_name}
-                </Td>
-                {exams.map((e) => {
-                  const point = s.points.find((x) => x.examination_id === e.examination_id);
-                  return (
-                    <Td
-                      key={e.examination_id}
-                      className={cx(
-                        'text-right tabular-nums',
-                        point && !point.passed && 'text-danger-700',
-                      )}
-                    >
-                      {point
-                        ? `${formatMarks(point.total)} / ${formatMarks(point.max_marks)}${point.passed ? '' : ' (fail)'}`
-                        : '–'}
-                    </Td>
-                  );
-                })}
-              </Tr>
-            ))}
-            <Tr>
-              <Td className="font-medium">Overall</Td>
-              {exams.map((e) => (
-                <Td key={e.examination_id} className="text-right font-medium tabular-nums">
-                  {formatMarks(e.percentage)}% {e.grade ? `· ${e.grade}` : ''}
-                </Td>
-              ))}
-            </Tr>
-          </tbody>
-        </Table>
+        </section>
       </CardBody>
+      <h3 className="px-5 pt-2 pb-3 text-sm font-medium text-ink-muted">Marks by subject</h3>
+      <Table caption="Subject-wise progress">
+        <thead>
+          <tr>
+            <Th>Subject</Th>
+            {exams.map((e) => (
+              <Th key={e.examination_id} className="text-right">
+                {e.examination_name}
+              </Th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {p.subjects.map((s) => (
+            <Tr key={s.subject_code}>
+              <Td>
+                <Subject code={s.subject_code} name={s.subject_name} />
+              </Td>
+              {exams.map((e) => {
+                const point = s.points.find((x) => x.examination_id === e.examination_id);
+                return (
+                  <Td
+                    key={e.examination_id}
+                    className={cx(
+                      'text-right tabular-nums',
+                      point && !point.passed && 'text-danger',
+                    )}
+                  >
+                    {point
+                      ? `${formatMarks(point.total)} / ${formatMarks(point.max_marks)}${point.passed ? '' : ' (fail)'}`
+                      : '–'}
+                  </Td>
+                );
+              })}
+            </Tr>
+          ))}
+          <Tr>
+            <Td className="font-medium">Overall</Td>
+            {exams.map((e) => (
+              <Td key={e.examination_id} className="text-right font-medium tabular-nums">
+                {formatMarks(e.percentage)}% {e.grade ? `· ${e.grade}` : ''}
+              </Td>
+            ))}
+          </Tr>
+        </tbody>
+      </Table>
     </Card>
   );
 }
@@ -500,15 +554,13 @@ export function ExamResultPage() {
   const r = result.data;
   return (
     <>
-      <Breadcrumbs
-        items={[
-          { label: 'Home', to: '/' },
+      <PortalHeader
+        crumbs={[
           { label: 'Results', to: '/results' },
           { label: r?.student.full_name ?? 'Student', to: `/results/${studentId}` },
           { label: r?.examination_name ?? 'Result' },
         ]}
-      />
-      <PageHeader
+        hero
         title={r ? `${r.examination_name} · ${r.student.full_name}` : 'Result'}
         description={
           r
@@ -534,7 +586,7 @@ export function ExamResultPage() {
         </p>
       ) : null}
       {result.isPending ? (
-        <Loading label="Loading result" />
+        <ContentSkeleton label="Loading result" />
       ) : result.isError ? (
         result.error instanceof ApiClientError && result.error.status === 404 ? (
           <Card>
@@ -548,24 +600,31 @@ export function ExamResultPage() {
           <LoadError
             title="We couldn't load the result"
             error={result.error}
-            refetch={() => void result.refetch()}
+            retry={() => void result.refetch()}
           />
         )
       ) : r ? (
-        <div className="grid gap-6">
+        <div className="space-y-6">
           {r.revised ? (
             <Alert tone="info" title="Revised result">
               The college corrected this result on {formatDateTime(r.published_at)}. The marks below
               are the current ones.
             </Alert>
           ) : null}
-          <div className="grid gap-4 sm:grid-cols-4">
+          <StatGrid>
             <StatCard
               label="Total"
               value={`${formatMarks(r.detail.total_obtained)} / ${formatMarks(r.detail.total_max)}`}
+              icon={Sigma}
+              tone="brand"
             />
-            <StatCard label="Percentage" value={`${formatMarks(r.detail.percentage)}%`} />
-            <StatCard label="Grade" value={r.detail.grade ?? '–'} />
+            <StatCard
+              label="Percentage"
+              value={`${formatMarks(r.detail.percentage)}%`}
+              icon={Percent}
+              tone="accent"
+            />
+            <StatCard label="Grade" value={r.detail.grade ?? '–'} icon={Medal} tone="info" />
             <StatCard
               label="Result"
               value={RESULT_LABEL[r.detail.result]}
@@ -573,11 +632,12 @@ export function ExamResultPage() {
               icon={Award}
               hint={`${r.detail.subjects_passed} of ${r.detail.subjects.length} subjects passed`}
             />
-          </div>
+          </StatGrid>
           <Card>
             <CardHeader
               title="Subject-wise marks"
               description={`Graded with ${r.detail.examination.grading_scheme_name}. AB means absent. A subject is passed only when every part is passed.`}
+              icon={BookOpen}
             />
             <Table caption="Subject-wise marks">
               <thead>
@@ -601,12 +661,12 @@ export function ExamResultPage() {
                   return (
                     <Tr key={s.examination_subject_id}>
                       <Td>
-                        {s.subject_code} · {s.subject_name}
+                        <Subject code={s.subject_code} name={s.subject_name} />
                       </Td>
                       <Td
                         className={cx(
                           'text-right tabular-nums',
-                          s.failed_parts.includes('internal') && 'text-danger-700',
+                          s.failed_parts.includes('internal') && 'text-danger',
                         )}
                       >
                         {part('internal')}
@@ -614,13 +674,29 @@ export function ExamResultPage() {
                       <Td
                         className={cx(
                           'text-right tabular-nums',
-                          s.failed_parts.includes('external') && 'text-danger-700',
+                          s.failed_parts.includes('external') && 'text-danger',
                         )}
                       >
                         {part('external')}
                       </Td>
                       <Td className="text-right tabular-nums">
-                        {formatMarks(s.total)} / {formatMarks(s.max_marks)}
+                        <span className="font-medium">
+                          {formatMarks(s.total)} / {formatMarks(s.max_marks)}
+                        </span>
+                        <span
+                          aria-hidden
+                          className="no-print mt-1.5 block h-1.5 w-24 rounded-full bg-subtle @min-[36rem]/table:ml-auto"
+                        >
+                          <span
+                            className={cx(
+                              'block h-full rounded-full',
+                              s.passed ? 'bg-success' : 'bg-danger',
+                            )}
+                            style={{
+                              width: `${Math.min(100, ((s.total ?? 0) / s.max_marks) * 100)}%`,
+                            }}
+                          />
+                        </span>
                       </Td>
                       <Td>{s.grade ?? '–'}</Td>
                       <Td>

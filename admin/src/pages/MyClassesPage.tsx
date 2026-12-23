@@ -2,18 +2,21 @@ import type { TeacherAssignment } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import { divisionLabel, errorMessage } from '@educonnect/screens';
 import {
-  Alert,
   Badge,
-  Button,
   Card,
   CardHeader,
   ContentSkeleton,
   EmptyState,
-  PageHeader,
+  PanelEmpty,
+  PanelList,
+  PanelRow,
+  buttonStyles,
+  ErrorState,
 } from '@educonnect/ui';
 import { useQuery } from '@tanstack/react-query';
-import { GraduationCap } from 'lucide-react';
+import { BookOpen, ChevronRight, ClipboardCheck, GraduationCap, School, Users } from 'lucide-react';
 import { Link } from 'react-router';
+import { AdminHeader } from '../components/ListParts';
 
 const assignmentsQueryKey = ['teacher', 'assignments'] as const;
 
@@ -28,7 +31,8 @@ function useAssignments() {
 interface DivisionGroup {
   divisionId: string;
   title: string;
-  subtitle: string;
+  course: string;
+  academicYear: string;
   studentCount: number;
   roles: TeacherAssignment[];
 }
@@ -39,7 +43,8 @@ function groupByDivision(assignments: TeacherAssignment[]): DivisionGroup[] {
     const group = groups.get(a.division_id) ?? {
       divisionId: a.division_id,
       title: divisionLabel(a.division_name),
-      subtitle: `${a.course_name} · Semester ${a.semester_number} · ${a.academic_year}`,
+      course: `${a.course_name} · Semester ${a.semester_number}`,
+      academicYear: a.academic_year,
       studentCount: a.student_count,
       roles: [],
     };
@@ -49,42 +54,69 @@ function groupByDivision(assignments: TeacherAssignment[]): DivisionGroup[] {
   return [...groups.values()];
 }
 
-function AssignmentList({ assignments }: { assignments: TeacherAssignment[] }) {
-  const groups = groupByDivision(assignments);
+/** One card per division: the subjects taught there, and its students. */
+function DivisionCard({ group }: { group: DivisionGroup }) {
+  const { can } = useAuth();
+  const subjects = group.roles.filter((r) => r.assignment_type === 'subject');
+  const students = `${group.studentCount} student${group.studentCount === 1 ? '' : 's'}`;
   return (
-    <ul className="divide-y divide-line">
-      {groups.map((group) => (
-        <li
-          key={group.divisionId}
-          className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4"
-        >
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-ink">{group.title}</p>
-            <p className="text-xs text-ink-muted">{group.subtitle}</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {group.roles.map((role) =>
-                role.assignment_type === 'class_teacher' ? (
-                  <Badge key={role.id} tone="info">
-                    Class teacher
-                  </Badge>
-                ) : (
-                  <Badge key={role.id}>
-                    {role.subject_code} · {role.subject_name}
-                  </Badge>
-                ),
-              )}
-            </div>
-          </div>
-          <Link
-            to={`/classes/${group.divisionId}`}
-            className="text-sm font-medium text-brand-700 hover:underline"
-            aria-label={`View students of ${group.title}`}
-          >
-            {group.studentCount} student{group.studentCount === 1 ? '' : 's'} →
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <Card className="flex h-full flex-col">
+      <CardHeader
+        icon={School}
+        tone="brand"
+        title={group.title}
+        description={
+          <>
+            {group.course} · <span className="whitespace-nowrap">{group.academicYear}</span>
+          </>
+        }
+        actions={
+          subjects.length < group.roles.length ? (
+            <Badge tone="info" dot>
+              Class teacher
+            </Badge>
+          ) : undefined
+        }
+      />
+      {subjects.length ? (
+        <PanelList>
+          {subjects.map((role) => (
+            <PanelRow
+              key={role.id}
+              icon={BookOpen}
+              tone="accent"
+              title={`${role.subject_code} · ${role.subject_name}`}
+              trailing={
+                can('attendance.mark') ? (
+                  <Link
+                    to={`/attendance?division=${role.division_id}&subject=${role.subject_id}`}
+                    className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                  >
+                    <ClipboardCheck className="size-4" aria-hidden />
+                    Take attendance
+                    <span className="sr-only">
+                      {' '}
+                      for {role.subject_code}, {group.title}
+                    </span>
+                  </Link>
+                ) : undefined
+              }
+            />
+          ))}
+        </PanelList>
+      ) : (
+        <PanelEmpty>You are the class teacher and teach no subject here.</PanelEmpty>
+      )}
+      <Link
+        to={`/classes/${group.divisionId}`}
+        aria-label={`View students of ${group.title}`}
+        className="mt-auto flex min-h-12 items-center gap-2 rounded-b-card border-t border-line/70 px-5 py-3 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-50/60"
+      >
+        <Users className="size-4" aria-hidden />
+        <span className="flex-1">{students}</span>
+        <ChevronRight className="size-4" aria-hidden />
+      </Link>
+    </Card>
   );
 }
 
@@ -95,60 +127,44 @@ function AssignmentsBody() {
   }
   if (assignments.isError) {
     return (
-      <div className="p-5">
-        <Alert
-          tone="danger"
-          title="Your classes could not be loaded"
-          action={
-            <Button variant="secondary" size="sm" onClick={() => void assignments.refetch()}>
-              Try again
-            </Button>
-          }
-        >
-          {errorMessage(assignments.error)}
-        </Alert>
-      </div>
+      <ErrorState
+        title="Your classes could not be loaded"
+        message={errorMessage(assignments.error)}
+        onRetry={() => void assignments.refetch()}
+      />
     );
   }
   if (assignments.data.length === 0) {
     return (
-      <EmptyState
-        icon={<GraduationCap className="size-5" aria-hidden />}
-        title="No classes assigned yet"
-        description="Your college administrator assigns divisions and subjects. They will appear here."
-      />
+      <Card>
+        <EmptyState
+          icon={<GraduationCap className="size-5" aria-hidden />}
+          title="No classes assigned yet"
+          description="Your college administrator assigns divisions and subjects. They will appear here."
+        />
+      </Card>
     );
   }
-  return <AssignmentList assignments={assignments.data} />;
-}
-
-/** Compact version for the overview. */
-export function TeacherClassesCard() {
   return (
-    <Card>
-      <CardHeader
-        title="My classes"
-        actions={
-          <Link to="/classes" className="text-sm font-medium text-brand-700 hover:underline">
-            View all
-          </Link>
-        }
-      />
-      <AssignmentsBody />
-    </Card>
+    <ul className="grid gap-4 lg:grid-cols-2">
+      {groupByDivision(assignments.data).map((group) => (
+        <li key={group.divisionId}>
+          <DivisionCard group={group} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
 export function MyClassesPage() {
   return (
     <>
-      <PageHeader
+      <AdminHeader
+        crumbs={[{ label: 'My classes' }]}
         title="My classes"
         description="Divisions where you teach a subject or are the class teacher. You can only see students of these divisions."
       />
-      <Card>
-        <AssignmentsBody />
-      </Card>
+      <AssignmentsBody />
     </>
   );
 }

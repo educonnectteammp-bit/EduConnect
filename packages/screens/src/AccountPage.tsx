@@ -12,11 +12,24 @@ import {
   ConfirmDialog,
   ContentSkeleton,
   DescriptionList,
+  IconTile,
   PageHeader,
   TextField,
+  ThemeChooser,
+  ErrorState,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut, Monitor, Smartphone, Tablet } from 'lucide-react';
+import {
+  LogOut,
+  Monitor,
+  Smartphone,
+  Tablet,
+  UserRound,
+  KeyRound,
+  MonitorSmartphone,
+  Palette,
+  Settings,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { appLabel, describeUserAgent, errorMessage, formatDateTime, roleLabel } from './format';
@@ -33,12 +46,17 @@ export function AccountPage() {
   return (
     <>
       <PageHeader
+        leading={<IconTile icon={Settings} tone="neutral" size="lg" className="max-sm:hidden" />}
         title="Account Settings"
         description="Your profile, email, password and signed-in devices."
       />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Profile" description="Contact the college office to change these." />
+          <CardHeader
+            icon={UserRound}
+            title="Profile"
+            description="Contact the college office to change these."
+          />
           <CardBody className="py-1">
             <DescriptionList
               items={[
@@ -57,11 +75,21 @@ export function AccountPage() {
         </Card>
         <ChangePasswordCard />
       </div>
-      <EmailVerificationCard className="mt-6" />
-      <ChooseClassCard className="mt-6" showEnrolled />
-      {user.role === 'STUDENT' && !user.limited ? <LinkCodeCard className="mt-6" /> : null}
-      {user.role === 'PARENT' ? <LinkChildCard className="mt-6" /> : null}
-      <SessionsCard className="mt-6" />
+      <EmailVerificationCard className="mt-4" />
+      <ChooseClassCard className="mt-4" showEnrolled />
+      {user.role === 'STUDENT' && !user.limited ? <LinkCodeCard className="mt-4" /> : null}
+      {user.role === 'PARENT' ? <LinkChildCard className="mt-4" /> : null}
+      <Card className="mt-4">
+        <CardHeader
+          icon={Palette}
+          title="Appearance"
+          description="Light, dark, or the same as your device. Saved on this device."
+        />
+        <CardBody>
+          <ThemeChooser hideLegend className="max-w-sm" />
+        </CardBody>
+      </Card>
+      <SessionsCard className="mt-4" />
     </>
   );
 }
@@ -123,6 +151,8 @@ function ChangePasswordCard() {
   return (
     <Card>
       <CardHeader
+        icon={KeyRound}
+        tone="accent"
         title="Change password"
         description="Changing it signs you out on every other device."
       />
@@ -217,6 +247,8 @@ function SessionsCard({ className }: { className?: string }) {
   return (
     <Card className={className}>
       <CardHeader
+        icon={MonitorSmartphone}
+        tone="info"
         title="Signed-in devices"
         description="Sign out any device you don't recognise."
         actions={
@@ -248,17 +280,11 @@ function SessionsCard({ className }: { className?: string }) {
         </CardBody>
       ) : sessions.isError ? (
         <CardBody>
-          <Alert
-            tone="danger"
+          <ErrorState
             title="Devices could not be loaded"
-            action={
-              <Button variant="secondary" size="sm" onClick={() => void sessions.refetch()}>
-                Try again
-              </Button>
-            }
-          >
-            {errorMessage(sessions.error)}
-          </Alert>
+            message={errorMessage(sessions.error)}
+            onRetry={() => void sessions.refetch()}
+          />
         </CardBody>
       ) : (
         <ul className="divide-y divide-line">

@@ -23,6 +23,8 @@ import {
   TextAreaField,
   TextField,
   useToast,
+  Avatar,
+  FilterBar,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserPlus } from 'lucide-react';
@@ -59,8 +61,7 @@ export function SignupsPage() {
         title="Sign-up requests"
         description="People who applied for an account, parents who asked to be linked to a student, and students who asked to remove a guardian. Anything listed here waits for your decision."
       />
-      {isAdmin && can('users.manage') ? <SignupSettingsCard /> : null}
-      <div role="tablist" aria-label="Request type" className="mb-4 flex gap-2">
+      <div role="tablist" aria-label="Request type" className="mb-4 flex flex-wrap gap-2">
         {(
           [
             ['accounts', 'Accounts'],
@@ -72,7 +73,7 @@ export function SignupsPage() {
             key={value}
             role="tab"
             aria-selected={tab === value}
-            variant={tab === value ? 'primary' : 'secondary'}
+            variant={tab === value ? 'tonal' : 'secondary'}
             onClick={() => setTab(value)}
           >
             {label}
@@ -86,6 +87,7 @@ export function SignupsPage() {
       ) : (
         <GuardianRemovals />
       )}
+      {isAdmin && can('users.manage') ? <SignupSettingsCard /> : null}
     </>
   );
 }
@@ -118,8 +120,10 @@ function SignupSettingsCard() {
   if (!settings.data) return null;
   const open = settings.data.signup_enabled;
   return (
-    <Card className="mb-6">
+    <Card className="mt-6">
       <CardHeader
+        icon={UserPlus}
+        tone="accent"
         title="New accounts"
         description="When this is on, students, parents and teachers of your college can create an account in the app, the portal and the staff app. They can log in at once; you approve each account here before it sees college data. Email verification is optional and separate."
       />
@@ -181,7 +185,7 @@ function ReminderSettings({
   const changed = HOUR_FIELDS.some(([k]) => draft[k] !== String(settings[k]));
   const bad = HOUR_FIELDS.some(([k]) => !/^[1-9][0-9]*$/.test(draft[k]));
   return (
-    <fieldset className="flex flex-col gap-3 rounded-control border border-line p-4">
+    <fieldset className="flex flex-col gap-3 rounded-tile border border-line bg-subtle/40 p-4">
       <legend className="px-1 text-sm font-medium text-ink">Email verification reminders</legend>
       <CheckboxField
         label="Send automatic reminders to accounts with an unverified email"
@@ -237,7 +241,7 @@ function LinkCodeSetting({
   const value = Number(draft);
   const bad = !/^[0-9]+$/.test(draft) || value < 1 || value > 168;
   return (
-    <fieldset className="flex flex-col gap-3 rounded-control border border-line p-4">
+    <fieldset className="flex flex-col gap-3 rounded-tile border border-line bg-subtle/40 p-4">
       <legend className="px-1 text-sm font-medium text-ink">Parent link codes</legend>
       <TextField
         label="A student's code works for (hours)"
@@ -303,7 +307,7 @@ function AccountRequests() {
   });
   return (
     <Card>
-      <div className="border-b border-line p-4">
+      <FilterBar>
         <StatusFilter
           value={status}
           options={['pending', 'approved', 'needs_info', 'rejected']}
@@ -312,7 +316,7 @@ function AccountRequests() {
             setPage(1);
           }}
         />
-      </div>
+      </FilterBar>
       <PagedBody<SignupRequest>
         query={requests}
         label="sign-up requests"
@@ -449,29 +453,32 @@ function AccountRow({
       : []),
   ];
   return (
-    <li className="flex flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-base font-semibold text-ink">{r.full_name}</h3>
-          <Badge tone="info">{ROLE_LABEL[r.role] ?? r.role}</Badge>
-          {r.status === 'pending' ? (
-            r.email_verified ? (
-              <Badge tone="success">Email verified</Badge>
-            ) : (
-              <Badge tone="warning">Email not verified yet</Badge>
-            )
-          ) : null}
-          {r.status === 'pending' && r.applicant_reply ? (
-            <Badge tone="success">Answered your question</Badge>
-          ) : null}
-          {r.pending_links ? (
-            <Badge tone="neutral">
-              {r.pending_links} link request{r.pending_links === 1 ? '' : 's'}
-            </Badge>
-          ) : null}
+    <li className="flex flex-col gap-4 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
+          <Avatar name={r.full_name} />
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h3 className="text-base font-semibold text-ink">{r.full_name}</h3>
+            <Badge tone="info">{ROLE_LABEL[r.role] ?? r.role}</Badge>
+            {r.status === 'pending' ? (
+              r.email_verified ? (
+                <Badge tone="success">Email verified</Badge>
+              ) : (
+                <Badge tone="warning">Email not verified yet</Badge>
+              )
+            ) : null}
+            {r.status === 'pending' && r.applicant_reply ? (
+              <Badge tone="success">Answered your question</Badge>
+            ) : null}
+            {r.pending_links ? (
+              <Badge tone="neutral">
+                {r.pending_links} link request{r.pending_links === 1 ? '' : 's'}
+              </Badge>
+            ) : null}
+          </div>
         </div>
         {r.status === 'pending' ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-[auto_minmax(0,1fr)] max-[22rem]:grid-cols-1 max-sm:[&>:last-child]:col-span-full">
             <Button variant="secondary" onClick={onReject}>
               Reject
             </Button>
@@ -496,7 +503,7 @@ function AccountRow({
           </Badge>
         )}
       </div>
-      <DescriptionList items={items} />
+      <DescriptionList columns={3} items={items} />
       {r.status === 'pending' && r.role === 'STUDENT' ? <StudentMatchNote request={r} /> : null}
     </li>
   );
@@ -606,7 +613,7 @@ function ApproveModal({ request: r, onClose }: { request: SignupRequest; onClose
                 onChange={(event) => setEnrollmentNo(event.target.value)}
                 error={errors.enrollment_no}
               />
-              <p className="text-muted text-sm">
+              <p className="text-sm text-ink-muted">
                 The record uses the name, email and mobile number from the application. Add the
                 class (semester, division, roll number) afterwards on the Students page.
               </p>
@@ -644,7 +651,7 @@ function ApproveModal({ request: r, onClose }: { request: SignupRequest; onClose
             onChange={(event) => setDesignation(event.target.value)}
             error={errors.designation}
           />
-          <p className="text-muted text-sm">
+          <p className="text-sm text-ink-muted">
             Assign classes and subjects afterwards on the Teaching assignments page.
           </p>
         </>
@@ -709,7 +716,7 @@ function LinkRequests() {
   });
   return (
     <Card>
-      <div className="border-b border-line p-4">
+      <FilterBar>
         <StatusFilter
           value={status}
           options={['pending', 'approved', 'rejected', 'withdrawn']}
@@ -718,7 +725,7 @@ function LinkRequests() {
             setPage(1);
           }}
         />
-      </div>
+      </FilterBar>
       <PagedBody<LinkRequest>
         query={links}
         label="link requests"
@@ -740,13 +747,16 @@ function LinkRequests() {
               const accountReady =
                 l.parent_id !== null && ['invited', 'active'].includes(l.parent_account_status);
               return (
-                <li key={l.id} className="flex flex-col gap-3 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-base font-semibold text-ink">
-                      {l.parent_name} → {l.student_name}
-                    </h3>
+                <li key={l.id} className="flex flex-col gap-4 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar name={l.parent_name} />
+                      <h3 className="text-base font-semibold text-ink">
+                        {l.parent_name} → {l.student_name}
+                      </h3>
+                    </div>
                     {l.status === 'pending' ? (
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <Button variant="secondary" onClick={() => setRejecting(l)}>
                           Reject
                         </Button>
@@ -764,6 +774,7 @@ function LinkRequests() {
                     )}
                   </div>
                   <DescriptionList
+                    columns={3}
                     items={[
                       {
                         label: 'Relationship',
@@ -877,7 +888,7 @@ function GuardianRemovals() {
   });
   return (
     <Card>
-      <div className="border-b border-line p-4">
+      <FilterBar>
         <SelectField
           label="Show"
           className="max-w-52"
@@ -891,7 +902,7 @@ function GuardianRemovals() {
             label: REMOVAL_WORDS[o],
           }))}
         />
-      </div>
+      </FilterBar>
       <PagedBody<GuardianRemovalRow>
         query={rows}
         label="guardian removal requests"
@@ -910,13 +921,16 @@ function GuardianRemovals() {
         {(items) => (
           <ul className="divide-y divide-line">
             {items.map((r) => (
-              <li key={r.id} className="flex flex-col gap-3 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold text-ink">
-                    {r.student_name} asks to remove {r.parent_name}
-                  </h3>
+              <li key={r.id} className="flex flex-col gap-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar name={r.student_name} />
+                    <h3 className="text-base font-semibold text-ink">
+                      {r.student_name} asks to remove {r.parent_name}
+                    </h3>
+                  </div>
                   {r.status === 'pending' ? (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         variant="secondary"
                         onClick={() => setDeciding({ row: r, approve: false })}
@@ -938,6 +952,7 @@ function GuardianRemovals() {
                   )}
                 </div>
                 <DescriptionList
+                  columns={3}
                   items={[
                     { label: 'Student', value: `${r.student_name} · ${r.enrollment_no}` },
                     {

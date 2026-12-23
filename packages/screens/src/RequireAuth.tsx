@@ -1,6 +1,7 @@
 import type { Permission, Role } from '@educonnect/api-client';
 import { SIGNED_OUT_BY_USER, useAuth, useAuthGate } from '@educonnect/api-client/react';
-import { Button, buttonStyles, Spinner, StatusPage } from '@educonnect/ui';
+import { Button, buttonStyles, StatusPage } from '@educonnect/ui';
+import { CloudOff, GraduationCap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { isLimitedPath } from './accountState';
@@ -26,13 +27,24 @@ export function RequireAuth({ roles, permissions, children }: RequireAuthProps) 
   switch (gate) {
     case 'loading':
       return (
-        <div className="flex min-h-[60vh] items-center justify-center">
-          <Spinner label="Checking your session…" />
+        <div
+          role="status"
+          className="flex min-h-[80vh] flex-col items-center justify-center gap-5 text-sm text-ink-muted"
+        >
+          <span
+            aria-hidden
+            className="flex size-14 animate-pulse items-center justify-center rounded-card bg-linear-to-br from-accent-base to-accent-strong text-[#25243a] shadow-raised"
+          >
+            <GraduationCap className="size-7" strokeWidth={2.25} />
+          </span>
+          Checking your session…
         </div>
       );
     case 'unavailable':
       return (
         <StatusPage
+          icon={CloudOff}
+          tone="warning"
           title="We can't reach EduConnect"
           description="Your session is safe, but the server did not answer. Check your connection and try again."
           action={<Button onClick={() => void reload()}>Try again</Button>}

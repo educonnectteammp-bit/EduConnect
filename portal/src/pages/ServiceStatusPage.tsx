@@ -1,5 +1,6 @@
 import { useServiceChecks } from '@educonnect/api-client/react';
-import { PageHeader, ServiceStatusPanel } from '@educonnect/ui';
+import { ServiceStatusPanel } from '@educonnect/ui';
+import { PortalHeader } from '../components/PortalHeader';
 import { api } from '../lib/api';
 
 export function ServiceStatusPage() {
@@ -7,7 +8,8 @@ export function ServiceStatusPage() {
 
   return (
     <>
-      <PageHeader
+      <PortalHeader
+        crumbs={[{ label: 'Service status' }]}
         title="Service status"
         description="If something isn't working, check here first. Status refreshes every minute."
       />

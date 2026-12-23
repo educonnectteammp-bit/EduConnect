@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { cx } from '../utils/cx';
+import { useId, type ReactNode } from 'react';
+import { dialogStyles, useDialog, type DialogSize } from './dialog';
 
 export interface ModalProps {
   open: boolean;
@@ -9,13 +9,11 @@ export interface ModalProps {
   children: ReactNode;
   /** Buttons row, e.g. Cancel + a verb-first primary action. */
   footer?: ReactNode;
-  size?: 'sm' | 'md' | 'lg';
+  size?: DialogSize;
   /** While true, Escape and the close button do nothing (a save is in flight). */
   busy?: boolean;
   onClose(): void;
 }
-
-const widths = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl' };
 
 /**
  * Reusable modal dialog on <dialog>: the browser traps focus inside it, Escape
@@ -32,21 +30,9 @@ export function Modal({
   busy = false,
   onClose,
 }: ModalProps) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useDialog(open);
   const titleId = useId();
   const descriptionId = useId();
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      if (typeof dialog.showModal === 'function') dialog.showModal();
-      else dialog.setAttribute('open', '');
-    } else if (!open && dialog.open) {
-      if (typeof dialog.close === 'function') dialog.close();
-      else dialog.removeAttribute('open');
-    }
-  }, [open]);
 
   return (
     <dialog
@@ -57,16 +43,13 @@ export function Modal({
         event.preventDefault();
         if (!busy) onClose();
       }}
-      className={cx(
-        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-card border border-line bg-surface p-0 text-ink shadow-overlay backdrop:bg-black/50',
-        widths[size],
-      )}
+      className={dialogStyles(size)}
     >
       {open ? (
         <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
-          <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+          <header className="flex items-start justify-between gap-4 px-5 pt-5 pb-3 sm:px-6 short:pt-3 short:pb-1">
             <div className="min-w-0">
-              <h2 id={titleId} className="text-base font-semibold">
+              <h2 id={titleId} className="text-lg font-semibold">
                 {title}
               </h2>
               {description ? (
@@ -80,14 +63,14 @@ export function Modal({
               aria-label="Close"
               disabled={busy}
               onClick={onClose}
-              className="flex size-9 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-subtle disabled:opacity-50"
+              className="-mt-1.5 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-subtle disabled:opacity-50"
             >
               <X className="size-5" aria-hidden />
             </button>
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-5 sm:px-6">{children}</div>
           {footer ? (
-            <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">
+            <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-4 sm:px-6 short:py-2 max-sm:[&>*]:flex-1">
               {footer}
             </footer>
           ) : null}

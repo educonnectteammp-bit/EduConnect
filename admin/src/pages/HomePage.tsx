@@ -1,8 +1,7 @@
-import { PendingHome, WelcomeBanner } from '@educonnect/screens';
+import { PendingHome, WelcomeBanner, lazyPage } from '@educonnect/screens';
 import { useAuth } from '@educonnect/api-client/react';
 import { RequireInstitution } from '../components/RequireInstitution';
 import { OverviewPage } from './OverviewPage';
-import { lazyPage } from '../components/lazyPage';
 
 const DashboardPage = lazyPage(() => import('./admin/DashboardPage').then((m) => m.DashboardPage));
 const TeacherDashboardPage = lazyPage(() =>

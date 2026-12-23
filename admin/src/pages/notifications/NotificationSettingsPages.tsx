@@ -28,9 +28,10 @@ import {
   Tr,
   useToast,
   type Tone,
+  TickBox,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, Mail, MessageCircle, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { Eye, Mail, MessageCircle, Plus, RefreshCw, Save, Trash2, School, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { AdminHeader, QueryBlock } from '../../components/ListParts';
 import { fieldErrorsOf, problemText } from '../../lib/admin';
@@ -129,6 +130,7 @@ function SettingsForm({ data }: { data: NotificationSettings }) {
     <div className="grid gap-6">
       <Card>
         <CardHeader
+          icon={School}
           title="College-wide"
           description="Switching a channel off here stops it for every trigger."
         />
@@ -183,6 +185,8 @@ function SettingsForm({ data }: { data: NotificationSettings }) {
 
       <Card>
         <CardHeader
+          icon={Zap}
+          tone="accent"
           title="Triggers"
           description="Attendance and fee messages go to parents only. Students receive email about their own results, forms, announcements and events."
         />
@@ -213,8 +217,7 @@ function SettingsForm({ data }: { data: NotificationSettings }) {
                     </p>
                   </Td>
                   <Td>
-                    <input
-                      type="checkbox"
+                    <TickBox
                       aria-label={`${t.label}: send notifications`}
                       checked={d.enabled}
                       onChange={(e) =>
@@ -227,8 +230,7 @@ function SettingsForm({ data }: { data: NotificationSettings }) {
                   </Td>
                   {(['email', 'whatsapp'] as const).map((channel) => (
                     <Td key={channel}>
-                      <input
-                        type="checkbox"
+                      <TickBox
                         aria-label={`${t.label}: ${channel === 'email' ? 'email' : 'WhatsApp'}`}
                         disabled={!d.enabled}
                         checked={d.channels.includes(channel)}
@@ -246,7 +248,7 @@ function SettingsForm({ data }: { data: NotificationSettings }) {
             Changes apply to messages planned after saving. Every change is recorded in the audit
             log.
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
               disabled={!dirty || save.isPending}
@@ -401,6 +403,7 @@ export function TemplatesPage() {
                         <Button
                           size="sm"
                           variant="secondary"
+                          className="max-[22rem]:px-2.5"
                           leadingIcon={<MessageCircle className="size-4" aria-hidden />}
                           onClick={() => setEditing({ entry, channel: 'whatsapp' })}
                         >

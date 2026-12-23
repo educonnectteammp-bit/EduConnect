@@ -2,22 +2,23 @@ import { ApiClientError } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import { divisionLabel, errorMessage, statusTone, titleCase } from '@educonnect/screens';
 import {
-  Alert,
   Badge,
-  Button,
   buttonStyles,
   Card,
+  CardHeader,
   ContentSkeleton,
   EmptyState,
-  PageHeader,
   StatusPage,
   Table,
   Td,
   Th,
   Tr,
+  ErrorState,
 } from '@educonnect/ui';
 import { useQuery } from '@tanstack/react-query';
+import { UsersRound } from 'lucide-react';
 import { Link, useParams } from 'react-router';
+import { AdminHeader, PersonCell } from '../components/ListParts';
 
 export function ClassRosterPage() {
   const { divisionId = '' } = useParams();
@@ -28,8 +29,20 @@ export function ClassRosterPage() {
     retry: (count, error) => !(error instanceof ApiClientError && error.status < 500) && count < 1,
   });
 
+  // Until the class can name itself.
+  const heading = (
+    <AdminHeader
+      crumbs={[{ label: 'My classes', to: '/classes' }, { label: 'Class' }]}
+      title="Class"
+    />
+  );
   if (roster.isPending) {
-    return <ContentSkeleton label="Loading class" />;
+    return (
+      <>
+        {heading}
+        <ContentSkeleton label="Loading class" />
+      </>
+    );
   }
   if (roster.isError) {
     if (roster.error instanceof ApiClientError && roster.error.status === 404) {
@@ -47,45 +60,46 @@ export function ClassRosterPage() {
       );
     }
     return (
-      <Alert
-        tone="danger"
-        title="The class could not be loaded"
-        action={
-          <Button variant="secondary" size="sm" onClick={() => void roster.refetch()}>
-            Try again
-          </Button>
-        }
-      >
-        {errorMessage(roster.error)}
-      </Alert>
+      <>
+        {heading}
+        <ErrorState
+          title="The class could not be loaded"
+          message={errorMessage(roster.error)}
+          onRetry={() => void roster.refetch()}
+        />
+      </>
     );
   }
 
   const division = roster.data;
+  const name = divisionLabel(division.name);
+  const count = division.students.length;
   return (
     <>
-      <Link
-        to="/classes"
-        className="mb-3 inline-block text-sm font-medium text-brand-700 hover:underline"
-      >
-        ← My classes
-      </Link>
-      <PageHeader
-        title={`${divisionLabel(division.name)} · ${division.code}`}
+      <AdminHeader
+        crumbs={[{ label: 'My classes', to: '/classes' }, { label: name }]}
+        hero
+        title={`${name} · ${division.code}`}
         description={`${division.course_name} · Semester ${division.semester_number} · ${division.academic_year}`}
       />
       <Card>
-        {division.students.length === 0 ? (
+        <CardHeader
+          icon={UsersRound}
+          tone="info"
+          title="Students"
+          description={`${count} student${count === 1 ? '' : 's'}, by roll number`}
+        />
+        {count === 0 ? (
           <EmptyState
             title="No students enrolled"
             description="Students appear here once enrolled in this division."
           />
         ) : (
-          <Table caption={`Students of ${divisionLabel(division.name)}`}>
+          <Table caption={`Students of ${name}`}>
             <thead>
               <tr>
-                <Th className="w-24">Roll no.</Th>
                 <Th>Name</Th>
+                <Th>Roll no.</Th>
                 <Th>Enrollment no.</Th>
                 <Th>Status</Th>
               </tr>
@@ -93,18 +107,15 @@ export function ClassRosterPage() {
             <tbody>
               {division.students.map((student) => (
                 <Tr key={student.id}>
-                  <Td className="tabular-nums">{student.roll_no}</Td>
                   <Td>
-                    <Link
-                      to={`/students/${student.id}`}
-                      className="font-medium text-ink hover:text-brand-700 hover:underline"
-                    >
-                      {student.full_name}
-                    </Link>
+                    <PersonCell name={student.full_name} to={`/students/${student.id}`} />
                   </Td>
+                  <Td className="tabular-nums">{student.roll_no}</Td>
                   <Td className="tabular-nums">{student.enrollment_no}</Td>
                   <Td>
-                    <Badge tone={statusTone(student.status)}>{titleCase(student.status)}</Badge>
+                    <Badge tone={statusTone(student.status)} dot>
+                      {titleCase(student.status)}
+                    </Badge>
                   </Td>
                 </Tr>
               ))}

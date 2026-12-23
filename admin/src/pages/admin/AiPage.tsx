@@ -25,9 +25,24 @@ import {
   Tr,
   type Tone,
   useToast,
+  StatCard,
+  StatGrid,
+  DescriptionList,
+  ErrorState,
+  FileField,
+  RadioGroup,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import {
+  Plus,
+  MessageCircleQuestion,
+  ThumbsUp,
+  ThumbsDown,
+  SearchX,
+  Settings2,
+  ChartColumn,
+  BookOpen,
+} from 'lucide-react';
 import { useState } from 'react';
 import { FormModal } from '../../components/FormModal';
 import { AdminHeader } from '../../components/ListParts';
@@ -86,6 +101,8 @@ function SettingsCard({ settings }: { settings: AiSettings }) {
   return (
     <Card>
       <CardHeader
+        icon={Settings2}
+        tone="accent"
         title="Settings"
         description="Students see EduConnect AI under the menu once it is turned on."
       />
@@ -139,31 +156,58 @@ function UsageCard() {
   return (
     <Card>
       <CardHeader
+        icon={ChartColumn}
+        tone="info"
         title="Usage in the last 30 days"
         description="Counts only: questions and answers are private to each student."
       />
       <CardBody>
         {usage.isLoading ? <ContentSkeleton label="Loading usage" /> : null}
-        {usage.isError ? <Alert tone="danger">{problemText(usage.error)}</Alert> : null}
+        {usage.isError ? (
+          <ErrorState
+            compact
+            message={problemText(usage.error)}
+            onRetry={() => void usage.refetch()}
+          />
+        ) : null}
         {usage.data ? (
           <>
-            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              {[
-                ['Questions answered', usage.data.totals.requests],
-                ['Marked helpful', usage.data.answers.helpful],
-                ['Marked not helpful', usage.data.answers.unhelpful],
-                ['Not found in college resources', usage.data.answers.not_found],
-                ['Refused (records, secrets, others)', usage.data.answers.refused],
-                ['Answered from the cache', usage.data.answers.cached],
-                ['Tokens sent', usage.data.totals.tokens_in],
-                ['Tokens received', usage.data.totals.tokens_out],
-              ].map(([label, count]) => (
-                <div key={label} className="rounded-control border border-line p-3">
-                  <dt className="text-xs text-ink-muted">{label}</dt>
-                  <dd className="text-lg font-semibold text-ink">{count}</dd>
-                </div>
+            <StatGrid columns={4}>
+              {(
+                [
+                  [
+                    'Questions answered',
+                    usage.data.totals.requests,
+                    MessageCircleQuestion,
+                    'brand',
+                  ],
+                  ['Marked helpful', usage.data.answers.helpful, ThumbsUp, 'success'],
+                  ['Marked not helpful', usage.data.answers.unhelpful, ThumbsDown, 'warning'],
+                  [
+                    'Not found in college resources',
+                    usage.data.answers.not_found,
+                    SearchX,
+                    'accent',
+                  ],
+                ] as const
+              ).map(([label, count, icon, tone]) => (
+                <StatCard key={label} label={label} value={count} icon={icon} tone={tone} />
               ))}
-            </dl>
+            </StatGrid>
+            <div className="mt-5">
+              <DescriptionList
+                columns={2}
+                items={[
+                  {
+                    label: 'Refused (records, secrets, others)',
+                    value: usage.data.answers.refused,
+                  },
+                  { label: 'Answered from the cache', value: usage.data.answers.cached },
+                  { label: 'Tokens sent', value: usage.data.totals.tokens_in },
+                  { label: 'Tokens received', value: usage.data.totals.tokens_out },
+                ]}
+              />
+            </div>
             {usage.data.days.length ? (
               <Table caption="Questions per day" className="mt-4" fit>
                 <thead>
@@ -299,25 +343,15 @@ function SourceModal({
       ) : (
         <div className="flex flex-col gap-4">
           {isNew ? (
-            <fieldset className="flex gap-4 text-sm">
-              <legend className="sr-only">How to add it</legend>
-              {(
-                [
-                  ['file', 'Upload a file'],
-                  ['text', 'Paste text'],
-                ] as const
-              ).map(([value, label]) => (
-                <label key={value} className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="source-mode"
-                    checked={mode === value}
-                    onChange={() => setMode(value)}
-                  />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
+            <RadioGroup
+              legend="How to add it"
+              options={[
+                { value: 'file', label: 'Upload a file' },
+                { value: 'text', label: 'Paste text' },
+              ]}
+              value={mode}
+              onChange={(choice) => setMode(choice)}
+            />
           ) : null}
           <TextField
             label={isNew && mode === 'file' ? 'Title (optional: the file name is used)' : 'Title'}
@@ -352,26 +386,14 @@ function SourceModal({
             error={errors.expires_at}
           />
           {isNew && mode === 'file' ? (
-            <div className="flex flex-col gap-1">
-              <label htmlFor="ai-source-file" className="text-sm font-medium text-ink">
-                File (PDF, TXT or Markdown, up to 5 MB)
-              </label>
-              <input
-                id="ai-source-file"
-                type="file"
-                accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
-                className="text-sm"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              />
-              <p className="text-xs text-ink-muted">
-                Scanned PDFs have no text to read: paste the text instead.
-              </p>
-              {(errors.file ?? (tried && missingFile)) ? (
-                <p role="alert" className="text-sm text-danger">
-                  {errors.file ?? 'Choose a file to upload.'}
-                </p>
-              ) : null}
-            </div>
+            <FileField
+              id="ai-source-file"
+              label="File (PDF, TXT or Markdown, up to 5 MB)"
+              accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
+              hint="Scanned PDFs have no text to read: paste the text instead."
+              error={errors.file ?? (tried && missingFile ? 'Choose a file to upload.' : null)}
+              onChange={setFile}
+            />
           ) : (
             <TextAreaField
               label="Text"
@@ -417,6 +439,7 @@ function KnowledgeCard() {
   return (
     <Card>
       <CardHeader
+        icon={BookOpen}
         title="Knowledge sources"
         description="Approved college information EduConnect AI may quote: handbook, calendar, examination rules, attendance and fee policy, FAQs, procedures. Notices, events and each student's own records are read live and need no upload."
         actions={
@@ -430,9 +453,16 @@ function KnowledgeCard() {
       />
       <CardBody>
         {list.isLoading ? <ContentSkeleton label="Loading knowledge sources" /> : null}
-        {list.isError ? <Alert tone="danger">{problemText(list.error)}</Alert> : null}
+        {list.isError ? (
+          <ErrorState
+            compact
+            message={problemText(list.error)}
+            onRetry={() => void list.refetch()}
+          />
+        ) : null}
         {list.data && !list.data.documents.length ? (
           <EmptyState
+            icon={<BookOpen className="size-5" aria-hidden />}
             title="No knowledge sources yet"
             description="Without them EduConnect AI still answers app questions and reads each student's own records, but says it couldn't find college rules."
           />
@@ -534,7 +564,13 @@ export function AiAdminPage() {
       />
       <div className="flex flex-col gap-6">
         {settings.isLoading ? <ContentSkeleton label="Loading settings" /> : null}
-        {settings.isError ? <Alert tone="danger">{problemText(settings.error)}</Alert> : null}
+        {settings.isError ? (
+          <ErrorState
+            title="The settings could not be loaded"
+            message={problemText(settings.error)}
+            onRetry={() => void settings.refetch()}
+          />
+        ) : null}
         {settings.data ? (
           <SettingsCard key={settings.data.ai_daily_limit} settings={settings.data} />
         ) : null}

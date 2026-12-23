@@ -15,11 +15,31 @@ import {
   Th,
   Tr,
   buttonStyles,
+  StatCard,
+  StatGrid,
+  FilterBar,
 } from '@educonnect/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ClipboardCheck, Pencil } from 'lucide-react';
+import {
+  ClipboardCheck,
+  Pencil,
+  BookOpen,
+  Users,
+  History,
+  BellRing,
+  UsersRound,
+  UserCheck,
+  UserX,
+  CalendarOff,
+} from 'lucide-react';
 import { Link, useParams } from 'react-router';
-import { AdminHeader, PagedBody, QueryBlock } from '../../components/ListParts';
+import {
+  AdminHeader,
+  PagedBody,
+  QueryBlock,
+  PersonCell,
+  AttendanceCounts,
+} from '../../components/ListParts';
 import { PAGE_SIZE, useListState } from '../../lib/admin';
 import {
   STATUS_LABEL,
@@ -85,7 +105,7 @@ export function AttendanceRecordsPage() {
         }
       />
       <Card>
-        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <FilterBar className="grid sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
           <SelectField
             label="Division"
             placeholder="All divisions"
@@ -114,6 +134,7 @@ export function AttendanceRecordsPage() {
           />
           <SelectField
             label="Lecture"
+            className="max-sm:col-span-full"
             placeholder="Held and cancelled"
             options={[
               { value: 'submitted', label: 'Held' },
@@ -122,11 +143,11 @@ export function AttendanceRecordsPage() {
             value={f.status}
             onChange={(e) => list.setFilter('status', e.target.value)}
           />
-        </div>
+        </FilterBar>
         <PagedBody
           query={sessions}
           label="attendance records"
-          columns={6}
+          columns={5}
           isFiltered={list.isFiltered}
           onClear={list.clear}
           onPageChange={list.setPage}
@@ -145,9 +166,7 @@ export function AttendanceRecordsPage() {
                   <Th>Date</Th>
                   <Th>Class</Th>
                   <Th>Subject</Th>
-                  <Th className="text-right">Present</Th>
-                  <Th className="text-right">Absent</Th>
-                  <Th className="text-right">Leave</Th>
+                  <Th>Attendance</Th>
                   <Th>Taken by</Th>
                 </tr>
               </thead>
@@ -157,7 +176,7 @@ export function AttendanceRecordsPage() {
                     <Td>
                       <Link
                         to={`/attendance/records/${s.id}`}
-                        className="font-medium text-brand-700 hover:underline"
+                        className="font-medium whitespace-nowrap text-brand-700 hover:underline"
                       >
                         {formatDate(s.session_date)} · L{s.period_no}
                       </Link>
@@ -169,14 +188,14 @@ export function AttendanceRecordsPage() {
                         <Badge className="ml-2">Corrected</Badge>
                       ) : null}
                     </Td>
-                    <Td>{s.division_code}</Td>
+                    <Td className="whitespace-nowrap">{s.division_code}</Td>
                     <Td>
                       {s.subject_code}
                       <span className="block text-xs text-ink-muted">{s.subject_name}</span>
                     </Td>
-                    <Td className="text-right tabular-nums">{s.present}</Td>
-                    <Td className="text-right tabular-nums">{s.absent}</Td>
-                    <Td className="text-right tabular-nums">{s.approved_leave}</Td>
+                    <Td data-wide>
+                      <AttendanceCounts counts={s} />
+                    </Td>
                     <Td>{s.marked_by_name ?? '–'}</Td>
                   </Tr>
                 ))}
@@ -198,7 +217,14 @@ export function AttendanceSessionPage() {
     queryFn: ({ signal }) => api.attendance.session(sessionId, signal),
   });
   return (
-    <QueryBlock query={session} label="attendance record">
+    <QueryBlock
+      query={session}
+      label="attendance record"
+      page={{
+        title: 'Attendance record',
+        crumbs: [{ label: 'Attendance' }, { label: 'Records', to: '/attendance/records' }],
+      }}
+    >
       {(s) => <SessionDetail session={s} />}
     </QueryBlock>
   );
@@ -217,6 +243,7 @@ function SessionDetail({ session: s }: { session: AttendanceSessionDetail }) {
           { label: 'Records', to: '/attendance/records' },
           { label: `${s.subject.code} · ${formatDate(s.session_date)}` },
         ]}
+        hero
         title={`${s.subject.code} ${s.subject.name}`}
         description={`${s.division.name} (${s.division.code}) · ${formatDate(s.session_date)} · Lecture ${s.period_no}`}
         actions={
@@ -239,9 +266,26 @@ function SessionDetail({ session: s }: { session: AttendanceSessionDetail }) {
         </Alert>
       ) : null}
 
+      <StatGrid columns={4} className="mb-6">
+        <StatCard label="Marked" value={counted} hint="students" icon={UsersRound} tone="brand" />
+        <StatCard label="Present" value={s.counts.present} icon={UserCheck} tone="success" />
+        <StatCard
+          label="Absent"
+          value={s.counts.absent}
+          icon={UserX}
+          tone={s.counts.absent ? 'danger' : 'neutral'}
+        />
+        <StatCard
+          label="Approved leave"
+          value={s.counts.approved_leave}
+          icon={CalendarOff}
+          tone="info"
+        />
+      </StatGrid>
+
       <div className="grid gap-6 xl:grid-cols-3">
         <Card>
-          <CardHeader title="Lecture" />
+          <CardHeader icon={BookOpen} title="Lecture" />
           <div className="px-5 pb-4">
             <DescriptionList
               items={[
@@ -262,25 +306,26 @@ function SessionDetail({ session: s }: { session: AttendanceSessionDetail }) {
                     : 'Never',
                 },
                 { label: 'Corrections', value: String(s.edit_count) },
-                {
-                  label: 'Marked',
-                  value: `${s.counts.present} present · ${s.counts.absent} absent · ${s.counts.approved_leave} leave (${counted} students)`,
-                },
               ]}
             />
           </div>
         </Card>
 
         <Card className="xl:col-span-2">
-          <CardHeader title="Students" description={`${s.records.length} marked`} />
+          <CardHeader
+            icon={Users}
+            tone="info"
+            title="Students"
+            description={`${s.records.length} marked`}
+          />
           {s.records.length === 0 ? (
             <EmptyState title="No marks recorded for this lecture" />
           ) : (
             <Table caption="Marks for this lecture">
               <thead>
                 <tr>
-                  <Th className="w-16">Roll</Th>
                   <Th>Student</Th>
+                  <Th className="w-16">Roll</Th>
                   <Th>Status</Th>
                   <Th>Remarks</Th>
                   <Th>Marked by</Th>
@@ -289,16 +334,14 @@ function SessionDetail({ session: s }: { session: AttendanceSessionDetail }) {
               <tbody>
                 {s.records.map((r) => (
                   <Tr key={r.student_id}>
-                    <Td className="tabular-nums">{r.roll_no ?? '–'}</Td>
                     <Td>
-                      <Link
+                      <PersonCell
+                        name={r.full_name}
                         to={`/students/${r.student_id}`}
-                        className="font-medium text-brand-700 hover:underline"
-                      >
-                        {r.full_name}
-                      </Link>
-                      <span className="block text-xs text-ink-muted">{r.enrollment_no}</span>
+                        detail={r.enrollment_no}
+                      />
                     </Td>
+                    <Td className="tabular-nums">{r.roll_no ?? '–'}</Td>
                     <Td>
                       <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>
                     </Td>
@@ -314,6 +357,8 @@ function SessionDetail({ session: s }: { session: AttendanceSessionDetail }) {
 
       <Card className="mt-6">
         <CardHeader
+          icon={History}
+          tone="accent"
           title="Change history"
           description="Every mark and correction, with who made it and why. This history cannot be edited."
         />
@@ -357,6 +402,8 @@ function SessionDetail({ session: s }: { session: AttendanceSessionDetail }) {
 
       <Card className="mt-6">
         <CardHeader
+          icon={BellRing}
+          tone="warning"
           title="Shortage alerts raised by this lecture"
           description="Guardians are told once when a student falls below the minimum, then reminded after the cool-down."
         />

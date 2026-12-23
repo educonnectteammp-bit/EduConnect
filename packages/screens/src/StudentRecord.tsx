@@ -1,24 +1,27 @@
 import { ApiClientError, type StudentDetail } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import {
-  Alert,
+  Avatar,
   Badge,
-  Button,
   buttonStyles,
   Card,
   CardBody,
   CardHeader,
   ContentSkeleton,
   DescriptionList,
-  EmptyState,
   PageHeader,
+  PanelEmpty,
+  PanelList,
+  PanelRow,
   StatusPage,
   Table,
   Td,
   Th,
   Tr,
+  ErrorState,
 } from '@educonnect/ui';
 import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, GraduationCap, IdCard, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { divisionLabel, errorMessage, formatDate, statusTone, titleCase } from './format';
@@ -44,8 +47,20 @@ export function StudentRecordPage({ studentId, backTo, actions }: StudentRecordP
     retry: (count, error) => !(error instanceof ApiClientError && error.status < 500) && count < 1,
   });
 
+  // Until the record can name its student.
+  const heading = (
+    <>
+      <BackLink {...backTo} />
+      <PageHeader title="Student record" />
+    </>
+  );
   if (student.isPending) {
-    return <ContentSkeleton label="Loading student record" />;
+    return (
+      <>
+        {heading}
+        <ContentSkeleton label="Loading student record" />
+      </>
+    );
   }
 
   if (student.isError) {
@@ -64,21 +79,30 @@ export function StudentRecordPage({ studentId, backTo, actions }: StudentRecordP
       );
     }
     return (
-      <Alert
-        tone="danger"
-        title="The student record could not be loaded"
-        action={
-          <Button variant="secondary" size="sm" onClick={() => void student.refetch()}>
-            Try again
-          </Button>
-        }
-      >
-        {errorMessage(student.error)}
-      </Alert>
+      <>
+        {heading}
+        <ErrorState
+          title="The student record could not be loaded"
+          message={errorMessage(student.error)}
+          onRetry={() => void student.refetch()}
+        />
+      </>
     );
   }
 
   return <StudentRecord student={student.data} backTo={backTo} actions={actions} />;
+}
+
+function BackLink({ to, label }: { to: string; label: string }) {
+  return (
+    <Link
+      to={to}
+      className="mb-3 inline-flex min-h-6 items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline pointer-coarse:min-h-11"
+    >
+      <ArrowLeft className="size-4" aria-hidden />
+      {label}
+    </Link>
+  );
 }
 
 export function StudentRecord({
@@ -94,13 +118,12 @@ export function StudentRecord({
 
   return (
     <>
-      <Link
-        to={backTo.to}
-        className="mb-3 inline-block text-sm font-medium text-brand-700 hover:underline"
-      >
-        ← {backTo.label}
-      </Link>
+      <BackLink {...backTo} />
       <PageHeader
+        variant="hero"
+        leading={
+          <Avatar name={student.full_name} size="lg" className="max-sm:size-12 max-sm:text-base" />
+        }
         title={student.full_name}
         description={`Enrollment no. ${student.enrollment_no} · ${student.course.name}`}
         actions={
@@ -112,11 +135,13 @@ export function StudentRecord({
           </span>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* Teachers get no guardian contacts, so the details then use the full width. */}
+      <div className={student.guardians ? 'grid gap-4 lg:grid-cols-2' : undefined}>
         <Card>
-          <CardHeader title="Details" />
-          <CardBody className="py-1">
+          <CardHeader title="Details" icon={IdCard} />
+          <CardBody className={student.guardians ? 'pb-3' : 'pt-1'}>
             <DescriptionList
+              columns={student.guardians ? undefined : 3}
               items={[
                 { label: 'Course', value: `${student.course.name} (${student.course.code})` },
                 {
@@ -143,40 +168,43 @@ export function StudentRecord({
             <CardHeader
               title="Parents and guardians"
               description="Who receives college notifications about this student."
+              icon={UsersRound}
+              tone="accent"
             />
             {student.guardians.length === 0 ? (
-              <EmptyState
-                title="No guardians linked"
-                description="The college office links guardians to students."
-              />
+              <PanelEmpty>
+                No guardians linked. The college office links guardians to students.
+              </PanelEmpty>
             ) : (
-              <ul className="divide-y divide-line">
+              <PanelList>
                 {student.guardians.map((guardian) => (
-                  <li key={guardian.id} className="px-5 py-3">
-                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
-                      {guardian.full_name}
-                      <span className="font-normal text-ink-muted">
-                        {titleCase(guardian.relationship)}
-                      </span>
-                      {guardian.is_primary ? <Badge tone="info">Primary</Badge> : null}
-                    </p>
-                    <p className="text-xs text-ink-muted">
-                      {guardian.phone}
-                      {guardian.email ? ` · ${guardian.email}` : ''}
-                      {guardian.receives_notifications ? '' : ' · Notifications off'}
-                    </p>
-                  </li>
+                  <PanelRow
+                    key={guardian.id}
+                    leading={<Avatar name={guardian.full_name} />}
+                    title={
+                      <>
+                        {guardian.full_name}{' '}
+                        <span className="font-normal text-ink-muted">
+                          {titleCase(guardian.relationship)}
+                        </span>
+                      </>
+                    }
+                    detail={`${guardian.phone}${guardian.email ? ` · ${guardian.email}` : ''}${
+                      guardian.receives_notifications ? '' : ' · Notifications off'
+                    }`}
+                    trailing={guardian.is_primary ? <Badge tone="info">Primary</Badge> : undefined}
+                  />
                 ))}
-              </ul>
+              </PanelList>
             )}
           </Card>
         ) : null}
       </div>
 
-      <Card className="mt-6">
-        <CardHeader title="Enrollment history" />
+      <Card className="mt-4">
+        <CardHeader title="Enrollment history" icon={GraduationCap} tone="success" />
         {student.enrollments.length === 0 ? (
-          <EmptyState title="No enrollments yet" />
+          <PanelEmpty>No enrollments yet.</PanelEmpty>
         ) : (
           <Table caption="Enrollment history">
             <thead>

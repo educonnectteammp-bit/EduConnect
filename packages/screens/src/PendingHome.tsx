@@ -7,11 +7,14 @@ import {
   CardBody,
   CardHeader,
   DescriptionList,
+  EmailText,
+  IconTile,
+  PageHeader,
   TextAreaField,
   type DescriptionItem,
 } from '@educonnect/ui';
 import { useMutation } from '@tanstack/react-query';
-import { Clock } from 'lucide-react';
+import { Clock, IdCard, Phone } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { accountStatusWord } from './accountState';
 import { EmailVerificationCard, WelcomeBanner } from './EmailVerification';
@@ -51,7 +54,16 @@ export function PendingHome() {
       ? [{ label: 'Phone', value: <a href={`tel:${contact.phone}`}>{contact.phone}</a> }]
       : []),
     ...(contact.email
-      ? [{ label: 'Email', value: <a href={`mailto:${contact.email}`}>{contact.email}</a> }]
+      ? [
+          {
+            label: 'Email',
+            value: (
+              <a href={`mailto:${contact.email}`}>
+                <EmailText text={contact.email} />
+              </a>
+            ),
+          },
+        ]
       : []),
     ...(contact.address ? [{ label: 'Address', value: contact.address }] : []),
     ...(contact.website
@@ -71,39 +83,46 @@ export function PendingHome() {
   return (
     <div className="flex flex-col gap-6">
       <WelcomeBanner />
-      <Card>
-        <CardBody className="flex flex-col gap-4">
-          <div className="flex items-start gap-3">
-            <Clock aria-hidden className="mt-1 size-6 shrink-0 text-primary" />
-            <div>
-              <h1 className="text-xl font-semibold text-ink">Welcome to EduConnect!</h1>
-              <p className="mt-1 text-sm text-ink-muted">
-                Your account has been created successfully. Your college is reviewing your details.
-              </p>
-            </div>
-          </div>
-          {asked ? (
-            <QuestionFromCollege question={signup?.note ?? ''} />
-          ) : (
-            <Alert tone="info" title="Waiting for College Approval">
-              {signup?.reply
-                ? 'Thank you for your answer. The college is checking your details again. '
-                : ''}
-              We&apos;ll notify you when your account is approved. Until then you can use Settings
-              and the Inbox.
-            </Alert>
-          )}
-          <DescriptionList items={details} />
-        </CardBody>
-      </Card>
-      {reach.length ? (
+      <div className="[&>div]:mb-0">
+        <PageHeader
+          variant="hero"
+          leading={<IconTile icon={Clock} tone="accent" size="lg" />}
+          title="Welcome to EduConnect!"
+          description="Your account has been created successfully. Your college is reviewing your details."
+        />
+      </div>
+      {asked ? (
+        <QuestionFromCollege question={signup?.note ?? ''} />
+      ) : (
+        <Alert tone="info" title="Waiting for College Approval">
+          {signup?.reply
+            ? 'Thank you for your answer. The college is checking your details again. '
+            : ''}
+          We&apos;ll notify you when your account is approved. Until then you can use Settings and
+          the Inbox.
+        </Alert>
+      )}
+      <div className={reach.length ? 'grid gap-4 lg:grid-cols-2' : undefined}>
         <Card>
-          <CardHeader title="Contact your college" description={college} />
-          <CardBody>
-            <DescriptionList items={reach} />
+          <CardHeader title="Your registration" icon={IdCard} />
+          <CardBody className="pb-3">
+            <DescriptionList items={details} />
           </CardBody>
         </Card>
-      ) : null}
+        {reach.length ? (
+          <Card>
+            <CardHeader
+              title="Contact your college"
+              description={college}
+              icon={Phone}
+              tone="success"
+            />
+            <CardBody className="pb-3 [&_a]:font-medium [&_a]:text-brand-700 [&_a]:hover:underline">
+              <DescriptionList items={reach} />
+            </CardBody>
+          </Card>
+        ) : null}
+      </div>
       <EmailVerificationCard />
       {user.role === 'PARENT' ? <LinkChildCard /> : null}
     </div>

@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Activity } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge, type Tone } from './Badge';
 import { Button } from './Button';
@@ -55,6 +55,8 @@ export function ServiceStatusPanel({
   return (
     <Card>
       <CardHeader
+        icon={Activity}
+        tone="success"
         title={title}
         description={description}
         actions={
@@ -77,7 +79,7 @@ export function ServiceStatusPanel({
             <Spinner size="sm" label={null} /> Checking services…
           </div>
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-line" aria-label="Service status">
             {checks.map((check) => (
               <li key={check.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                 <div className="min-w-0">

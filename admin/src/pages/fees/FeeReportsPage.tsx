@@ -9,7 +9,6 @@ import type {
 import { useAuth } from '@educonnect/api-client/react';
 import { formatDate } from '@educonnect/screens';
 import {
-  Alert,
   Button,
   Card,
   CardBody,
@@ -17,20 +16,29 @@ import {
   EmptyState,
   SelectField,
   StatCard,
+  StatGrid,
   Table,
   TableSkeleton,
   Td,
   TextField,
   Th,
   Tr,
-  cx,
   useToast,
+  ErrorState,
 } from '@educonnect/ui';
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { CircleAlert, Clock, FileDown, FileSpreadsheet, UsersRound, Wallet } from 'lucide-react';
+import {
+  CircleAlert,
+  Clock,
+  FileDown,
+  FileSpreadsheet,
+  UsersRound,
+  Wallet,
+  FileChartColumn,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import { AdminHeader } from '../../components/ListParts';
+import { useSearchParams } from 'react-router';
+import { AdminHeader, LinkTabs } from '../../components/ListParts';
 import { problemText } from '../../lib/admin';
 import { saveFile } from '../../lib/attendance';
 import { METHOD_LABEL, PAYMENT_METHODS, STATUS_FILTERS, feeKeys, rupees } from '../../lib/fees';
@@ -104,26 +112,9 @@ export function FeeReportsPage() {
         title="Fee reports"
         description="Outstanding fees, the defaulter list, collections and each fee structure's position, calculated from the records."
       />
-      <nav aria-label="Report type" className="mb-4 flex flex-wrap gap-1 border-b border-line">
-        {TABS.map((t) => (
-          <Link
-            key={t.id}
-            to={`?tab=${t.id}`}
-            replace
-            aria-current={tab === t.id ? 'page' : undefined}
-            className={cx(
-              '-mb-px border-b-2 px-4 py-2 text-sm font-medium',
-              tab === t.id
-                ? 'border-brand-700 text-brand-800'
-                : 'border-transparent text-ink-muted hover:text-ink',
-            )}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <LinkTabs label="Report type" tabs={TABS} current={tab} />
       <Card className="mb-6">
-        <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CardBody className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {tab === 'outstanding' ? (
             <SelectField
               label="Status"
@@ -194,7 +185,7 @@ function ReportTotals({ report: r }: { report: AnyReport }) {
   if (r.kind === 'outstanding') {
     return (
       <Totals>
-        <StatCard label="Fees" value={r.totals.count} icon={UsersRound} />
+        <StatCard label="Fees" value={r.totals.count} icon={UsersRound} tone="brand" />
         <StatCard
           label="Outstanding"
           value={rupees(r.totals.outstanding)}
@@ -243,12 +234,14 @@ function ReportTotals({ report: r }: { report: AnyReport }) {
           value={rupees(r.totals.pending_clearance)}
           hint="Not counted as received"
           icon={Clock}
+          tone={r.totals.pending_clearance ? 'warning' : 'neutral'}
         />
         <StatCard
           label="Payments"
           value={r.totals.count}
           hint={r.by_method.map((m) => `${m.label} ${rupees(m.amount)}`).join(' · ') || 'None'}
           icon={FileSpreadsheet}
+          tone="info"
         />
       </Totals>
     );
@@ -257,7 +250,11 @@ function ReportTotals({ report: r }: { report: AnyReport }) {
 }
 
 function Totals({ children }: { children: ReactNode }) {
-  return <div className="mb-6 grid gap-4 sm:grid-cols-3">{children}</div>;
+  return (
+    <StatGrid columns={3} className="mb-6">
+      {children}
+    </StatGrid>
+  );
 }
 
 function ReportView({
@@ -286,15 +283,19 @@ function ReportView({
   }
   if (report.isError) {
     return (
-      <Alert tone="danger" title="The report could not be loaded">
-        {problemText(report.error)}
-      </Alert>
+      <ErrorState
+        title="The report could not be loaded"
+        message={problemText(report.error)}
+        onRetry={() => void report.refetch()}
+      />
     );
   }
   const table = report.data.table;
   return (
     <Card>
       <CardHeader
+        icon={FileChartColumn}
+        tone="accent"
         title={table.title}
         description={
           <span className="grid gap-0.5">
@@ -304,7 +305,7 @@ function ReportView({
           </span>
         }
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
               size="sm"

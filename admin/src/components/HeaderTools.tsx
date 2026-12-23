@@ -1,40 +1,25 @@
 import type { SearchHit } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
-import { formatDateTime } from '@educonnect/screens';
-import { Button, Spinner } from '@educonnect/ui';
+import { formatDateTime, messageKind } from '@educonnect/screens';
+import {
+  Button,
+  cx,
+  EmptyState,
+  ErrorState,
+  fieldStyles,
+  IconTile,
+  NavCount,
+  Popover,
+  popoverStyles,
+  Skeleton,
+  useDismiss,
+} from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Building2, Search } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Bell, BellOff, Building2, Check, Search } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { problemText } from '../lib/admin';
 import { setInstitutionScope, useInstitutionScope } from '../lib/institutionScope';
-
-/** Closes a popover on Escape (returning focus) and on a click outside. */
-function useDismiss(
-  open: boolean,
-  close: () => void,
-  root: React.RefObject<HTMLElement | null>,
-  focusBack?: React.RefObject<HTMLElement | null>,
-) {
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) close();
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        close();
-        focusBack?.current?.focus();
-      }
-    };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open, close, root, focusBack]);
-}
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -43,6 +28,23 @@ function useDebounced<T>(value: T, ms: number): T {
     return () => clearTimeout(timer);
   }, [value, ms]);
   return debounced;
+}
+
+/** Rows of a header panel while its list loads. */
+function PanelSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="space-y-4 p-4">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="flex items-center gap-3">
+          <Skeleton className="size-9" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-3.5 w-3/5" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 // ------------------------------------------------------------ search
@@ -129,16 +131,24 @@ export function HeaderSearch() {
             if (target) go(target.to);
           }
         }}
-        className="h-10 w-full rounded-control border border-line-strong bg-surface pr-3 pl-9 text-sm text-ink placeholder:text-ink-faint focus:border-brand-600 focus:outline-none"
+        className={fieldStyles({ className: 'h-11 pr-3 pl-9' })}
       />
       {showPanel ? (
-        <div className="absolute inset-x-0 z-40 mt-2 max-h-96 overflow-y-auto rounded-card border border-line bg-surface py-1 shadow-overlay">
+        <div
+          data-card
+          className={popoverStyles(
+            'mt-2 max-h-96 overflow-y-auto py-1 max-sm:fixed max-sm:inset-x-2 max-sm:top-16 max-sm:mt-0 sm:absolute sm:inset-x-0',
+          )}
+        >
           {results.isPending || (results.isFetching && !results.data) ? (
-            <div className="flex justify-center p-4">
-              <Spinner label="Searching" />
-            </div>
+            <PanelSkeleton label="Searching" />
           ) : results.isError ? (
-            <p className="px-4 py-3 text-sm text-danger">{problemText(results.error)}</p>
+            <ErrorState
+              compact
+              className="p-4"
+              message={problemText(results.error)}
+              onRetry={() => void results.refetch()}
+            />
           ) : flat.length === 0 ? (
             <p className="px-4 py-3 text-sm text-ink-muted">No people match “{term}”.</p>
           ) : (
@@ -178,49 +188,7 @@ export function HeaderSearch() {
 
 // ------------------------------------------------------- notifications
 
-function Popover({
-  label,
-  icon,
-  badge,
-  children,
-  width = 'w-80',
-}: {
-  label: string;
-  icon: ReactNode;
-  badge?: ReactNode;
-  children(close: () => void): ReactNode;
-  width?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const panelId = useId();
-  useDismiss(open, () => setOpen(false), root, button);
-  return (
-    <div ref={root} className="relative">
-      <button
-        ref={button}
-        type="button"
-        aria-label={label}
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((v) => !v)}
-        className="relative flex size-10 items-center justify-center rounded-control text-ink-muted hover:bg-subtle hover:text-ink"
-      >
-        {icon}
-        {badge}
-      </button>
-      {open ? (
-        <div
-          id={panelId}
-          className={`absolute right-0 z-40 mt-2 ${width} max-w-[calc(100vw-1rem)] rounded-card border border-line bg-surface shadow-overlay`}
-        >
-          {children(() => setOpen(false))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
+const headerButton = 'relative flex size-10 items-center justify-center text-ink-muted';
 
 /** Bell with the unread count; the panel lists the latest notifications. */
 export function NotificationBell() {
@@ -245,21 +213,19 @@ export function NotificationBell() {
   return (
     <Popover
       label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
-      icon={<Bell className="size-5" aria-hidden />}
-      badge={
-        unread ? (
-          <span
-            aria-hidden
-            className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-danger-solid px-1 text-[10px] leading-4 font-semibold text-white"
-          >
-            {unread > 9 ? '9+' : unread}
-          </span>
-        ) : null
+      wide
+      className="sm:w-96"
+      buttonClassName={headerButton}
+      trigger={
+        <>
+          <Bell className="size-5" aria-hidden />
+          <NavCount value={unread} className="absolute -top-0.5 -right-0.5" />
+        </>
       }
     >
       {() => (
         <>
-          <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <div className="flex min-h-14 items-center justify-between border-b border-line/70 px-4 py-2">
             <h2 className="text-sm font-semibold text-ink">Notifications</h2>
             {unread ? (
               <Button
@@ -273,40 +239,76 @@ export function NotificationBell() {
             ) : null}
           </div>
           {inbox.isPending ? (
-            <div className="flex justify-center p-4">
-              <Spinner label="Loading notifications" />
-            </div>
+            <PanelSkeleton label="Loading notifications" />
           ) : inbox.isError ? (
-            <p className="px-4 py-3 text-sm text-danger">{problemText(inbox.error)}</p>
+            <ErrorState
+              compact
+              className="p-4"
+              message={problemText(inbox.error)}
+              onRetry={() => void inbox.refetch()}
+            />
           ) : inbox.data.items.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-ink-muted">
-              You have no notifications.
-            </p>
+            <EmptyState
+              className="py-8"
+              icon={<BellOff aria-hidden />}
+              title="You have no notifications"
+              description="News about your work in EduConnect appears here."
+            />
           ) : (
             <ul className="max-h-96 divide-y divide-line overflow-y-auto">
-              {inbox.data.items.map((n) => (
-                <li key={n.id} className={`px-4 py-3 ${n.read_at ? '' : 'bg-brand-50/40'}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-medium text-ink">
-                      {n.read_at ? null : <span className="sr-only">Unread: </span>}
-                      {n.title}
-                    </p>
-                    {n.read_at ? null : (
-                      <button
-                        type="button"
-                        onClick={() => markRead.mutate(n.id)}
-                        className="shrink-0 text-xs font-medium text-brand-700 hover:underline"
-                      >
-                        Mark read
-                      </button>
-                    )}
-                  </div>
-                  <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">{n.body}</p>
-                  <p className="mt-1 text-[11px] text-ink-faint">{formatDateTime(n.created_at)}</p>
-                </li>
-              ))}
+              {inbox.data.items.map((n) => {
+                const kind = messageKind(n);
+                return (
+                  <li
+                    key={n.id}
+                    className={cx('flex gap-3 px-4 py-3', !n.read_at && 'bg-info-soft/60')}
+                  >
+                    <IconTile
+                      icon={kind.icon}
+                      tone={n.priority === 'normal' ? 'brand' : 'warning'}
+                      className="size-9"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium break-words text-ink">
+                        {n.read_at ? null : (
+                          <>
+                            <span
+                              aria-hidden
+                              className="mr-1.5 mb-px inline-block size-2 rounded-full bg-brand-700"
+                            />
+                            <span className="sr-only">Unread: </span>
+                          </>
+                        )}
+                        {n.title}
+                      </p>
+                      <p className="mt-0.5 line-clamp-2 text-xs break-words text-ink-muted">
+                        {n.body}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2">
+                        <p className="text-[11px] text-ink-muted">
+                          {kind.label} · {formatDateTime(n.created_at)}
+                        </p>
+                        {n.read_at ? null : (
+                          <button
+                            type="button"
+                            onClick={() => markRead.mutate(n.id)}
+                            className="-my-1 inline-flex min-h-7 shrink-0 items-center rounded-control px-1.5 text-xs font-medium text-brand-700 hover:underline pointer-coarse:min-h-11"
+                          >
+                            Mark read
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
+          {inbox.data && inbox.data.total > inbox.data.items.length ? (
+            <p className="border-t border-line/70 px-4 py-2.5 text-xs text-ink-muted">
+              Showing the latest {inbox.data.items.length} of {inbox.data.total}.
+            </p>
+          ) : null}
         </>
       )}
     </Popover>
@@ -330,13 +332,17 @@ export function InstitutionSwitcher() {
   return (
     <Popover
       label={current ? `College: ${current.name}. Change college` : 'Choose a college'}
-      icon={<Building2 className="size-5" aria-hidden />}
-      badge={
-        scope ? null : (
-          <span aria-hidden className="absolute top-2 right-2 size-2 rounded-full bg-warning" />
-        )
+      wide
+      className="sm:w-80"
+      buttonClassName={headerButton}
+      trigger={
+        <>
+          <Building2 className="size-5" aria-hidden />
+          {scope ? null : (
+            <span aria-hidden className="absolute top-2 right-2 size-2 rounded-full bg-warning" />
+          )}
+        </>
       }
-      width="w-72"
     >
       {(close) => (
         <>
@@ -344,11 +350,14 @@ export function InstitutionSwitcher() {
             Working on
           </p>
           {institutions.isPending ? (
-            <div className="flex justify-center p-4">
-              <Spinner label="Loading colleges" />
-            </div>
+            <PanelSkeleton label="Loading colleges" />
           ) : institutions.isError ? (
-            <p className="px-4 py-3 text-sm text-danger">{problemText(institutions.error)}</p>
+            <ErrorState
+              compact
+              className="p-4"
+              message={problemText(institutions.error)}
+              onRetry={() => void institutions.refetch()}
+            />
           ) : (
             <ul className="max-h-80 overflow-y-auto py-1">
               {institutions.data.map((i) => (
@@ -363,10 +372,20 @@ export function InstitutionSwitcher() {
                       void queryClient.resetQueries({ queryKey: ['admin'] });
                       void queryClient.resetQueries({ queryKey: ['students'] });
                     }}
-                    className={`flex w-full flex-col px-4 py-2 text-left hover:bg-subtle ${i.id === scope ? 'bg-brand-50' : ''}`}
+                    className={cx(
+                      'flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-subtle',
+                      i.id === scope && 'bg-brand-50',
+                    )}
                   >
-                    <span className="text-sm font-medium text-ink">{i.name}</span>
-                    <span className="text-xs text-ink-muted">{i.code}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium break-words text-ink">
+                        {i.name}
+                      </span>
+                      <span className="block text-xs text-ink-muted">{i.code}</span>
+                    </span>
+                    {i.id === scope ? (
+                      <Check className="size-4 shrink-0 text-brand-700" aria-hidden />
+                    ) : null}
                   </button>
                 </li>
               ))}

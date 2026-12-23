@@ -1,5 +1,5 @@
 import { ApiClientError, type Permission, type StudentStatus } from '@educonnect/api-client';
-import { errorMessage } from '@educonnect/screens';
+import { errorMessage, titleCase } from '@educonnect/screens';
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 
@@ -128,8 +128,22 @@ const PERMISSION_LABELS: Partial<Record<Permission, string>> = {
   'fees.read': 'View fee records',
   'marks.publish': 'Publish results',
   'parents.read': 'View parent contacts',
+  'signups.approve': 'Approve sign-up requests',
 };
 
 /** Plain-language names for the permissions that can be granted to teachers. */
 export const permissionLabel = (permission: Permission) =>
   PERMISSION_LABELS[permission] ?? permission;
+
+const AUDIT_ACTIONS: Record<string, string> = {
+  'auth.login': 'Signed in',
+  'auth.logout': 'Signed out',
+};
+
+/** "exam.results_published" → "Exam: results published" for the audit log. */
+export function auditActionLabel(action: string): string {
+  const known = AUDIT_ACTIONS[action];
+  if (known) return known;
+  const [area = '', ...rest] = action.split('.');
+  return [titleCase(area), rest.join(' ').replace(/_/g, ' ')].filter(Boolean).join(': ');
+}

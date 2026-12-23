@@ -6,6 +6,9 @@ import {
   ResetPasswordPage,
   SignUpPage,
   VerifyEmailPage,
+  lazyPage,
+  NotFoundPage,
+  RouteErrorPage,
 } from '@educonnect/screens';
 import { useEffect } from 'react';
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
@@ -13,10 +16,7 @@ import { AppRoot } from './AppRoot';
 import { brand } from './lib/api';
 import { env } from './lib/env';
 import { HomePage } from './pages/HomePage';
-import { NotFoundPage } from './pages/NotFoundPage';
-import { lazyPage } from './components/lazyPage';
 import { PortalLayout } from './PortalLayout';
-import { RouteErrorPage } from './pages/RouteErrorPage';
 
 // Pages load on first visit (Phase 15 speed check): the home page and sign-in stay in
 // the first download, so the portal opens with a much smaller file.

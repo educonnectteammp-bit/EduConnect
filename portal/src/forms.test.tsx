@@ -403,5 +403,6 @@ describe('portal notices', () => {
     });
     renderRoute('/notices/ann-9');
     expect(await screen.findByText('It may have expired or been withdrawn.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 });

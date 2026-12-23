@@ -187,25 +187,27 @@ function ResourceList({ config }: { config: ResourceConfig }) {
                       </Td>
                     ))}
                     {canManage ? (
-                      <Td className="text-right whitespace-nowrap">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Edit ${config.recordName(row)}`}
-                          title="Edit"
-                          onClick={() => setEditing({ mode: 'edit', row })}
-                        >
-                          <Pencil className="size-4" aria-hidden />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Delete ${config.recordName(row)}`}
-                          title="Delete"
-                          onClick={() => setDeleting(row)}
-                        >
-                          <Trash2 className="size-4 text-danger" aria-hidden />
-                        </Button>
+                      <Td className="text-right">
+                        <div className="inline-flex">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Edit ${config.recordName(row)}`}
+                            title="Edit"
+                            onClick={() => setEditing({ mode: 'edit', row })}
+                          >
+                            <Pencil className="size-4" aria-hidden />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Delete ${config.recordName(row)}`}
+                            title="Delete"
+                            onClick={() => setDeleting(row)}
+                          >
+                            <Trash2 className="size-4 text-danger" aria-hidden />
+                          </Button>
+                        </div>
                       </Td>
                     ) : null}
                   </Tr>

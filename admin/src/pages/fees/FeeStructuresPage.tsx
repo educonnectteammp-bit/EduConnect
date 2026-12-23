@@ -16,6 +16,7 @@ import {
   Th,
   Tr,
   useToast,
+  ErrorState,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, ReceiptIndianRupee, UsersRound } from 'lucide-react';
@@ -91,7 +92,7 @@ export function FeeStructuresPage() {
           />
           <SelectField
             label="Status"
-            placeholder="Active and inactive"
+            placeholder="Any status"
             options={[
               { value: 'true', label: 'Active' },
               { value: 'false', label: 'Inactive' },
@@ -317,7 +318,7 @@ function StructureForm({
       onSubmit={() => save.mutate()}
       onClose={onClose}
     >
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 sm:[&>:nth-child(2)]:col-span-2 sm:[&>:nth-child(2)]:row-start-1">
         <SelectField
           label="Academic year"
           placeholder="Choose a year"
@@ -521,9 +522,11 @@ function AssignModal({ structure, onClose }: { structure: FeeStructure; onClose(
       {preview.isPending ? (
         <p className="text-sm text-ink-muted">Finding students…</p>
       ) : preview.isError ? (
-        <Alert tone="danger" title="Could not list the students">
-          {problemText(preview.error)}
-        </Alert>
+        <ErrorState
+          compact
+          message={problemText(preview.error)}
+          onRetry={() => void preview.refetch()}
+        />
       ) : p ? (
         <>
           <Alert tone={p.to_assign > 0 ? 'info' : 'warning'} title="What will happen">

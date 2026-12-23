@@ -27,7 +27,15 @@ import {
   useToast,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgePercent, FileDown, Pencil, Wallet, XCircle } from 'lucide-react';
+import {
+  BadgePercent,
+  FileDown,
+  Pencil,
+  Wallet,
+  XCircle,
+  History,
+  IndianRupee,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { FormModal } from '../../components/FormModal';
@@ -76,64 +84,63 @@ export function StudentFeeDetailPage() {
   });
   const [dialog, setDialog] = useState<Dialog>(null);
   const close = () => setDialog(null);
-  const title = fee.data ? `${fee.data.name} · ${fee.data.full_name}` : 'Student fee';
 
+  if (!fee.data) {
+    return (
+      <QueryBlock
+        query={fee}
+        label="fee"
+        page={{ title: 'Student fee', crumbs: [{ label: 'Fees', to: '/fees' }] }}
+      >
+        {() => null}
+      </QueryBlock>
+    );
+  }
+  const data = fee.data;
   return (
     <>
       <AdminHeader
-        crumbs={[{ label: 'Fees', to: '/fees' }, { label: fee.data?.full_name ?? 'Fee' }]}
-        title={title}
-        description={
-          fee.data
-            ? `${fee.data.enrollment_no} · ${fee.data.course_code}${fee.data.division_code ? ` ${fee.data.division_code}` : ''} · ${fee.data.academic_year}`
-            : undefined
-        }
+        crumbs={[{ label: 'Fees', to: '/fees' }, { label: data.full_name }]}
+        person={data.full_name}
+        title={`${data.name} · ${data.full_name}`}
+        description={`${data.enrollment_no} · ${data.course_code}${data.division_code ? ` ${data.division_code}` : ''} · ${data.academic_year}`}
         actions={
-          fee.data ? (
-            <div className="flex flex-wrap gap-2">
-              {can('fees.adjust') && fee.data.payable_now > 0 ? (
-                <Button
-                  variant="secondary"
-                  leadingIcon={<BadgePercent className="size-4" aria-hidden />}
-                  onClick={() => setDialog({ kind: 'adjust' })}
-                >
-                  Add concession or waiver
-                </Button>
-              ) : null}
+          <div className="flex flex-wrap gap-2">
+            {can('fees.adjust') && data.payable_now > 0 ? (
               <Button
-                leadingIcon={<Wallet className="size-4" aria-hidden />}
-                disabled={fee.data.payable_now <= 0}
-                onClick={() => setDialog({ kind: 'pay' })}
+                variant="secondary"
+                leadingIcon={<BadgePercent className="size-4" aria-hidden />}
+                onClick={() => setDialog({ kind: 'adjust' })}
               >
-                Record payment
+                Add concession or waiver
               </Button>
-            </div>
-          ) : null
+            ) : null}
+            <Button
+              leadingIcon={<Wallet className="size-4" aria-hidden />}
+              disabled={data.payable_now <= 0}
+              onClick={() => setDialog({ kind: 'pay' })}
+            >
+              Record payment
+            </Button>
+          </div>
         }
       />
-      <QueryBlock query={fee} label="fee">
-        {(data) => (
-          <div className="grid gap-6">
-            <FeePosition
-              fee={data}
-              onEdit={() => setDialog({ kind: 'edit' })}
-              onCancel={() => setDialog({ kind: 'cancel' })}
-            />
-            <PaymentsCard fee={data} setDialog={setDialog} />
-            <AdjustmentsCard fee={data} canAdjust={can('fees.adjust')} setDialog={setDialog} />
-            <TimelineCard fee={data} />
-            {dialog?.kind === 'pay' ? <PaymentModal fee={data} onClose={close} /> : null}
-            {dialog?.kind === 'adjust' ? <AdjustmentModal fee={data} onClose={close} /> : null}
-            {dialog?.kind === 'edit' ? <EditFeeModal fee={data} onClose={close} /> : null}
-            {dialog &&
-            dialog.kind !== 'pay' &&
-            dialog.kind !== 'adjust' &&
-            dialog.kind !== 'edit' ? (
-              <ReasonAction fee={data} dialog={dialog} onClose={close} />
-            ) : null}
-          </div>
-        )}
-      </QueryBlock>
+      <div className="grid gap-6">
+        <FeePosition
+          fee={data}
+          onEdit={() => setDialog({ kind: 'edit' })}
+          onCancel={() => setDialog({ kind: 'cancel' })}
+        />
+        <PaymentsCard fee={data} setDialog={setDialog} />
+        <AdjustmentsCard fee={data} canAdjust={can('fees.adjust')} setDialog={setDialog} />
+        <TimelineCard fee={data} />
+        {dialog?.kind === 'pay' ? <PaymentModal fee={data} onClose={close} /> : null}
+        {dialog?.kind === 'adjust' ? <AdjustmentModal fee={data} onClose={close} /> : null}
+        {dialog?.kind === 'edit' ? <EditFeeModal fee={data} onClose={close} /> : null}
+        {dialog && dialog.kind !== 'pay' && dialog.kind !== 'adjust' && dialog.kind !== 'edit' ? (
+          <ReasonAction fee={data} dialog={dialog} onClose={close} />
+        ) : null}
+      </div>
     </>
   );
 }
@@ -150,8 +157,10 @@ function FeePosition({
   return (
     <Card>
       <CardHeader
+        icon={IndianRupee}
+        tone="accent"
         title={
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             Fee position
             <Badge tone={FEE_STATUS_TONE[fee.display_status]}>
               {FEE_STATUS_LABEL[fee.display_status]}
@@ -160,7 +169,7 @@ function FeePosition({
         }
         description={`As of ${formatDate(fee.today)}. Pending = assigned − verified payments − approved adjustments.`}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="ghost"
               size="sm"
@@ -218,7 +227,7 @@ function FeePosition({
             ...(fee.remarks ? [{ label: 'Note', value: fee.remarks }] : []),
           ]}
         />
-        <dl className="grid gap-2 rounded-card bg-subtle p-4 text-sm tabular-nums">
+        <dl className="grid content-start gap-2.5 rounded-tile bg-accent-soft/60 p-5 text-sm tabular-nums">
           <Amount label="Fee amount" value={fee.amount_due} />
           {fee.late_fee_total ? <Amount label="Late fee" value={fee.late_fee_total} /> : null}
           <Amount label="Total assigned" value={fee.total_assigned} strong />
@@ -227,7 +236,7 @@ function FeePosition({
           ) : null}
           {fee.waived_amount ? <Amount label="Waived" value={-fee.waived_amount} /> : null}
           <Amount label="Received (verified)" value={-fee.amount_paid} />
-          <div className="border-t border-line pt-2">
+          <div className="border-t border-accent-line pt-3 text-base">
             <Amount label="Balance" value={fee.balance} strong />
           </div>
           {fee.pending_clearance ? (
@@ -276,6 +285,8 @@ function PaymentsCard({ fee, setDialog }: { fee: StudentFeeDetail; setDialog(d: 
   return (
     <Card>
       <CardHeader
+        icon={Wallet}
+        tone="success"
         title="Payments"
         description="Money received at the college office. These are office entries, not online payments."
       />
@@ -400,6 +411,7 @@ function AdjustmentsCard({
   return (
     <Card>
       <CardHeader
+        icon={BadgePercent}
         title="Adjustments"
         description="Approved concessions, scholarships, waivers and late fees. Each one keeps its reason and who approved it."
       />
@@ -464,6 +476,8 @@ function TimelineCard({ fee }: { fee: StudentFeeDetail }) {
   return (
     <Card>
       <CardHeader
+        icon={History}
+        tone="info"
         title="History"
         description="Everything recorded against this fee, including reminders sent to parents."
       />

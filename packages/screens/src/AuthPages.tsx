@@ -11,6 +11,8 @@ import {
   Steps,
   TextField,
   type BrandProps,
+  IconTile,
+  type AccentTone,
 } from '@educonnect/ui';
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
@@ -18,10 +20,17 @@ import { useSecondsLeft } from './authHooks';
 import { errorMessage, safeNextPath, sessionEndMessage } from './format';
 import { passwordProblem } from './password';
 import { asSignupRole, countdown, loginProblem, ROLE_WORDS, SIGNUP_ROLES } from './signupForm';
+import {
+  ChevronRight,
+  GraduationCap,
+  Presentation,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react';
+import { aloneLinkClass, linkClass } from './links';
 
-const linkClass = 'font-medium text-brand-700 hover:underline';
 const textButton =
-  'text-sm font-medium text-brand-700 hover:underline disabled:text-ink-faint disabled:no-underline';
+  'inline-flex min-h-6 items-center text-sm font-medium text-brand-700 hover:underline disabled:text-ink-faint disabled:no-underline pointer-coarse:min-h-11';
 
 export interface AuthScreenProps {
   brand: BrandProps;
@@ -53,13 +62,10 @@ const DECISION_TITLES: Record<string, string> = {
   email_not_confirmed: 'Verify your email first',
 };
 
-const ROLE_ICONS: Record<SignupRole, string> = {
-  student:
-    'M12 3 1 9l11 6 9-4.9V17h2V9L12 3Zm-7 9.2V16c0 1.7 3.1 4 7 4s7-2.3 7-4v-3.8l-7 3.8-7-3.8Z',
-  parent:
-    'M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3Zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3Zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13Zm8 0c-.3 0-.6 0-1 .1a4.2 4.2 0 0 1 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5Z',
-  teacher:
-    'M20 3H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h6l-2 4h2l2-4 2 4h2l-2-4h6a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1Zm-1 12H5V5h14Z',
+const ROLE_LOOK: Record<SignupRole, { icon: LucideIcon; tone: AccentTone }> = {
+  student: { icon: GraduationCap, tone: 'brand' },
+  parent: { icon: UsersRound, tone: 'accent' },
+  teacher: { icon: Presentation, tone: 'info' },
 };
 
 function WelcomeCards({
@@ -85,19 +91,16 @@ function WelcomeCards({
           const target = external ?? `/login?${query.toString()}`;
           const inner = (
             <>
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700">
-                <svg viewBox="0 0 24 24" className="size-6" fill="currentColor" aria-hidden="true">
-                  <path d={ROLE_ICONS[role]} />
-                </svg>
-              </span>
+              <IconTile {...ROLE_LOOK[role]} size="lg" />
               <span className="flex flex-1 flex-col">
                 <span className="text-base font-semibold text-ink">{words.card}</span>
-                <span className="text-sm text-brand-700">{words.login} →</span>
+                <span className="text-sm text-brand-700">{words.login}</span>
               </span>
+              <ChevronRight className="size-5 shrink-0 text-ink-faint" aria-hidden />
             </>
           );
           const cardClass =
-            'flex items-center gap-4 rounded-card border border-line bg-surface p-4 hover:border-gold-500 hover:bg-subtle focus-visible:border-brand-600';
+            'flex items-center gap-4 rounded-card border border-line bg-surface p-4 shadow-card transition-[box-shadow,border-color] hover:border-brand-300 hover:shadow-raised';
           return (
             <li key={role}>
               {external ? (
@@ -186,21 +189,21 @@ export function LoginPage({
       title={role ? ROLE_WORDS[role].login : 'Log in'}
       description={role ? ROLE_WORDS[role].description : audience}
       footer={
-        <div className="flex flex-col items-center gap-3">
+        <div className="flex flex-col items-center gap-3 pointer-coarse:gap-6">
           {canSignUp ? (
             <span>
               New here?{' '}
-              <Link to={`${signUpPath}${roleQuery}`} className={linkClass}>
+              <Link to={`${signUpPath}${roleQuery}`} className={aloneLinkClass}>
                 Create Account
               </Link>
             </span>
           ) : null}
           {roleChoice ? (
-            <Link to="/login" className={linkClass}>
+            <Link to="/login" className={aloneLinkClass}>
               ← Back to role selection
             </Link>
           ) : role && welcomeUrl ? (
-            <a href={welcomeUrl} className={linkClass}>
+            <a href={welcomeUrl} className={aloneLinkClass}>
               ← Back to role selection
             </a>
           ) : null}
@@ -257,7 +260,10 @@ export function LoginPage({
           onBlur={() => setTouched((t) => ({ ...t, password: !!password || t.password }))}
           error={show('password')}
           labelAction={
-            <Link to={`/forgot-password${roleQuery}`} className={`text-sm ${linkClass}`}>
+            <Link
+              to={`/forgot-password${roleQuery}`}
+              className={`text-sm whitespace-nowrap max-[22rem]:text-xs ${linkClass} -mb-1.5 inline-block pb-1.5 pointer-coarse:-mt-3.5 pointer-coarse:pt-3.5`}
+            >
               Forgot password?
             </Link>
           }
@@ -368,7 +374,7 @@ export function ForgotPasswordPage({ brand }: AuthScreenProps) {
   }
 
   const back = (
-    <Link to={loginPath} className={linkClass}>
+    <Link to={loginPath} className={aloneLinkClass}>
       Back to Login
     </Link>
   );
@@ -546,7 +552,7 @@ export function ResetPasswordPage({ brand }: AuthScreenProps) {
       brand={brand}
       title="Choose a new password"
       footer={
-        <Link to="/login" className={linkClass}>
+        <Link to="/login" className={aloneLinkClass}>
           Back to sign in
         </Link>
       }

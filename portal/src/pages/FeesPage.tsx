@@ -21,15 +21,17 @@ import {
 import {
   Alert,
   Badge,
-  Breadcrumbs,
   Button,
   Card,
   CardBody,
   CardHeader,
   ContentSkeleton,
   EmptyState,
-  PageHeader,
+  PanelEmpty,
+  PanelList,
+  PanelRow,
   StatCard,
+  StatGrid,
   Table,
   Td,
   Th,
@@ -38,38 +40,27 @@ import {
 } from '@educonnect/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+  BadgePercent,
   CalendarClock,
-  ChevronRight,
+  ChartPie,
   CircleAlert,
+  CircleCheck,
   FileDown,
+  History,
   IndianRupee,
+  ReceiptIndianRupee,
   Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
+import { Navigate, useParams, useNavigate } from 'react-router';
+import { FeeMeter } from '../components/FeeMeter';
+import { LoadError, PortalHeader, AddChildLink } from '../components/PortalHeader';
+import { StudentLinkCard } from '../components/StudentLinkCard';
 import { api } from '../lib/api';
+import { StudentSwitcher } from '../components/StudentSwitcher';
+import { useLinkedStudents } from '../lib/students';
 
 const overviewKey = ['fees', 'portal'] as const;
-
-function Loading({ label }: { label: string }) {
-  return <ContentSkeleton label={label} />;
-}
-
-function LoadError({ error, retry, title }: { error: unknown; retry(): void; title: string }) {
-  return (
-    <Alert
-      tone="danger"
-      title={title}
-      action={
-        <Button variant="secondary" size="sm" onClick={retry}>
-          Try again
-        </Button>
-      }
-    >
-      {errorMessage(error)}
-    </Alert>
-  );
-}
 
 /** Fees for every student the signed-in parent or student may see. */
 export function FeesPage() {
@@ -79,19 +70,17 @@ export function FeesPage() {
     queryFn: ({ signal }) => api.fees.portal.overview(signal),
   });
   const header = (
-    <>
-      <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Fees' }]} />
-      <PageHeader
-        title="Fees"
-        description="Fees set by the college, what has been paid at the college office and what is still due."
-      />
-    </>
+    <PortalHeader
+      crumbs={[{ label: 'Fees' }]}
+      title="Fees"
+      description="Fees set by the college, what has been paid at the college office and what is still due."
+    />
   );
   if (overview.isPending) {
     return (
       <>
         {header}
-        <Loading label="Loading fees" />
+        <ContentSkeleton label="Loading fees" />
       </>
     );
   }
@@ -124,45 +113,35 @@ export function FeesPage() {
                 ? 'Your college shares fee details with parents. Ask the college office for your fee position.'
                 : 'Students linked to your account appear here once the college office links them.'
             }
+            action={user?.role === 'PARENT' ? <AddChildLink /> : undefined}
           />
         </Card>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2">
           {students.map((s) => (
             <li key={s.student_id}>
-              <Link
+              <StudentLinkCard
                 to={`/fees/${s.student_id}`}
-                className="group block rounded-card focus-visible:outline-offset-4"
+                name={s.full_name}
+                enrollmentNo={s.enrollment_no}
               >
-                <Card className="h-full transition-colors group-hover:border-brand-200">
-                  <CardBody className="flex items-center gap-4">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-ink">{s.full_name}</p>
-                      <p className="text-xs text-ink-muted">Enrollment no. {s.enrollment_no}</p>
-                      <p className="mt-2 text-sm text-ink">
-                        {s.balance !== undefined
-                          ? s.balance > 0
-                            ? `${rupees(s.balance)} remaining`
-                            : 'Nothing remaining'
-                          : `${s.fee_count} fee${s.fee_count === 1 ? '' : 's'}`}
-                      </p>
-                      {s.overdue_count > 0 ? (
-                        <Badge tone="danger" className="mt-1">
-                          {s.overdue_count} overdue
-                        </Badge>
-                      ) : s.next_due_date ? (
-                        <p className="text-xs text-ink-muted">
-                          Next due {formatDate(s.next_due_date)}
-                        </p>
-                      ) : null}
-                    </div>
-                    <ChevronRight
-                      className="size-5 text-ink-faint group-hover:text-brand-700"
-                      aria-hidden
-                    />
-                  </CardBody>
-                </Card>
-              </Link>
+                <p className="mt-2 text-sm text-ink">
+                  {s.balance !== undefined
+                    ? s.balance > 0
+                      ? `${rupees(s.balance)} remaining`
+                      : 'Nothing remaining'
+                    : `${s.fee_count} fee${s.fee_count === 1 ? '' : 's'}`}
+                </p>
+                {s.overdue_count > 0 ? (
+                  <Badge tone="danger" className="mt-1">
+                    {s.overdue_count} overdue
+                  </Badge>
+                ) : s.next_due_date ? (
+                  <p className="mt-1 text-xs text-ink-muted">
+                    Next due {formatDate(s.next_due_date)}
+                  </p>
+                ) : null}
+              </StudentLinkCard>
             </li>
           ))}
         </ul>
@@ -174,6 +153,8 @@ export function FeesPage() {
 /** One student's fees: totals, each fee with its due date, payment history and receipts. */
 export function StudentFeesPage() {
   const { studentId = '' } = useParams();
+  const navigate = useNavigate();
+  const linked = useLinkedStudents();
   const view = useQuery({
     queryKey: [...overviewKey, studentId],
     queryFn: ({ signal }) => api.fees.portal.student(studentId, signal),
@@ -183,14 +164,8 @@ export function StudentFeesPage() {
   const name = view.data?.student.full_name;
   return (
     <>
-      <Breadcrumbs
-        items={[
-          { label: 'Home', to: '/' },
-          { label: 'Fees', to: '/fees' },
-          { label: name ?? 'Student' },
-        ]}
-      />
-      <PageHeader
+      <PortalHeader
+        crumbs={[{ label: 'Fees', to: '/fees' }, { label: name ?? 'Student' }]}
         title={name ? `Fees · ${name}` : 'Fees'}
         description={
           view.data
@@ -198,8 +173,13 @@ export function StudentFeesPage() {
             : undefined
         }
       />
+      <StudentSwitcher
+        students={linked.data ?? []}
+        selected={studentId}
+        onSelect={(id) => void navigate(`/fees/${id}`)}
+      />
       {view.isPending ? (
-        <Loading label="Loading fees" />
+        <ContentSkeleton label="Loading fees" />
       ) : view.isError ? (
         view.error instanceof ApiClientError && view.error.code === 'fees_hidden' ? (
           <Card>
@@ -228,13 +208,14 @@ export function StudentFeesPage() {
 function FullView({ view }: { view: Extract<PortalFeeView, { visibility: 'full' }> }) {
   const s = view.summary;
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="space-y-6">
+      <StatGrid>
         <StatCard
           label="Total fees"
           value={rupees(s.total_assigned)}
           hint={s.adjustments ? `${rupees(s.adjustments)} in concessions and waivers` : undefined}
           icon={IndianRupee}
+          tone="brand"
         />
         <StatCard
           label="Paid"
@@ -244,25 +225,45 @@ function FullView({ view }: { view: Extract<PortalFeeView, { visibility: 'full' 
               ? `${rupees(s.pending_clearance)} by cheque awaiting the bank`
               : undefined
           }
-          icon={Wallet}
+          icon={CircleCheck}
           tone="success"
         />
         <StatCard
           label="Remaining"
           value={rupees(s.balance)}
-          hint={s.overdue_count ? `${rupees(s.overdue_amount)} overdue` : undefined}
-          icon={s.overdue_count ? CircleAlert : IndianRupee}
-          tone={s.overdue_count ? 'danger' : s.balance > 0 ? 'warning' : 'success'}
+          hint={
+            s.overdue_count ? (
+              <span className="font-medium text-danger">{rupees(s.overdue_amount)} overdue</span>
+            ) : undefined
+          }
+          icon={s.overdue_count ? CircleAlert : Wallet}
+          tone={s.overdue_count ? 'danger' : 'accent'}
         />
         <StatCard
           label="Next due date"
           value={s.next_due_date ? formatDate(s.next_due_date) : 'None'}
           icon={CalendarClock}
+          tone="info"
         />
-      </div>
+      </StatGrid>
+      <Card>
+        <CardHeader
+          title="Payment progress"
+          description="Fees are paid at the college office. Online payment is not available yet."
+          icon={Wallet}
+          tone="accent"
+        />
+        <CardBody>
+          {s.paid + s.balance > 0 ? (
+            <FeeMeter paid={s.paid} balance={s.balance} />
+          ) : (
+            <p className="text-sm text-ink-muted">There is nothing to pay.</p>
+          )}
+        </CardBody>
+      </Card>
       {view.by_category && view.by_category.length ? (
         <Card>
-          <CardHeader title={STRINGS.fees.breakdown} />
+          <CardHeader title={STRINGS.fees.breakdown} icon={ChartPie} />
           <Table caption={STRINGS.fees.breakdown}>
             <thead>
               <tr>
@@ -286,9 +287,9 @@ function FullView({ view }: { view: Extract<PortalFeeView, { visibility: 'full' 
         </Card>
       ) : null}
       <Card>
-        <CardHeader title="Fees" />
+        <CardHeader title="Fees" icon={ReceiptIndianRupee} tone="info" />
         {view.fees.length === 0 ? (
-          <EmptyState title="No fees assigned" />
+          <PanelEmpty>No fees assigned.</PanelEmpty>
         ) : (
           <Table caption="Fees">
             <thead>
@@ -350,39 +351,36 @@ function FullView({ view }: { view: Extract<PortalFeeView, { visibility: 'full' 
           <CardHeader
             title="Concessions, waivers and late fees"
             description="Approved by the college, with the reason recorded."
+            icon={BadgePercent}
+            tone="success"
           />
-          <ul className="divide-y divide-line">
+          <PanelList>
             {view.adjustments.map((a) => (
-              <li key={a.id} className="flex items-start justify-between gap-4 px-5 py-3 text-sm">
-                <div>
-                  <p className="font-medium text-ink">
-                    {a.kind === 'late_fee'
-                      ? 'Late fee'
-                      : a.kind === 'waiver'
-                        ? 'Waiver'
-                        : a.kind === 'scholarship'
-                          ? 'Scholarship'
-                          : 'Concession'}{' '}
-                    · {a.fee_name}
-                    {a.status === 'reversed' ? <Badge className="ml-2">Reversed</Badge> : null}
-                  </p>
-                  <p className="text-ink-muted">{a.reason}</p>
-                </div>
-                <p className="shrink-0 tabular-nums">
-                  {a.kind === 'late_fee' ? '+ ' : '− '}
-                  {rupees(a.amount)}
-                </p>
-              </li>
+              <PanelRow
+                key={a.id}
+                title={`${ADJUSTMENT_LABEL[a.kind] ?? 'Concession'} · ${a.fee_name}`}
+                detail={a.reason}
+                trailing={
+                  <span className="flex flex-wrap items-center gap-2 font-medium text-ink tabular-nums">
+                    {a.status === 'reversed' ? <Badge>Reversed</Badge> : null}
+                    {a.kind === 'late_fee' ? '+ ' : '− '}
+                    {rupees(a.amount)}
+                  </span>
+                }
+              />
             ))}
-          </ul>
+          </PanelList>
         </Card>
       ) : null}
-      <p className="text-xs text-ink-muted">
-        Fees are paid at the college office. Online payment is not available yet.
-      </p>
     </div>
   );
 }
+
+const ADJUSTMENT_LABEL: Record<string, string> = {
+  late_fee: 'Late fee',
+  waiver: 'Waiver',
+  scholarship: 'Scholarship',
+};
 
 const PAYMENT_TONE: Record<PortalPaymentStatus, Tone> = {
   paid: 'success',
@@ -402,16 +400,21 @@ function PaymentHistory({ payments }: { payments: FeePayment[] }) {
   });
   return (
     <Card>
-      <CardHeader title="Payment history" description="Payments recorded by the college office." />
+      <CardHeader
+        title="Payment history"
+        description="Payments recorded by the college office."
+        icon={History}
+        tone="success"
+      />
       {failed ? (
-        <div className="px-5 pt-4">
+        <div className="px-5 pb-4">
           <Alert tone="danger" title="The receipt could not be downloaded">
             {failed}
           </Alert>
         </div>
       ) : null}
       {payments.length === 0 ? (
-        <EmptyState title="No payments yet" />
+        <PanelEmpty>No payments yet.</PanelEmpty>
       ) : (
         <Table caption="Payment history">
           <thead>
@@ -445,9 +448,11 @@ function PaymentHistory({ payments }: { payments: FeePayment[] }) {
                   <Td>{METHOD_LABEL[p.method]}</Td>
                   <Td className="text-right tabular-nums">{rupees(p.amount)}</Td>
                   <Td>
-                    <Badge tone={state.tone}>{state.label}</Badge>
+                    <Badge tone={state.tone} dot>
+                      {state.label}
+                    </Badge>
                     {word && word !== 'paid' ? (
-                      <span className="block text-xs text-ink-muted">
+                      <span className="mt-1 block max-w-52 text-xs text-ink-muted">
                         {STRINGS.fees.paymentStatusHint[word]}
                       </span>
                     ) : null}
@@ -480,7 +485,7 @@ function PaymentHistory({ payments }: { payments: FeePayment[] }) {
 
 function StatusView({ view }: { view: Extract<PortalFeeView, { visibility: 'status' }> }) {
   return (
-    <div className="grid gap-6">
+    <div className="space-y-6">
       <Alert
         tone={view.summary.overdue_count ? 'danger' : view.summary.all_paid ? 'success' : 'info'}
       >
@@ -494,29 +499,26 @@ function StatusView({ view }: { view: Extract<PortalFeeView, { visibility: 'stat
         Your college shows amounts to parents only.
       </Alert>
       <Card>
-        <CardHeader title="Fees" />
+        <CardHeader title="Fees" icon={ReceiptIndianRupee} tone="accent" />
         {view.fees.length === 0 ? (
-          <EmptyState title="No fees assigned" />
+          <PanelEmpty>No fees assigned.</PanelEmpty>
         ) : (
-          <ul className="divide-y divide-line">
+          <PanelList>
             {view.fees.map((fee) => (
-              <li
+              <PanelRow
                 key={fee.id}
-                className="flex items-center justify-between gap-4 px-5 py-3 text-sm"
-              >
-                <div>
-                  <p className="font-medium text-ink">{fee.name}</p>
-                  <p className="text-xs text-ink-muted">
-                    {CATEGORY_LABEL[fee.category]} · {fee.academic_year}
-                    {fee.due_date ? ` · due ${formatDate(fee.due_date)}` : ''}
-                  </p>
-                </div>
-                <Badge tone={FEE_STATUS_TONE[fee.display_status]}>
-                  {FEE_STATUS_LABEL[fee.display_status]}
-                </Badge>
-              </li>
+                title={fee.name}
+                detail={`${CATEGORY_LABEL[fee.category]} · ${fee.academic_year}${
+                  fee.due_date ? ` · due ${formatDate(fee.due_date)}` : ''
+                }`}
+                trailing={
+                  <Badge tone={FEE_STATUS_TONE[fee.display_status]}>
+                    {FEE_STATUS_LABEL[fee.display_status]}
+                  </Badge>
+                }
+              />
             ))}
-          </ul>
+          </PanelList>
         )}
       </Card>
     </div>

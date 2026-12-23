@@ -1,16 +1,15 @@
-import type { InboxCategory, InboxNotification } from '@educonnect/api-client';
-import { STRINGS } from '@educonnect/api-client';
-import { errorMessage, formatDateTime } from '@educonnect/screens';
+import { STRINGS, type InboxCategory } from '@educonnect/api-client';
+import { errorMessage, formatDateTime, messageKind } from '@educonnect/screens';
 import {
-  Alert,
   Badge,
-  Breadcrumbs,
   Button,
+  buttonStyles,
   Card,
+  ChoicePills,
   ContentSkeleton,
   cx,
   EmptyState,
-  PageHeader,
+  IconTile,
   Pagination,
   SelectField,
   TextField,
@@ -18,55 +17,25 @@ import {
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Award,
+  Archive,
+  ArchiveRestore,
   BellRing,
-  CalendarCheck,
-  ClipboardList,
-  CalendarDays,
+  CheckCheck,
+  ChevronRight,
+  MailOpen,
   Paperclip,
-  UserRound,
-  Megaphone,
-  MessageSquare,
-  Wallet,
+  Search,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { LoadError, PortalHeader } from '../components/PortalHeader';
 import { api } from '../lib/api';
+import { messageTarget } from '../lib/inbox';
 import { inboxKey } from '../lib/portal';
 
 const PAGE_SIZE = 20;
 
 type View = 'all' | 'unread' | 'archived';
-const INBOX_ICON: Record<InboxCategory, typeof Wallet> = {
-  general: MessageSquare,
-  academic: ClipboardList,
-  attendance: CalendarCheck,
-  fees: Wallet,
-  exam: Award,
-  events: CalendarDays,
-  account: UserRound,
-  important: Megaphone,
-};
-
-const CATEGORY: Record<string, { label: string; icon: typeof Wallet; to?: string }> = {
-  attendance: { label: 'Attendance', icon: CalendarCheck, to: '/attendance' },
-  fee: { label: 'Fees', icon: Wallet, to: '/fees' },
-  exam: { label: 'Results', icon: Award, to: '/results' },
-  form: { label: 'Forms', icon: ClipboardList, to: '/forms' },
-  announcement: { label: 'Announcements', icon: Megaphone, to: '/notices' },
-  general: { label: 'Messages', icon: MessageSquare },
-  account: { label: 'Account', icon: BellRing, to: '/account' },
-};
-
-function target(n: InboxNotification): string | undefined {
-  if (n.link && n.link.startsWith('/')) return n.link;
-  const c = CATEGORY[n.category];
-  if (!c?.to) return undefined;
-  if (n.student_id && ['/attendance', '/fees', '/results'].includes(c.to)) {
-    return `${c.to}/${n.student_id}`;
-  }
-  return c.to;
-}
 
 /** Everything the college sent to this account, newest first. */
 export function InboxPage() {
@@ -125,13 +94,14 @@ export function InboxPage() {
 
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Inbox' }]} />
-      <PageHeader
+      <PortalHeader
+        crumbs={[{ label: 'Inbox' }]}
         title="Inbox"
         description="Messages from the college about attendance, fees, results, forms and announcements."
         actions={
           <Button
             variant="secondary"
+            leadingIcon={<CheckCheck className="size-4" aria-hidden />}
             onClick={() => markAll.mutate()}
             disabled={markAll.isPending || !inbox.data?.unread}
           >
@@ -139,37 +109,23 @@ export function InboxPage() {
           </Button>
         }
       />
-      <div role="radiogroup" aria-label="Show" className="mb-4 flex flex-wrap gap-2">
-        {(
-          [
-            { value: 'all', label: t.all },
-            { value: 'unread', label: t.unread(inbox.data ? inbox.data.unread : null) },
-            { value: 'archived', label: t.archived },
-          ] as const
-        ).map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={view === o.value}
-            onClick={() => {
-              setView(o.value);
-              setPage(1);
-            }}
-            className={cx(
-              'h-9 rounded-full border px-3 text-sm font-medium',
-              view === o.value
-                ? 'border-brand-600 bg-brand-50 text-brand-800'
-                : 'border-line text-ink-muted hover:text-ink',
-            )}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
+      <ChoicePills<View>
+        label="Show"
+        className="mb-4"
+        value={view}
+        onChange={(v) => {
+          setView(v);
+          setPage(1);
+        }}
+        options={[
+          { value: 'all', label: t.all },
+          { value: 'unread', label: t.unread(inbox.data ? inbox.data.unread : null) },
+          { value: 'archived', label: t.archived },
+        ]}
+      />
       <form
         role="search"
-        className="mb-4 grid gap-3 sm:grid-cols-[1fr_14rem_auto] sm:items-end"
+        className="mb-6 grid gap-3 rounded-card border border-line/70 bg-surface p-4 shadow-card sm:grid-cols-[1fr_14rem_auto] sm:items-end sm:p-5"
         onSubmit={(e) => {
           e.preventDefault();
           setQ(typed.trim());
@@ -204,7 +160,11 @@ export function InboxPage() {
             })),
           ]}
         />
-        <Button type="submit" variant="secondary">
+        <Button
+          type="submit"
+          variant="secondary"
+          leadingIcon={<Search className="size-4" aria-hidden />}
+        >
           Search
         </Button>
       </form>
@@ -212,17 +172,11 @@ export function InboxPage() {
       {inbox.isPending ? (
         <ContentSkeleton label="Loading messages" />
       ) : inbox.isError ? (
-        <Alert
-          tone="danger"
+        <LoadError
           title="We couldn't load your messages"
-          action={
-            <Button variant="secondary" size="sm" onClick={() => void inbox.refetch()}>
-              Try again
-            </Button>
-          }
-        >
-          {errorMessage(inbox.error)}
-        </Alert>
+          error={inbox.error}
+          retry={() => void inbox.refetch()}
+        />
       ) : inbox.data.items.length === 0 ? (
         <Card>
           <EmptyState
@@ -242,58 +196,63 @@ export function InboxPage() {
       ) : (
         <>
           <Card>
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-line/70">
               {inbox.data.items.map((n) => {
-                const c = CATEGORY[n.category] ?? CATEGORY.general!;
-                const Icon = n.inbox_category ? INBOX_ICON[n.inbox_category] : c.icon;
-                const label = n.inbox_category ? t.categories[n.inbox_category] : c.label;
-                const to = target(n);
+                const { icon, label } = messageKind(n);
+                const to = messageTarget(n);
                 const unread = !n.read_at;
+                const quiet = buttonStyles({ variant: 'ghost', size: 'sm' });
                 return (
                   <li
                     key={n.id}
-                    className={cx('flex gap-3 px-4 py-4 sm:px-5', unread && 'bg-brand-50/40')}
+                    className={cx(
+                      'flex gap-3 px-4 py-4 sm:gap-4 sm:px-5',
+                      unread && 'bg-info-soft/40',
+                    )}
                   >
-                    <span
-                      className={cx(
-                        'flex size-9 shrink-0 items-center justify-center rounded-full',
-                        unread ? 'bg-brand-100 text-brand-800' : 'bg-subtle text-ink-muted',
-                      )}
-                    >
-                      <Icon className="size-4" aria-hidden />
-                    </span>
+                    <IconTile icon={icon} tone={unread ? 'info' : 'neutral'} />
                     <div className="min-w-0 flex-1">
-                      <p className="flex flex-wrap items-center gap-2">
-                        <span className={cx('text-sm text-ink', unread && 'font-semibold')}>
-                          {n.title}
-                        </span>
+                      <h2
+                        className={cx(
+                          'flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.9375rem] break-words text-ink',
+                          unread ? 'font-semibold' : 'font-medium',
+                        )}
+                      >
+                        {n.title}
                         {unread ? <Badge tone="info">New</Badge> : null}
                         {n.priority === 'urgent' ? <Badge tone="danger">Urgent</Badge> : null}
                         {n.priority === 'important' ? (
                           <Badge tone="warning">Important</Badge>
                         ) : null}
+                      </h2>
+                      <p className="mt-1 max-w-prose text-sm leading-6 break-words whitespace-pre-line text-ink-muted">
+                        {n.body}
                       </p>
-                      <p className="mt-1 text-sm whitespace-pre-line text-ink-muted">{n.body}</p>
-                      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-faint">
+                      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
                         <span>{formatDateTime(n.created_at)}</span>
                         <span>{label}</span>
                         {n.sender ? <span>{t.from(n.sender, Boolean(n.automatic))}</span> : null}
                         {n.student_name ? <span>About {n.student_name}</span> : null}
                         {n.attachment_count ? (
                           <span className="inline-flex items-center gap-1">
-                            <Paperclip className="size-3" aria-hidden />
+                            <Paperclip className="size-3.5" aria-hidden />
                             {t.attachments(n.attachment_count)}
                           </span>
                         ) : null}
                       </p>
-                      <div className="mt-2 flex flex-wrap gap-3">
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
                         {to ? (
                           <Link
                             to={to}
                             onClick={() => (unread ? markOne.mutate(n.id) : undefined)}
-                            className="text-sm font-medium text-brand-700 hover:underline"
+                            className={buttonStyles({
+                              variant: 'secondary',
+                              size: 'sm',
+                              className: 'mr-1.5',
+                            })}
                           >
                             Open
+                            <ChevronRight className="size-4" aria-hidden />
                           </Link>
                         ) : null}
                         {unread ? (
@@ -301,8 +260,9 @@ export function InboxPage() {
                             type="button"
                             onClick={() => markOne.mutate(n.id)}
                             disabled={markOne.isPending}
-                            className="text-sm font-medium text-ink-muted hover:text-ink hover:underline"
+                            className={quiet}
                           >
+                            <MailOpen className="size-4" aria-hidden />
                             Mark as read
                           </button>
                         ) : null}
@@ -311,8 +271,13 @@ export function InboxPage() {
                           onClick={() => archive.mutate({ id: n.id, back: Boolean(n.archived_at) })}
                           disabled={archive.isPending}
                           aria-label={`${n.archived_at ? t.unarchive : t.archive}: ${n.title}`}
-                          className="text-sm font-medium text-ink-muted hover:text-ink hover:underline"
+                          className={quiet}
                         >
+                          {n.archived_at ? (
+                            <ArchiveRestore className="size-4" aria-hidden />
+                          ) : (
+                            <Archive className="size-4" aria-hidden />
+                          )}
                           {n.archived_at ? t.unarchive : t.archive}
                         </button>
                       </div>

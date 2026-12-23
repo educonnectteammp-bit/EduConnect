@@ -6,10 +6,11 @@ import {
   Button,
   PasswordField,
   SelectField,
-  Spinner,
   Steps,
   TextField,
   type BrandProps,
+  ErrorState,
+  Skeleton,
 } from '@educonnect/ui';
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, type MouseEvent, useEffect, useState } from 'react';
@@ -31,10 +32,10 @@ import {
   type ChildEntry,
   type SignupFields,
 } from './signupForm';
+import { aloneLinkClass } from './links';
 
-const linkClass = 'font-medium text-brand-700 hover:underline';
 const textButton =
-  'text-sm font-medium text-brand-700 hover:underline disabled:text-ink-faint disabled:no-underline';
+  'inline-flex min-h-6 items-center text-sm font-medium text-brand-700 hover:underline disabled:text-ink-faint disabled:no-underline pointer-coarse:min-h-11 text-left';
 
 export interface SignUpPageProps {
   brand: BrandProps;
@@ -167,7 +168,7 @@ export function SignUpPage({ brand, roles }: SignUpPageProps) {
   const footer = (
     <span>
       Already have an account?{' '}
-      <Link to={loginPath} className={linkClass} onClick={guard}>
+      <Link to={loginPath} className={aloneLinkClass} onClick={guard}>
         Log in
       </Link>
     </span>
@@ -188,10 +189,19 @@ export function SignUpPage({ brand, roles }: SignUpPageProps) {
     return (
       <AuthShell brand={brand} title={title} footer={footer}>
         {colleges.isError ? (
-          <Alert tone="danger">{errorMessage(colleges.error)}</Alert>
+          <ErrorState
+            compact
+            message={errorMessage(colleges.error)}
+            onRetry={() => void colleges.refetch()}
+          />
         ) : (
-          <div className="flex justify-center py-6">
-            <Spinner />
+          <div role="status" aria-label="Loading the form" className="space-y-5">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="space-y-2">
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-11 w-full" />
+              </div>
+            ))}
           </div>
         )}
       </AuthShell>

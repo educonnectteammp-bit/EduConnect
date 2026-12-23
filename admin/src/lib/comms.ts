@@ -30,8 +30,6 @@ export const commsKeys = {
   reminderRuns: ['reminders', 'runs'] as const,
 };
 
-/** Accepted upload types (the server checks the content too). */
-export const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 
 /** A problem with a chosen file before it is sent, or null. */

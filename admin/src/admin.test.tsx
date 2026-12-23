@@ -175,7 +175,7 @@ describe('admin dashboard', () => {
     expect(screen.getByText('181 present, 19 absent')).toBeInTheDocument();
     expect(screen.getByText('Below 75% attendance')).toBeInTheDocument();
     expect(screen.getByText('₹6,12,500')).toBeInTheDocument();
-    expect(screen.getByText('Failed notifications').parentElement).toHaveTextContent('8');
+    expect(screen.getByRole('link', { name: /Failed notifications.*8/ })).toBeInTheDocument();
     expect(screen.getByText('Semester 3 tuition fee')).toBeInTheDocument();
     expect(screen.getByText('Unit Test 1')).toBeInTheDocument();
     // Chart: one labelled bar per day, unmarked days said so; the table view has the same data.
@@ -187,6 +187,46 @@ describe('admin dashboard', () => {
     expect(
       within(screen.getByRole('table', { name: 'Daily attendance' })).getByText('80%'),
     ).toBeInTheDocument();
+  });
+
+  it('lists recent changes without sign-ins, and keeps working when another card fails', async () => {
+    startSignedIn();
+    const entry = (id: string, action: string, actor_name: string) => ({
+      id,
+      action,
+      actor_name,
+      occurred_at: '2026-12-05T10:00:00+05:30',
+      outcome: 'success',
+      entity_type: null,
+      entity_id: null,
+      actor_role: 'COLLEGE_ADMIN',
+      actor_id: null,
+      actor_email: null,
+      ip_address: null,
+      user_agent: null,
+      metadata: {},
+      request_id: null,
+    });
+    mockApi({
+      ...asAdmin,
+      '/api/v1/admin/dashboard': () => ok(STATS),
+      '/api/v1/admin/audit-logs': () =>
+        page([
+          entry('a1', 'auth.login', 'Ravi Kulkarni'),
+          entry('a2', 'exam.results_published', 'Meena Shah'),
+        ]),
+      '/api/v1/admin/notifications/deliveries': () => fail(500, 'internal_error', 'Try later.'),
+    });
+    renderRoute('/');
+
+    expect(await screen.findByText('Exam: results published')).toBeInTheDocument();
+    expect(screen.getByText(/Meena Shah/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ravi Kulkarni/)).not.toBeInTheDocument();
+    const messages = screen
+      .getByRole('heading', { name: 'Recent notifications' })
+      .closest('section')!;
+    expect(await within(messages).findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.getByText('90.5%')).toBeInTheDocument();
   });
 
   it('shows an error with a retry when the statistics fail to load', async () => {

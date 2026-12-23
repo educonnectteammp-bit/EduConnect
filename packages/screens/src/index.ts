@@ -44,6 +44,7 @@ export { RequireAuth } from './RequireAuth';
 export type { RequireAuthProps } from './RequireAuth';
 export {
   linkCodeQueryKey,
+  linkedStudentsQueryKey,
   linkRequestsQueryKey,
   sessionsQueryKey,
   studentQueryKey,
@@ -95,3 +96,7 @@ export {
   NoticeFeed,
   SubmissionTimeline,
 } from './comms';
+export { messageKind } from './messageKind';
+export { lazyPage } from './lazyPage';
+export { NotFoundPage, RouteErrorPage } from './StatusPages';
+export { FILE_ACCEPT } from './files';

@@ -1,7 +1,6 @@
 import type { ExamReportOptions, ExamReportTable } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import {
-  Alert,
   Button,
   Card,
   CardBody,
@@ -14,13 +13,22 @@ import {
   Td,
   Th,
   Tr,
-  cx,
   useToast,
+  StatGrid,
+  ErrorState,
 } from '@educonnect/ui';
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { CircleCheck, CircleX, FileDown, FileSpreadsheet, UsersRound } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router';
-import { AdminHeader, QueryBlock } from '../../components/ListParts';
+import {
+  CircleCheck,
+  CircleX,
+  FileDown,
+  FileSpreadsheet,
+  UsersRound,
+  ChartColumn,
+  FileChartColumn,
+} from 'lucide-react';
+import { useSearchParams } from 'react-router';
+import { AdminHeader, QueryBlock, LinkTabs } from '../../components/ListParts';
 import { problemText } from '../../lib/admin';
 import { saveFile } from '../../lib/attendance';
 import { EXAM_STATUS_LABEL, examKeys, formatMarks } from '../../lib/exams';
@@ -66,24 +74,7 @@ export function ExamReportsPage() {
         title="Examination reports"
         description="Subject-wise marks with pass figures, and the result sheet of a class. Results not yet published are shown as provisional."
       />
-      <nav aria-label="Report type" className="mb-4 flex flex-wrap gap-1 border-b border-line">
-        {TABS.map((t) => (
-          <Link
-            key={t.id}
-            to={`?tab=${t.id}`}
-            replace
-            aria-current={tab === t.id ? 'page' : undefined}
-            className={cx(
-              '-mb-px border-b-2 px-4 py-2 text-sm font-medium',
-              tab === t.id
-                ? 'border-brand-700 text-brand-800'
-                : 'border-transparent text-ink-muted hover:text-ink',
-            )}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <LinkTabs label="Report type" tabs={TABS} current={tab} />
       <QueryBlock query={options} label="report options">
         {(o) =>
           tab === 'subject' ? (
@@ -154,17 +145,20 @@ function SubjectTab({ options, p, set }: TabProps) {
 
   if (options.papers.length === 0) {
     return (
-      <EmptyState
-        title="No examination papers to report on"
-        description="Reports appear once an examination you teach in is scheduled."
-      />
+      <Card>
+        <EmptyState
+          icon={<FileChartColumn className="size-5" aria-hidden />}
+          title="No examination papers to report on"
+          description="Reports appear once an examination you teach in is scheduled."
+        />
+      </Card>
     );
   }
   const s = report.data?.statistics;
   return (
     <>
       <Card className="mb-6">
-        <CardBody className="grid gap-4 sm:grid-cols-3">
+        <CardBody className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <SelectField
             label="Examination"
             placeholder="Choose an examination"
@@ -196,19 +190,23 @@ function SubjectTab({ options, p, set }: TabProps) {
         </CardBody>
       </Card>
       {!ready ? (
-        <EmptyState
-          title="Choose a paper"
-          description="Pick the examination, subject and division to see the marks."
-        />
+        <Card>
+          <EmptyState
+            icon={<FileChartColumn className="size-5" aria-hidden />}
+            title="Choose a paper"
+            description="Pick the examination, subject and division to see the marks."
+          />
+        </Card>
       ) : (
         <>
           {s ? (
-            <div className="mb-6 grid gap-4 sm:grid-cols-4">
+            <StatGrid columns={4} className="mb-6">
               <StatCard
                 label="Appeared"
                 value={s.appeared}
                 hint={`of ${s.students} students · ${s.absent} absent`}
                 icon={UsersRound}
+                tone="brand"
               />
               <StatCard
                 label="Passed"
@@ -226,6 +224,8 @@ function SubjectTab({ options, p, set }: TabProps) {
               />
               <StatCard
                 label="Average"
+                icon={ChartColumn}
+                tone="accent"
                 value={s.average === null ? '–' : formatMarks(s.average)}
                 hint={
                   s.highest === null
@@ -233,7 +233,7 @@ function SubjectTab({ options, p, set }: TabProps) {
                     : `Highest ${formatMarks(s.highest)} · lowest ${formatMarks(s.lowest ?? 0)}`
                 }
               />
-            </div>
+            </StatGrid>
           ) : null}
           <ReportTableCard report={report} kind="subject" query={query} />
         </>
@@ -263,10 +263,13 @@ function ResultSheetTab({ options, p, set }: TabProps) {
 
   if (options.examinations.length === 0) {
     return (
-      <EmptyState
-        title="No result sheets for you"
-        description="A result sheet covers a whole class. It is available to administrators and to the class teacher."
-      />
+      <Card>
+        <EmptyState
+          icon={<FileChartColumn className="size-5" aria-hidden />}
+          title="No result sheets for you"
+          description="A result sheet covers a whole class. It is available to administrators and to the class teacher."
+        />
+      </Card>
     );
   }
   return (
@@ -294,14 +297,17 @@ function ResultSheetTab({ options, p, set }: TabProps) {
         </CardBody>
       </Card>
       {!ready ? (
-        <EmptyState
-          title="Choose an examination"
-          description={
-            options.all_divisions
-              ? 'Pick an examination; leave the division empty for the whole semester.'
-              : 'Pick an examination and your class.'
-          }
-        />
+        <Card>
+          <EmptyState
+            icon={<FileChartColumn className="size-5" aria-hidden />}
+            title="Choose an examination"
+            description={
+              options.all_divisions
+                ? 'Pick an examination; leave the division empty for the whole semester.'
+                : 'Pick an examination and your class.'
+            }
+          />
+        </Card>
       ) : (
         <ReportTableCard report={report} kind="result-sheet" query={query} />
       )}
@@ -335,15 +341,18 @@ function ReportTableCard({
   }
   if (report.isError) {
     return (
-      <Alert tone="danger" title="The report could not be loaded">
-        {problemText(report.error)}
-      </Alert>
+      <ErrorState
+        title="The report could not be loaded"
+        message={problemText(report.error)}
+        onRetry={() => void report.refetch()}
+      />
     );
   }
   const table = report.data.table;
   return (
     <Card>
       <CardHeader
+        icon={FileChartColumn}
         title={table.title}
         description={
           <span className="grid gap-0.5">
@@ -353,7 +362,7 @@ function ReportTableCard({
           </span>
         }
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
               size="sm"

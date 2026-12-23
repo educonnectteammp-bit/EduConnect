@@ -1,125 +1,132 @@
 /**
  * EduConnect design tokens: the single list of colours, type, radii and shadows.
  *
- * The web apps consume them as Tailwind theme variables (see styles/theme.css,
- * which must stay in sync; a unit test enforces it). The optional mobile app can
- * import this object directly.
+ * The web apps consume them as Tailwind theme variables (see styles/theme.css, which
+ * must stay in sync; a unit test enforces it). The phone app has its own copy of the
+ * earlier palette (mobile/src/lib/palette.ts) until its redesign.
  *
- * Palette: institutional maroon and gold taken from the college's own branding,
- * on warm neutrals. Text colours meet WCAG AA contrast on the surfaces they sit on.
+ * Palette (A-170): warm cream pages, white cards, and pastel accents.
+ *   primary  orange, main actions. Its label is dark navy: white on this orange is
+ *            only 2.3:1, navy is 6.6:1.
+ *   brand    lavender: links, selection, focus, charts and academic information.
+ *   accent   peach and orange highlights.
+ *   info     blue for information; success is mint, for completed and positive states.
+ * Text meets WCAG AA (4.5:1) on every surface it is used on; tokens.test.ts checks it.
  */
 export const colors = {
   brand: {
-    50: '#fbf3f2',
-    100: '#f5e1df',
-    200: '#ebc2be',
-    300: '#db9891',
-    400: '#c4675e',
-    500: '#a8443a',
-    600: '#8e3229',
-    700: '#75281f',
-    800: '#5e2019',
-    900: '#461811',
+    50: '#eee8fa',
+    100: '#e2d9f6',
+    200: '#cdc0ee',
+    300: '#ad9ddf',
+    400: '#8171c5',
+    500: '#8171c5',
+    600: '#6c5bb2',
+    700: '#5b4a9e',
+    800: '#473a80',
+    900: '#342a60',
   },
-  gold: {
-    100: '#fdf3cf',
-    300: '#f6d66b',
-    500: '#d9a91a',
-    700: '#8a6a0c',
+  accent: {
+    soft: '#fbe8d7',
+    line: '#f3cfb0',
+    base: '#e89a63',
+    strong: '#c97845',
+    ink: '#8a4a20',
   },
-  canvas: '#f7f6f4',
+  canvas: '#fff8f0',
   surface: '#ffffff',
-  subtle: '#f1efec',
-  line: '#e4e1dc',
-  'line-strong': '#8c847e',
-  ink: '#1c1917',
-  'ink-muted': '#57534e',
-  'ink-faint': '#6d6661',
-  success: '#15803d',
-  'success-soft': '#dcfce7',
-  warning: '#b45309',
-  'warning-soft': '#fef3c7',
-  danger: '#b91c1c',
-  'danger-soft': '#fee2e2',
-  info: '#1d4ed8',
-  'info-soft': '#dbeafe',
-  // Solid fills under white text (badges, the danger button, attendance choices).
-  // Kept separate from the text colours above so dark mode can lighten text only.
-  'success-solid': '#15803d',
-  'warning-solid': '#b45309',
-  'danger-solid': '#b91c1c',
-  'info-solid': '#1d4ed8',
-  // The primary action (buttons, selected chips, the logo tile).
-  primary: '#75281f',
-  'primary-hover': '#5e2019',
-  'primary-active': '#461811',
-  'on-primary': '#ffffff',
+  subtle: '#faf1e7',
+  line: '#e8dccf',
+  'line-strong': '#8a8071',
+  ink: '#25243a',
+  'ink-muted': '#5b586b',
+  'ink-faint': '#676475',
+  success: '#2f6b50',
+  'success-soft': '#e4f2e8',
+  warning: '#8a4b12',
+  'warning-soft': '#fcebcb',
+  danger: '#b3372f',
+  'danger-soft': '#fbe3e1',
+  info: '#315c78',
+  'info-soft': '#e5f1f8',
+  'success-solid': '#2f6b50',
+  'warning-solid': '#8a4b12',
+  'danger-solid': '#b3372f',
+  'info-solid': '#315c78',
+  'brand-solid': '#5b4a9e',
+  primary: '#e89a63',
+  'primary-hover': '#e08c50',
+  'primary-active': '#d47f44',
+  'on-primary': '#25243a',
 } as const;
 
 /**
- * Dark theme (Phase 12): the same names with values for dark surfaces. The brand
- * and status colours used as text are lightened; solid fills keep white text.
- * Every text pair meets WCAG AA (4.5:1) and control borders 3:1, like the light theme.
+ * Dark theme: the same names on warm plum surfaces. Text colours are lightened; solid
+ * fills keep white text, and the orange primary keeps its navy label.
  */
 export const darkColors = {
   brand: {
-    50: '#2c1714',
-    100: '#3a1d19',
-    200: '#5c2c25',
-    300: '#8a4238',
-    400: '#c4675e',
-    500: '#d98a80',
-    600: '#eaa79e',
-    700: '#f0bab2',
-    800: '#f6d3cd',
-    900: '#fbe7e4',
+    50: '#2f2946',
+    100: '#3a3258',
+    200: '#4d4374',
+    300: '#6a5d9c',
+    400: '#8171c5',
+    500: '#9385d3',
+    600: '#a797e2',
+    700: '#c3b7f0',
+    800: '#d9d0f8',
+    900: '#ece7fc',
   },
-  gold: {
-    100: '#3a300f',
-    300: '#f6d66b',
-    500: '#e3b83a',
-    700: '#f0cf6b',
+  accent: {
+    soft: '#3d2b22',
+    line: '#5c4030',
+    base: '#e89a63',
+    strong: '#f0ab79',
+    ink: '#f3bc93',
   },
-  canvas: '#121010',
-  surface: '#1c1918',
-  subtle: '#262220',
-  line: '#36302d',
-  'line-strong': '#7a716b',
-  ink: '#f5f2ef',
-  'ink-muted': '#c9c1ba',
-  'ink-faint': '#a89f98',
-  success: '#5cd08a',
-  'success-soft': '#12301f',
-  warning: '#f0b357',
-  'warning-soft': '#33250f',
-  danger: '#f58b8b',
-  'danger-soft': '#3a1717',
-  info: '#8ab4ff',
-  'info-soft': '#14223d',
-  'success-solid': '#15803d',
-  'warning-solid': '#b45309',
-  'danger-solid': '#b91c1c',
-  'info-solid': '#1d4ed8',
-  primary: '#8e3229',
-  'primary-hover': '#a8443a',
-  'primary-active': '#75281f',
-  'on-primary': '#ffffff',
+  canvas: '#17151f',
+  surface: '#211e2c',
+  subtle: '#2b2738',
+  line: '#3a3549',
+  'line-strong': '#857d9a',
+  ink: '#f6f1ec',
+  'ink-muted': '#cbc4d4',
+  'ink-faint': '#aba3b8',
+  success: '#86cfa8',
+  'success-soft': '#1e3329',
+  warning: '#f0bb72',
+  'warning-soft': '#3a2c16',
+  danger: '#f59a93',
+  'danger-soft': '#3f2024',
+  info: '#94c5e4',
+  'info-soft': '#1d2f3d',
+  'success-solid': '#2f6b50',
+  'warning-solid': '#8a4b12',
+  'danger-solid': '#b3372f',
+  'info-solid': '#315c78',
+  'brand-solid': '#5b4a9e',
+  primary: '#e89a63',
+  'primary-hover': '#f0ab79',
+  'primary-active': '#d98a52',
+  'on-primary': '#25243a',
 } as const satisfies Record<keyof typeof colors, unknown>;
 
 export const typography = {
   fontSans:
-    'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif',
+    '"Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif',
   fontMono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
 } as const;
 
 export const radii = {
-  control: '0.5rem',
-  card: '0.75rem',
+  control: '0.75rem',
+  tile: '1rem',
+  card: '1.25rem',
 } as const;
 
 export const shadows = {
-  card: '0 1px 2px 0 rgb(28 25 23 / 0.06)',
-  overlay: '0 10px 30px -10px rgb(28 25 23 / 0.25)',
+  card: '0 1px 2px 0 rgb(72 52 32 / 0.04), 0 10px 28px -16px rgb(72 52 32 / 0.16)',
+  raised: '0 2px 4px 0 rgb(72 52 32 / 0.05), 0 18px 36px -18px rgb(72 52 32 / 0.24)',
+  overlay: '0 24px 56px -20px rgb(37 36 58 / 0.35)',
 } as const;
 
 export const tokens = { colors, darkColors, typography, radii, shadows } as const;

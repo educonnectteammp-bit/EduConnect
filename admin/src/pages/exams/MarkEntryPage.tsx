@@ -17,13 +17,15 @@ import {
   Tr,
   cx,
   useToast,
+  fieldStyles,
+  FilterBar,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClipboardPen, History, RotateCcw, Save, Send } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { FormModal } from '../../components/FormModal';
-import { AdminHeader, QueryBlock } from '../../components/ListParts';
+import { AdminHeader, QueryBlock, PersonCell } from '../../components/ListParts';
 import { fieldErrorsOf, problemText } from '../../lib/admin';
 import {
   EXAM_STATUS_LABEL,
@@ -50,7 +52,7 @@ export function MarkSheetsPage() {
   return (
     <>
       <AdminHeader
-        crumbs={[{ label: 'Marks entry' }]}
+        crumbs={[{ label: 'Examinations' }, { label: 'Marks entry' }]}
         title="Marks entry"
         description={
           isTeacher
@@ -59,7 +61,7 @@ export function MarkSheetsPage() {
         }
       />
       <Card>
-        <div className="flex flex-wrap items-end gap-3 border-b border-line p-4">
+        <FilterBar>
           <SelectField
             label="Status"
             placeholder="All sheets"
@@ -70,7 +72,7 @@ export function MarkSheetsPage() {
             value={status}
             onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {})}
           />
-        </div>
+        </FilterBar>
         <QueryBlock query={sheets} label="mark sheets">
           {(rows) =>
             rows.length === 0 ? (
@@ -107,7 +109,7 @@ export function MarkSheetsPage() {
                       <Td>
                         <Link
                           to={`/marks/${r.examination_subject_id}/${r.division_id}`}
-                          className="font-medium text-brand-700 hover:underline"
+                          className="font-medium text-ink hover:text-brand-700 hover:underline"
                         >
                           {r.subject_code} · {r.subject_name}
                         </Link>
@@ -185,7 +187,11 @@ export function MarkEntryPage() {
     queryFn: ({ signal }) => api.exams.sheets.get(paperId, divisionId, signal),
   });
   return (
-    <QueryBlock query={sheet} label="mark sheet">
+    <QueryBlock
+      query={sheet}
+      label="mark sheet"
+      page={{ title: 'Mark sheet', crumbs: [{ label: 'Marks entry', to: '/marks' }] }}
+    >
       {(data) => <SheetView sheet={data} />}
     </QueryBlock>
   );
@@ -278,6 +284,7 @@ function SheetView({ sheet }: { sheet: MarkSheet }) {
           { label: 'Marks entry', to: '/marks' },
           { label: `${paper.subject_code} · ${sheet.division.name}` },
         ]}
+        hero
         title={`${paper.subject_code} ${paper.subject_name} · ${sheet.division.name}`}
         description={`${sheet.exam.name} (${sheet.exam.exam_type_name}) · ${EXAM_STATUS_LABEL[sheet.exam.status]}${
           paper.exam_date ? ` · ${formatDate(paper.exam_date)}` : ''
@@ -343,6 +350,7 @@ function SheetView({ sheet }: { sheet: MarkSheet }) {
 
       <Card className="mb-4">
         <CardHeader
+          icon={ClipboardPen}
           title="Marks"
           description={`${sheet.summary.students - sheet.summary.incomplete} of ${sheet.summary.students} entered · ${sheet.summary.passed} passing${
             sheet.summary.average !== null
@@ -369,8 +377,8 @@ function SheetView({ sheet }: { sheet: MarkSheet }) {
             <Table caption={`Marks for ${paper.subject_code} ${sheet.division.name}`}>
               <thead>
                 <tr>
-                  <Th>Roll</Th>
                   <Th>Student</Th>
+                  <Th className="@max-[55.99rem]/table:hidden">Roll</Th>
                   {parts.map((p) => (
                     <Th key={p}>
                       {p === 'internal' ? 'Internal' : 'External'} (of{' '}
@@ -389,31 +397,40 @@ function SheetView({ sheet }: { sheet: MarkSheet }) {
                   const errs = rowErrors[s.student_id];
                   return (
                     <Tr key={s.student_id} className={cx(dirty && 'bg-warning-soft')}>
-                      <Td className="tabular-nums">{s.roll_no}</Td>
-                      <Td>
-                        <span className="font-medium text-ink">{s.full_name}</span>
-                        <span className="block text-xs text-ink-muted">{s.enrollment_no}</span>
+                      <Td className="@min-[36rem]/table:min-w-44 @min-[56rem]/table:min-w-60">
+                        <PersonCell
+                          name={s.full_name}
+                          detail={
+                            <>
+                              <span className="@min-[56rem]/table:hidden">Roll {s.roll_no} · </span>
+                              {s.enrollment_no}
+                            </>
+                          }
+                        />
                         {errs ? (
-                          <span role="alert" className="text-danger-700 block text-xs">
+                          <span role="alert" className="block text-xs text-danger">
                             {errs.join(' ')}
                           </span>
                         ) : null}
                       </Td>
+                      <Td className="tabular-nums @max-[55.99rem]/table:hidden!">{s.roll_no}</Td>
                       {parts.map((p) => {
                         const absentKey = `${p}_absent` as const;
                         return (
                           <Td key={p}>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 @min-[36rem]/table:@max-[55.99rem]/table:flex-col @min-[36rem]/table:@max-[55.99rem]/table:items-start @min-[36rem]/table:@max-[55.99rem]/table:gap-1">
                               <input
                                 type="text"
                                 inputMode="decimal"
                                 aria-label={`${p === 'internal' ? 'Internal' : 'External'} marks for ${s.full_name}`}
-                                className="disabled:bg-surface-muted w-20 rounded-control border border-line px-2 py-1 text-right tabular-nums"
+                                className={fieldStyles({
+                                  className: 'h-10 max-w-20 min-w-16 px-3 text-right tabular-nums',
+                                })}
                                 value={d[absentKey] ? '' : d[p]}
                                 disabled={!editable || d[absentKey]}
                                 onChange={(e) => update(s, { [p]: e.target.value })}
                               />
-                              <label className="flex items-center gap-1 text-xs text-ink-muted">
+                              <label className="flex min-h-10 cursor-pointer items-center gap-1.5 px-1 text-xs text-ink-muted">
                                 <input
                                   type="checkbox"
                                   checked={d[absentKey]}
@@ -436,7 +453,7 @@ function SheetView({ sheet }: { sheet: MarkSheet }) {
                         <input
                           type="text"
                           aria-label={`Remarks for ${s.full_name}`}
-                          className="disabled:bg-surface-muted w-36 rounded-control border border-line px-2 py-1 text-sm"
+                          className={fieldStyles({ className: 'h-10 min-w-28 px-3' })}
                           value={d.remarks}
                           maxLength={500}
                           disabled={!editable}
@@ -467,7 +484,7 @@ function SheetView({ sheet }: { sheet: MarkSheet }) {
               <div className="flex flex-wrap items-end gap-3 border-t border-line p-4">
                 {sheet.reason_required ? (
                   <TextAreaField
-                    className="min-w-72 flex-1"
+                    className="min-w-60 flex-1"
                     label="Reason for the correction"
                     rows={2}
                     value={reason}
@@ -475,7 +492,7 @@ function SheetView({ sheet }: { sheet: MarkSheet }) {
                     onChange={(e) => setReason(e.target.value)}
                   />
                 ) : (
-                  <p className="flex-1 text-sm text-ink-muted">
+                  <p className="min-w-60 flex-1 text-sm text-ink-muted">
                     Saved marks stay editable until you submit the sheet. AB = absent from that part
                     (counts as 0).
                   </p>
@@ -498,6 +515,8 @@ function SheetView({ sheet }: { sheet: MarkSheet }) {
 
       <Card>
         <CardHeader
+          icon={History}
+          tone="accent"
           title="Change history"
           description="Every entry and correction, with who made it and why."
           actions={
@@ -526,7 +545,7 @@ function SheetView({ sheet }: { sheet: MarkSheet }) {
         After submitting, only the college office can change these marks (with a reason) or reopen
         the sheet for you.
         {submit.isError ? (
-          <span className="text-danger-700 mt-2 block">{problemText(submit.error)}</span>
+          <span className="mt-2 block text-danger">{problemText(submit.error)}</span>
         ) : null}
       </ConfirmDialog>
       {dialog === 'reopen' ? <ReopenModal sheet={sheet} onClose={() => setDialog(null)} /> : null}

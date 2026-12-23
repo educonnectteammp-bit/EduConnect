@@ -17,6 +17,7 @@ import {
   EmptyState,
   SelectField,
   StatCard,
+  StatGrid,
   Table,
   Td,
   TextAreaField,
@@ -25,6 +26,7 @@ import {
   Tr,
   buttonStyles,
   useToast,
+  ErrorState,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -36,11 +38,12 @@ import {
   ReceiptIndianRupee,
   Search,
   Wallet,
+  FileText,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { FormModal } from '../../components/FormModal';
-import { AdminHeader, ListToolbar, PagedBody } from '../../components/ListParts';
+import { AdminHeader, ListToolbar, PagedBody, PersonCell } from '../../components/ListParts';
 import { PAGE_SIZE, fieldErrorsOf, problemText, useListState } from '../../lib/admin';
 import {
   CATEGORY_LABEL,
@@ -114,14 +117,17 @@ export function StudentFeesPage() {
           </div>
         }
       />
-      <nav aria-label="Fee screens" className="mb-4 flex flex-wrap gap-2">
-        <Link to="/fees/structures" className={buttonStyles({ variant: 'ghost', size: 'sm' })}>
+      <nav aria-label="Fee screens" className="mb-5 flex flex-wrap gap-2">
+        <Link to="/fees/structures" className={buttonStyles({ variant: 'secondary', size: 'sm' })}>
+          <ReceiptIndianRupee className="size-4" aria-hidden />
           Fee structures
         </Link>
-        <Link to="/fees/payments" className={buttonStyles({ variant: 'ghost', size: 'sm' })}>
+        <Link to="/fees/payments" className={buttonStyles({ variant: 'secondary', size: 'sm' })}>
+          <Wallet className="size-4" aria-hidden />
           Payments
         </Link>
-        <Link to="/fees/reports" className={buttonStyles({ variant: 'ghost', size: 'sm' })}>
+        <Link to="/fees/reports" className={buttonStyles({ variant: 'secondary', size: 'sm' })}>
+          <FileText className="size-4" aria-hidden />
           Reports and defaulters
         </Link>
       </nav>
@@ -205,12 +211,13 @@ export function StudentFeesPage() {
 
 function SummaryCards({ summary }: { summary: FeeListSummary }) {
   return (
-    <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <StatGrid columns={4} className="mb-6">
       <StatCard
         label="Total assigned"
         value={rupees(summary.total_assigned)}
         hint={`${summary.count} fees · ${summary.students} students${summary.adjustments ? ` · ${rupees(summary.adjustments)} concessions and waivers` : ''}`}
         icon={IndianRupee}
+        tone="brand"
       />
       <StatCard
         label="Received"
@@ -228,7 +235,7 @@ function SummaryCards({ summary }: { summary: FeeListSummary }) {
         value={rupees(summary.outstanding)}
         hint="Assigned − received − approved adjustments"
         icon={Clock}
-        tone="warning"
+        tone="accent"
       />
       <StatCard
         label="Overdue"
@@ -237,7 +244,7 @@ function SummaryCards({ summary }: { summary: FeeListSummary }) {
         icon={CircleAlert}
         tone={summary.overdue_count ? 'danger' : 'neutral'}
       />
-    </div>
+    </StatGrid>
   );
 }
 
@@ -266,13 +273,11 @@ export function FeeTable({
           <Tr key={fee.id}>
             {showStudent ? (
               <Td>
-                <Link to={`/fees/${fee.id}`} className="font-medium text-brand-700 hover:underline">
-                  {fee.full_name}
-                </Link>
-                <span className="block text-xs text-ink-muted">
-                  {fee.enrollment_no} · {fee.course_code}
-                  {fee.division_code ? ` ${fee.division_code}` : ''}
-                </span>
+                <PersonCell
+                  name={fee.full_name}
+                  to={`/fees/${fee.id}`}
+                  detail={`${fee.enrollment_no} · ${fee.course_code}${fee.division_code ? ` ${fee.division_code}` : ''}`}
+                />
               </Td>
             ) : null}
             <Td>
@@ -478,7 +483,11 @@ export function ObligationModal({
               results.isPending ? (
                 <p className="text-sm text-ink-muted">Searching…</p>
               ) : results.isError ? (
-                <Alert tone="danger">{problemText(results.error)}</Alert>
+                <ErrorState
+                  compact
+                  message={problemText(results.error)}
+                  onRetry={() => void results.refetch()}
+                />
               ) : results.data.items.length === 0 ? (
                 <p className="text-sm text-ink-muted">No student matches “{search}”.</p>
               ) : (

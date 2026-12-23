@@ -6,16 +6,16 @@ import {
   ResetPasswordPage,
   SignUpPage,
   AccountPage,
+  lazyPage,
+  NotFoundPage,
+  RouteErrorPage,
 } from '@educonnect/screens';
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import { AppRoot } from './AppRoot';
-import { lazyPage } from './components/lazyPage';
 import { brand } from './lib/api';
 import { env } from './lib/env';
 import { ClassRosterPage } from './pages/ClassRosterPage';
 import { MyClassesPage } from './pages/MyClassesPage';
-import { NotFoundPage } from './pages/NotFoundPage';
-import { RouteErrorPage } from './pages/RouteErrorPage';
 import { StudentsPage } from './pages/StudentsPage';
 import { UsersPage } from './pages/UsersPage';
 import { StaffLayout } from './StaffLayout';

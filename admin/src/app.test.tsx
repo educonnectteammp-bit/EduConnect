@@ -18,8 +18,12 @@ import {
 
 const me = (user: CurrentUser) => () => ok(user);
 
-function navLinks() {
+/** Every link of the main menu, opening the groups that are folded (long menus). */
+async function navLinks() {
   const nav = screen.getAllByRole('navigation', { name: 'Main' })[0]!;
+  for (const group of within(nav).queryAllByRole('button', { expanded: false })) {
+    await userEvent.click(group);
+  }
   return within(nav)
     .getAllByRole('link')
     .map((link) => link.getAttribute('href'));
@@ -52,7 +56,10 @@ describe('sign-in', () => {
       await screen.findByRole('heading', { name: 'Users' }, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(session.get()?.access_token).toBe('access-token');
-    expect(requestsMade(fetch)).toContain('GET /api/v1/admin/users?page=1&page_size=25');
+    // The list is asked for just after the heading appears.
+    await waitFor(() =>
+      expect(requestsMade(fetch)).toContain('GET /api/v1/admin/users?page=1&page_size=25'),
+    );
   });
 
   it('checks the form before calling the API', async () => {
@@ -156,7 +163,7 @@ describe('role-based screens', () => {
     renderRoute('/');
 
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
-    expect(navLinks()).toEqual([
+    expect(await navLinks()).toEqual([
       '/',
       '/analytics',
       '/reports',
@@ -226,7 +233,7 @@ describe('role-based screens', () => {
     renderRoute('/classes');
 
     expect(await screen.findByRole('heading', { name: 'My classes' })).toBeInTheDocument();
-    expect(navLinks()).toEqual([
+    expect(await navLinks()).toEqual([
       '/',
       '/classes',
       '/attendance',
@@ -463,7 +470,7 @@ describe('system screens', () => {
     mockApi({ ...healthy, '/api/v1/me': me(users.collegeAdmin) });
     renderRoute('/system');
 
-    const list = await screen.findByRole('list');
+    const list = await screen.findByRole('list', { name: 'Service status' });
     expect(await within(list).findByText('EduConnect API')).toBeInTheDocument();
     expect(within(list).getAllByText('Operational')).toHaveLength(3);
   });

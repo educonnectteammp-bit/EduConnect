@@ -1,16 +1,22 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
 @import '@educonnect/ui/theme.css';
 
-/* Scan the shared component package for class names too. */
+/* Scan the shared packages for class names too. */
 @source "../../packages/ui/src";
+@source "../../packages/screens/src";
 
 /* Printing a published result (S-33): only the page content, no menus or buttons. */
 @media print {
-  header,
+  .app-shell > header,
   footer,
   nav,
+  aside,
   .no-print {
     display: none !important;
+  }
+  .app-shell {
+    padding: 0 !important;
   }
   main {
     max-width: none !important;

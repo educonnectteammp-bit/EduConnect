@@ -14,29 +14,45 @@ import {
   familyFormStatus,
   fileSize,
   formatDateTime,
+  FILE_ACCEPT,
 } from '@educonnect/screens';
 import {
   Alert,
   Badge,
-  Breadcrumbs,
   Button,
   Card,
   CardBody,
   CardHeader,
   CheckboxField,
   ContentSkeleton,
+  DateTile,
   EmptyState,
-  PageHeader,
+  IconTile,
   SelectField,
   StatCard,
+  StatGrid,
   TextAreaField,
   TextField,
   useToast,
+  FileField,
+  RadioGroup,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, ClipboardList, Send } from 'lucide-react';
+import {
+  CircleAlert,
+  CircleCheck,
+  ClipboardList,
+  ClipboardPen,
+  Clock,
+  History,
+  Paperclip,
+  Send,
+  Info,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
+import { LoadError, PortalHeader } from '../components/PortalHeader';
+import { RowLink } from '../components/RowLink';
 import { api } from '../lib/api';
 
 const formKeys = {
@@ -46,28 +62,6 @@ const formKeys = {
 
 const retry = (count: number, error: unknown) =>
   !(error instanceof ApiClientError && [403, 404].includes(error.status)) && count < 2;
-
-const ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
-
-function Loading({ label }: { label: string }) {
-  return <ContentSkeleton label={label} />;
-}
-
-function LoadError({ error, refetch, title }: { error: unknown; refetch(): void; title: string }) {
-  return (
-    <Alert
-      tone="danger"
-      title={title}
-      action={
-        <Button size="sm" variant="secondary" onClick={refetch}>
-          Try again
-        </Button>
-      }
-    >
-      {errorMessage(error)}
-    </Alert>
-  );
-}
 
 function dueText(item: PortalFormItem): string {
   if (!item.due_at) return 'No closing date';
@@ -83,35 +77,47 @@ export function FormsPage() {
   });
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Forms' }]} />
-      <PageHeader
+      <PortalHeader
+        crumbs={[{ label: 'Forms' }]}
         title="Forms"
         description="Forms the college has asked you to fill in, with their deadlines and review results."
       />
       {overview.isPending ? (
-        <Loading label="Loading forms" />
+        <ContentSkeleton label="Loading forms" />
       ) : overview.isError ? (
         <LoadError
           error={overview.error}
-          refetch={() => void overview.refetch()}
+          retry={() => void overview.refetch()}
           title="Your forms could not be loaded"
         />
       ) : (
         <>
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatGrid className="mb-6">
             <StatCard
               label="To do"
               value={overview.data.summary.to_do}
-              tone={overview.data.summary.to_do ? 'warning' : 'neutral'}
+              icon={ClipboardPen}
+              tone="accent"
             />
             <StatCard
               label="Overdue"
               value={overview.data.summary.overdue}
-              tone={overview.data.summary.overdue ? 'danger' : 'neutral'}
+              icon={CircleAlert}
+              tone={overview.data.summary.overdue ? 'danger' : 'brand'}
             />
-            <StatCard label="Waiting for review" value={overview.data.summary.waiting_review} />
-            <StatCard label="Approved" value={overview.data.summary.approved} tone="success" />
-          </div>
+            <StatCard
+              label="Waiting for review"
+              value={overview.data.summary.waiting_review}
+              icon={Clock}
+              tone="info"
+            />
+            <StatCard
+              label="Approved"
+              value={overview.data.summary.approved}
+              icon={CircleCheck}
+              tone="success"
+            />
+          </StatGrid>
           {overview.data.forms.length === 0 ? (
             <Card>
               <EmptyState
@@ -122,35 +128,44 @@ export function FormsPage() {
             </Card>
           ) : (
             <Card>
-              <ul className="divide-y divide-line">
+              <CardHeader title="Your forms" icon={ClipboardList} tone="info" />
+              <ul className="divide-y divide-line/70 pb-2">
                 {overview.data.forms.map((item) => (
-                  <li key={item.id}>
-                    <Link
-                      to={`/forms/${item.id}`}
-                      className="flex items-center gap-3 px-4 py-3 hover:bg-subtle/40"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
-                          {item.title}
-                          <Badge tone={familyFormStatus(item).tone}>
-                            {familyFormStatus(item).label}
-                          </Badge>
-                          {item.is_overdue ? <Badge tone="danger">Overdue</Badge> : null}
-                          {item.is_late && item.status !== 'pending' ? (
-                            <Badge tone="warning">Sent late</Badge>
-                          ) : null}
-                        </p>
-                        <p className="text-sm text-ink-muted">
-                          {overview.data.students.length > 1 ? `${item.student_name} · ` : ''}
-                          {dueText(item)}
-                          {!item.can_submit && item.closed_reason && item.status === 'pending'
-                            ? ` · ${item.closed_reason}`
-                            : ''}
-                        </p>
-                      </div>
-                      <ChevronRight className="size-4 text-ink-muted" aria-hidden />
-                    </Link>
-                  </li>
+                  <RowLink
+                    key={item.id}
+                    to={`/forms/${item.id}`}
+                    leading={
+                      item.due_at ? (
+                        <DateTile
+                          value={item.due_at}
+                          tone={item.is_overdue ? 'danger' : 'accent'}
+                        />
+                      ) : (
+                        <IconTile icon={ClipboardList} tone="neutral" size="lg" />
+                      )
+                    }
+                    title={item.title}
+                    badges={
+                      <>
+                        <Badge tone={familyFormStatus(item).tone} dot>
+                          {familyFormStatus(item).label}
+                        </Badge>
+                        {item.is_overdue ? <Badge tone="danger">Overdue</Badge> : null}
+                        {item.is_late && item.status !== 'pending' ? (
+                          <Badge tone="warning">Sent late</Badge>
+                        ) : null}
+                      </>
+                    }
+                    detail={
+                      <>
+                        {overview.data.students.length > 1 ? `${item.student_name} · ` : ''}
+                        {dueText(item)}
+                        {!item.can_submit && item.closed_reason && item.status === 'pending'
+                          ? ` · ${item.closed_reason}`
+                          : ''}
+                      </>
+                    }
+                  />
                 ))}
               </ul>
             </Card>
@@ -215,34 +230,16 @@ function FieldInput({
       );
     case 'radio':
       return (
-        <fieldset className="flex flex-col gap-2" aria-invalid={error ? true : undefined}>
-          <legend className="text-sm font-medium text-ink">
-            {field.label}
-            {field.required ? <span className="text-danger"> *</span> : null}
-          </legend>
-          {field.help ? <p className="text-sm text-ink-muted">{field.help}</p> : null}
-          <div className="flex flex-wrap gap-x-5 gap-y-2">
-            {(field.options ?? []).map((o) => (
-              <label key={o} className="inline-flex items-center gap-2 text-sm text-ink">
-                <input
-                  type="radio"
-                  name={`q-${field.key}`}
-                  value={o}
-                  checked={value === o}
-                  disabled={disabled}
-                  onChange={() => onChange(o)}
-                  className="size-4 accent-brand-600"
-                />
-                {o}
-              </label>
-            ))}
-          </div>
-          {error ? (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          ) : null}
-        </fieldset>
+        <RadioGroup
+          legend={field.label}
+          required={field.required}
+          hint={field.help}
+          error={error}
+          options={(field.options ?? []).map((o) => ({ value: o, label: o }))}
+          value={typeof value === 'string' ? value : null}
+          disabled={disabled}
+          onChange={onChange}
+        />
       );
     case 'checkbox':
       return (
@@ -284,19 +281,15 @@ export function FormFillPage() {
   });
   return (
     <>
-      <Breadcrumbs
-        items={[
-          { label: 'Home', to: '/' },
-          { label: 'Forms', to: '/forms' },
-          { label: detail.data?.title ?? 'Form' },
-        ]}
-      />
+      {detail.isSuccess ? null : (
+        <PortalHeader crumbs={[{ label: 'Forms', to: '/forms' }, { label: 'Form' }]} title="Form" />
+      )}
       {detail.isPending ? (
-        <Loading label="Loading form" />
+        <ContentSkeleton label="Loading form" />
       ) : detail.isError ? (
         <LoadError
           error={detail.error}
-          refetch={() => void detail.refetch()}
+          retry={() => void detail.refetch()}
           title="This form could not be loaded"
         />
       ) : (
@@ -389,14 +382,16 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
 
   return (
     <>
-      <PageHeader
-        title={
-          <span className="flex flex-wrap items-center gap-3">
-            {detail.title}
-            <Badge tone={familyFormStatus(detail).tone}>{familyFormStatus(detail).label}</Badge>
-          </span>
-        }
+      <PortalHeader
+        crumbs={[{ label: 'Forms', to: '/forms' }, { label: detail.title }]}
+        hero
+        title={detail.title}
         description={`For ${detail.student_name} · ${dueText(detail)}`}
+        actions={
+          <Badge tone={familyFormStatus(detail).tone} dot>
+            {familyFormStatus(detail).label}
+          </Badge>
+        }
       />
       <div className="flex max-w-3xl flex-col gap-6">
         {sent ? (
@@ -440,7 +435,16 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
             It is waiting for review. Sending it again replaces what you sent.
           </Alert>
         ) : null}
-        {detail.description ? <p className="text-sm text-ink-muted">{detail.description}</p> : null}
+        {detail.description ? (
+          <Card>
+            <CardHeader title="What the college asks" icon={Info} tone="info" />
+            <CardBody className="pt-1">
+              <p className="text-[0.9375rem] leading-7 break-words whitespace-pre-line text-ink">
+                {detail.description}
+              </p>
+            </CardBody>
+          </Card>
+        ) : null}
 
         <form noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
           {general ? (
@@ -450,8 +454,8 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
           ) : null}
           {detail.fields.length > 0 ? (
             <Card>
-              <CardHeader title="Your answers" />
-              <CardBody className="flex flex-col gap-4">
+              <CardHeader title="Your answers" icon={ClipboardPen} />
+              <CardBody className="flex flex-col gap-5">
                 {detail.fields.map((field) => (
                   <FieldInput
                     key={field.key}
@@ -470,25 +474,52 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
               <CardHeader
                 title="Documents"
                 description={`One PDF, JPG or PNG file each, up to ${detail.upload_max_mb} MB.`}
+                icon={Paperclip}
+                tone="accent"
               />
-              <CardBody className="flex flex-col gap-5">
+              <CardBody className="flex flex-col gap-4">
                 {detail.required_documents.map((doc) => {
                   const existing = currentByKey.get(doc.key);
                   const needsNew = !existing || existing.verification_status === 'rejected';
                   const inputId = `doc-${doc.key}`;
                   return (
-                    <div key={doc.key} className="flex flex-col gap-2">
-                      <label htmlFor={inputId} className="text-sm font-medium text-ink">
-                        {doc.label}
-                        {doc.required ? <span className="text-danger"> *</span> : ' (optional)'}
-                      </label>
-                      {doc.help ? <p className="text-sm text-ink-muted">{doc.help}</p> : null}
+                    <div
+                      key={doc.key}
+                      className="flex flex-col gap-3 rounded-tile border border-line/70 bg-subtle/40 p-4"
+                    >
+                      {editable ? (
+                        <FileField
+                          accept={FILE_ACCEPT}
+                          id={inputId}
+                          label={
+                            <>
+                              {doc.label}
+                              {doc.required ? (
+                                <span className="text-danger"> *</span>
+                              ) : (
+                                ' (optional)'
+                              )}
+                            </>
+                          }
+                          hint={`${doc.help ? `${doc.help} ` : ''}${
+                            existing && !needsNew
+                              ? 'Choose a file only to replace the one you sent.'
+                              : existing
+                                ? 'Upload a new file to replace the rejected one.'
+                                : 'Choose the file to upload.'
+                          }`}
+                          error={fileErrors[doc.key] ?? serverErrors[`documents.${doc.key}`]}
+                          onChange={(f) => chooseFile(doc.key, f ?? undefined)}
+                        />
+                      ) : (
+                        <p className="text-sm font-medium text-ink">{doc.label}</p>
+                      )}
                       {existing ? (
                         <div className="flex flex-wrap items-center gap-2 text-sm">
-                          <Badge tone={DOCUMENT_STATUS_TONE[existing.verification_status]}>
+                          <Badge tone={DOCUMENT_STATUS_TONE[existing.verification_status]} dot>
                             {DOCUMENT_STATUS_LABEL[existing.verification_status]}
                           </Badge>
-                          <span className="text-ink-muted">
+                          <span className="min-w-0 break-words text-ink-muted">
                             {existing.original_name} · {fileSize(existing.size_bytes)}
                           </span>
                           <DownloadButton
@@ -497,33 +528,11 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
                             fetchFile={() => api.documents.file(existing.id)}
                           />
                         </div>
-                      ) : null}
+                      ) : editable ? null : (
+                        <p className="text-sm text-ink-muted">No file was sent.</p>
+                      )}
                       {existing?.verification_remarks ? (
                         <p className="text-sm text-danger">{existing.verification_remarks}</p>
-                      ) : null}
-                      {editable ? (
-                        <>
-                          <input
-                            id={inputId}
-                            type="file"
-                            accept={ACCEPT}
-                            className="text-sm"
-                            aria-describedby={`${inputId}-hint`}
-                            onChange={(e) => chooseFile(doc.key, e.target.files?.[0])}
-                          />
-                          <p id={`${inputId}-hint`} className="text-xs text-ink-muted">
-                            {existing && !needsNew
-                              ? 'Choose a file only to replace the one you sent.'
-                              : existing
-                                ? 'Upload a new file to replace the rejected one.'
-                                : 'Choose the file to upload.'}
-                          </p>
-                        </>
-                      ) : null}
-                      {(fileErrors[doc.key] ?? serverErrors[`documents.${doc.key}`]) ? (
-                        <p role="alert" className="text-sm text-danger">
-                          {fileErrors[doc.key] ?? serverErrors[`documents.${doc.key}`]}
-                        </p>
                       ) : null}
                     </div>
                   );
@@ -566,7 +575,7 @@ function FormFill({ detail }: { detail: PortalFormDetail }) {
         </form>
 
         <Card>
-          <CardHeader title="History" />
+          <CardHeader title="History" icon={History} tone="info" />
           <CardBody>
             <SubmissionTimeline events={detail.events} />
           </CardBody>
