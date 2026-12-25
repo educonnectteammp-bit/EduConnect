@@ -76,15 +76,12 @@ export function StatCard({ label, value, hint, icon: Icon, tone = 'neutral', to 
       ) : null}
     </div>
   );
-  const frame = cx('@container block h-full rounded-card border shadow-card', surfaces[tone]);
+  const frame = cx(
+    '@container block h-full rounded-card border shadow-card fresh:figure',
+    surfaces[tone],
+  );
   return to ? (
-    <Link
-      to={to}
-      className={cx(
-        frame,
-        'transition duration-200 hover:-translate-y-0.5 hover:shadow-raised motion-reduce:hover:translate-y-0',
-      )}
-    >
+    <Link to={to} className={cx(frame, 'lift')}>
       {body}
     </Link>
   ) : (

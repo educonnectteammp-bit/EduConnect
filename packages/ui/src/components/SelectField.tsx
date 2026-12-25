@@ -53,7 +53,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
         </p>
       ) : null}
       {messages.length ? (
-        <p id={`${selectId}-error`} className="text-xs font-medium text-danger">
+        <p id={`${selectId}-error`} className="animate-rise text-xs font-medium text-danger">
           {messages.join(' ')}
         </p>
       ) : null}

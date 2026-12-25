@@ -32,7 +32,7 @@ export function IconTile({
   return (
     <span
       className={cx(
-        'flex shrink-0 items-center justify-center rounded-control',
+        'flex shrink-0 items-center justify-center rounded-control transition-colors',
         sizes[size],
         tiles[tone],
         className,

@@ -1,5 +1,4 @@
 import { useEffect, type RefObject } from 'react';
-import { cx } from '../utils/cx';
 
 /** Closes a panel on Escape (focus goes back to its button) and on a click outside. */
 export function useDismiss(
@@ -26,12 +25,4 @@ export function useDismiss(
       document.removeEventListener('keydown', onKey);
     };
   }, [open, close, root, focusBack]);
-}
-
-/** The surface of every panel that opens over the page: menus, notifications, search. */
-export function popoverStyles(className?: string) {
-  return cx(
-    'z-40 animate-rise overflow-hidden rounded-card border border-line/70 bg-surface shadow-overlay',
-    className,
-  );
 }

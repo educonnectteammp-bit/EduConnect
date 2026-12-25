@@ -66,6 +66,7 @@ export function SignUpPage({ brand, roles }: SignUpPageProps) {
   const [children, setChildren] = useState<ChildEntry[]>([{ ...EMPTY_CHILD }]);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [serverErrors, setServerErrors] = useState<Record<string, string[]>>({});
   const [result, setResult] = useState<string | null>(null);
@@ -121,6 +122,7 @@ export function SignUpPage({ brand, roles }: SignUpPageProps) {
       );
       if (answer.user) {
         // Signed in at once: straight to the dashboard (email verification is for later).
+        setDone(true);
         await reload();
         navigate('/', { replace: true, state: WELCOME_STATE });
         return;
@@ -168,7 +170,7 @@ export function SignUpPage({ brand, roles }: SignUpPageProps) {
   const footer = (
     <span>
       Already have an account?{' '}
-      <Link to={loginPath} className={aloneLinkClass} onClick={guard}>
+      <Link to={loginPath} viewTransition className={aloneLinkClass} onClick={guard}>
         Log in
       </Link>
     </span>
@@ -228,9 +230,15 @@ export function SignUpPage({ brand, roles }: SignUpPageProps) {
       >
         <Steps steps={stepNames} current={stepIndex} />
         <form noValidate onSubmit={onChildren} className="flex flex-col gap-5">
-          {failure ? <Alert tone="danger">{failure}</Alert> : null}
+          {failure ? (
+            <Alert tone="danger" className="animate-rise">
+              {failure}
+            </Alert>
+          ) : null}
           {serverErrors.children ? (
-            <Alert tone="danger">{serverErrors.children.join(' ')}</Alert>
+            <Alert tone="danger" className="animate-rise">
+              {serverErrors.children.join(' ')}
+            </Alert>
           ) : null}
           {children.map((child, index) => (
             <fieldset
@@ -318,8 +326,8 @@ export function SignUpPage({ brand, roles }: SignUpPageProps) {
             >
               Back
             </Button>
-            <Button type="submit" loading={busy} className="h-11 flex-1">
-              Create account
+            <Button type="submit" loading={busy} done={done} className="h-11 flex-1">
+              {done ? 'Account created' : 'Create account'}
             </Button>
           </div>
         </form>
@@ -336,7 +344,11 @@ export function SignUpPage({ brand, roles }: SignUpPageProps) {
     >
       {isParent ? <Steps steps={stepNames} current={stepIndex} /> : null}
       <form noValidate onSubmit={onDetails} className="flex flex-col gap-4">
-        {failure ? <Alert tone="danger">{failure}</Alert> : null}
+        {failure ? (
+          <Alert tone="danger" className="animate-rise">
+            {failure}
+          </Alert>
+        ) : null}
         {roles.length > 1 && !asked ? (
           <SelectField
             label="I am a"
@@ -447,8 +459,8 @@ export function SignUpPage({ brand, roles }: SignUpPageProps) {
           onChange={(event) => set('confirm')(event.target.value)}
           error={show('confirm')}
         />
-        <Button type="submit" loading={busy} className="mt-2 h-11 w-full">
-          {isParent ? 'Continue' : 'Create account'}
+        <Button type="submit" loading={busy} done={done} className="mt-2 h-11 w-full">
+          {done ? 'Account created' : isParent ? 'Continue' : 'Create account'}
         </Button>
       </form>
     </AuthShell>

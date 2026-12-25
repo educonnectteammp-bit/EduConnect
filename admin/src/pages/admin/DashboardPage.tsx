@@ -203,7 +203,7 @@ function Dashboard({ d }: { d: DashboardStats }) {
   const shortcuts = SHORTCUTS.filter((s) => can(s.permission as Parameters<typeof can>[0]));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 fresh:stagger">
       {shortcuts.length ? (
         <nav aria-label="Shortcuts">
           <ul className="flex flex-wrap gap-2">

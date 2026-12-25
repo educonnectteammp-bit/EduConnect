@@ -17,7 +17,7 @@ function Shortcut({
   text: string;
 }) {
   return (
-    <Link to={to} className="group block rounded-card focus-visible:outline-offset-4">
+    <Link to={to} className="group block lift rounded-card focus-visible:outline-offset-4">
       <Card className="h-full transition-colors group-hover:border-brand-200">
         <CardBody className="flex gap-4">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-brand-50 text-brand-700">

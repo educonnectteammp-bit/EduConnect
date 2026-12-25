@@ -64,7 +64,11 @@ export function RadioGroup<Value extends string>({
         ))}
       </div>
       {error ? (
-        <p id={`${name}-error`} role="alert" className="text-xs font-medium text-danger">
+        <p
+          id={`${name}-error`}
+          role="alert"
+          className="animate-rise text-xs font-medium text-danger"
+        >
           {error}
         </p>
       ) : null}

@@ -129,5 +129,30 @@ export const shadows = {
   overlay: '0 24px 56px -20px rgb(37 36 58 / 0.35)',
 } as const;
 
-export const tokens = { colors, darkColors, typography, radii, shadows } as const;
+/** How long things take: `fast` for hover and press, `normal` for cards, pages and dialogs. */
+export const motion = {
+  fast: '150ms',
+  normal: '220ms',
+  slow: '350ms',
+  intro: '800ms',
+  /** The gap between neighbours that appear one after the other. */
+  step: '60ms',
+} as const;
+
+/** `enter` for what appears, `exit` for what leaves, `move` for what changes place or colour. */
+export const easings = {
+  enter: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  exit: 'cubic-bezier(0.4, 0, 1, 1)',
+  move: 'cubic-bezier(0.4, 0, 0.2, 1)',
+} as const;
+
+export const tokens = {
+  colors,
+  darkColors,
+  typography,
+  radii,
+  shadows,
+  motion,
+  easings,
+} as const;
 export type Tokens = typeof tokens;

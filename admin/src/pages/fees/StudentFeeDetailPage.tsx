@@ -16,6 +16,7 @@ import {
   CardBody,
   CardHeader,
   DescriptionList,
+  DialogPresence,
   EmptyState,
   SelectField,
   Table,
@@ -134,12 +135,20 @@ export function StudentFeeDetailPage() {
         <PaymentsCard fee={data} setDialog={setDialog} />
         <AdjustmentsCard fee={data} canAdjust={can('fees.adjust')} setDialog={setDialog} />
         <TimelineCard fee={data} />
-        {dialog?.kind === 'pay' ? <PaymentModal fee={data} onClose={close} /> : null}
-        {dialog?.kind === 'adjust' ? <AdjustmentModal fee={data} onClose={close} /> : null}
-        {dialog?.kind === 'edit' ? <EditFeeModal fee={data} onClose={close} /> : null}
-        {dialog && dialog.kind !== 'pay' && dialog.kind !== 'adjust' && dialog.kind !== 'edit' ? (
-          <ReasonAction fee={data} dialog={dialog} onClose={close} />
-        ) : null}
+        <DialogPresence>
+          {dialog?.kind === 'pay' ? <PaymentModal fee={data} onClose={close} /> : null}
+        </DialogPresence>
+        <DialogPresence>
+          {dialog?.kind === 'adjust' ? <AdjustmentModal fee={data} onClose={close} /> : null}
+        </DialogPresence>
+        <DialogPresence>
+          {dialog?.kind === 'edit' ? <EditFeeModal fee={data} onClose={close} /> : null}
+        </DialogPresence>
+        <DialogPresence>
+          {dialog && dialog.kind !== 'pay' && dialog.kind !== 'adjust' && dialog.kind !== 'edit' ? (
+            <ReasonAction fee={data} dialog={dialog} onClose={close} />
+          ) : null}
+        </DialogPresence>
       </div>
     </>
   );

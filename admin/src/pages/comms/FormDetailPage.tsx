@@ -17,12 +17,14 @@ import {
   Alert,
   Badge,
   Button,
+  buttonStyles,
   Card,
   CardBody,
   CardHeader,
   CheckboxField,
   ConfirmDialog,
   DescriptionList,
+  DialogPresence,
   EmptyState,
   SelectField,
   StatCard,
@@ -34,7 +36,6 @@ import {
   Th,
   Tr,
   useToast,
-  buttonStyles,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -387,19 +388,21 @@ function FormView({ form }: { form: FormDetail }) {
         </Card>
       </div>
 
-      {action ? (
-        <ConfirmDialog
-          open
-          title={ACTION_COPY[action].title}
-          confirmLabel={ACTION_COPY[action].label}
-          tone={action === 'delete' ? 'danger' : 'primary'}
-          busy={run.isPending}
-          onConfirm={() => run.mutate(action)}
-          onCancel={() => setAction(null)}
-        >
-          {ACTION_COPY[action].body}
-        </ConfirmDialog>
-      ) : null}
+      <DialogPresence>
+        {action ? (
+          <ConfirmDialog
+            open
+            title={ACTION_COPY[action].title}
+            confirmLabel={ACTION_COPY[action].label}
+            tone={action === 'delete' ? 'danger' : 'primary'}
+            busy={run.isPending}
+            onConfirm={() => run.mutate(action)}
+            onCancel={() => setAction(null)}
+          >
+            {ACTION_COPY[action].body}
+          </ConfirmDialog>
+        ) : null}
+      </DialogPresence>
     </>
   );
 }

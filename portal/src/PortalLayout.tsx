@@ -38,6 +38,7 @@ export function PortalLayout() {
     <ToastProvider>
       <AppShell
         mobileNav="tabs"
+        pace={user?.role === 'PARENT' ? 'calm' : undefined}
         brand={brand}
         navItems={portalNav
           .filter((item) => !item.studentOnly || user?.role === 'STUDENT')

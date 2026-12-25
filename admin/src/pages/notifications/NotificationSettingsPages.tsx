@@ -18,6 +18,7 @@ import {
   CardHeader,
   CheckboxField,
   ConfirmDialog,
+  DialogPresence,
   Modal,
   SelectField,
   Table,
@@ -25,10 +26,10 @@ import {
   TextAreaField,
   TextField,
   Th,
+  TickBox,
+  type Tone,
   Tr,
   useToast,
-  type Tone,
-  TickBox,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Mail, MessageCircle, Plus, RefreshCw, Save, Trash2, School, Zap } from 'lucide-react';
@@ -423,20 +424,24 @@ export function TemplatesPage() {
           email and the in-app notice.
         </CardBody>
       </Card>
-      {editing?.channel === 'email' && templates.data ? (
-        <EmailTemplateModal
-          entry={editing.entry}
-          languages={templates.data.languages}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
-      {editing?.channel === 'whatsapp' && templates.data ? (
-        <WhatsAppTemplateModal
-          entry={editing.entry}
-          languages={templates.data.languages}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
+      <DialogPresence>
+        {editing?.channel === 'email' && templates.data ? (
+          <EmailTemplateModal
+            entry={editing.entry}
+            languages={templates.data.languages}
+            onClose={() => setEditing(null)}
+          />
+        ) : null}
+      </DialogPresence>
+      <DialogPresence>
+        {editing?.channel === 'whatsapp' && templates.data ? (
+          <WhatsAppTemplateModal
+            entry={editing.entry}
+            languages={templates.data.languages}
+            onClose={() => setEditing(null)}
+          />
+        ) : null}
+      </DialogPresence>
     </>
   );
 }

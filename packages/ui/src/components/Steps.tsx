@@ -20,10 +20,13 @@ export function Steps({ steps, current }: StepsProps) {
             key={name}
             aria-current={index === current ? 'step' : undefined}
             className={cx(
-              'h-1.5 flex-1 rounded-full',
-              index < current ? 'bg-brand-700' : index === current ? 'bg-accent-strong' : 'bg-line',
+              'relative h-1.5 flex-1 rounded-full',
+              index < current ? 'bg-brand-700' : 'bg-line',
             )}
           >
+            {index === current ? (
+              <span className="absolute inset-0 animate-grow-x rounded-full bg-accent-strong" />
+            ) : null}
             <span className="sr-only">
               {name}
               {index < current ? ' (done)' : index === current ? ' (now)' : ''}

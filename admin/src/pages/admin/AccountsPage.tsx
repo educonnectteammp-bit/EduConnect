@@ -14,21 +14,22 @@ import {
   Card,
   CardBody,
   CardHeader,
+  DialogPresence,
+  EmailText,
   EmptyState,
+  ErrorState,
   Modal,
   Skeleton,
-  TableSkeleton,
   StatCard,
   StatGrid,
   Table,
+  TableSkeleton,
   Td,
   TextField,
   Th,
+  type Tone,
   Tr,
   useToast,
-  type Tone,
-  ErrorState,
-  EmailText,
 } from '@educonnect/ui';
 import {
   type UseQueryResult,
@@ -214,7 +215,9 @@ export function AccountsPage() {
           )}
         </PagedBody>
       </Card>
-      {history ? <HistoryModal account={history} onClose={() => setHistory(null)} /> : null}
+      <DialogPresence>
+        {history ? <HistoryModal account={history} onClose={() => setHistory(null)} /> : null}
+      </DialogPresence>
     </>
   );
 }
@@ -335,7 +338,7 @@ function VerifiedBar({
         role="img"
         aria-label={`${label}: ${verified} of ${total} verified`}
       >
-        <div className="h-full bg-success" style={{ width: `${share}%` }} />
+        <div className="h-full bg-success fresh:reveal-x" style={{ width: `${share}%` }} />
         {unverified ? <div className="h-full flex-1 bg-warning/60" /> : null}
       </div>
     </div>

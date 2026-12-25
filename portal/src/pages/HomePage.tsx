@@ -364,7 +364,7 @@ function QuickActions({ data, studentId }: { data: DashboardStudent; studentId: 
           <li key={to}>
             <Link
               to={to}
-              className="flex h-full flex-col items-center gap-2 rounded-card border border-line/70 bg-surface px-2 py-3.5 text-center text-xs font-medium text-ink shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-raised motion-reduce:hover:translate-y-0 sm:text-sm"
+              className="flex h-full lift flex-col items-center gap-2 rounded-card border border-line/70 bg-surface px-2 py-3.5 text-center text-xs font-medium text-ink shadow-card sm:text-sm"
             >
               <IconTile icon={icon} tone={tone} />
               {label}
@@ -931,7 +931,7 @@ function Dashboard() {
           />
         </Card>
         {own ? null : <LinkChildCard className="mb-6" />}
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 fresh:stagger">
           <NoticesPanel dashboard={d} />
           <EventsPanel dashboard={d} />
           <InboxPanel dashboard={d} />
@@ -948,7 +948,7 @@ function Dashboard() {
         selected={sid}
         onSelect={(id) => setParams({ student: id }, { replace: true })}
       />
-      <div className="space-y-6">
+      <div className="space-y-6 fresh:stagger">
         {own ? null : <ProfileCard student={d.student.profile} />}
         <Warnings data={d.student} base={sid} />
         <Figures data={d.student} studentId={sid} unread={d.notifications.unread} />

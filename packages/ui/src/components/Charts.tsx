@@ -177,7 +177,7 @@ export function ColumnChart({
                   ) : (
                     <span
                       aria-hidden
-                      className={`block w-full max-w-8 rounded-t-[4px] ${
+                      className={`block w-full max-w-8 rounded-t-[4px] fresh:reveal-y ${
                         active === index ? 'bg-brand-700' : 'bg-brand-500'
                       }`}
                       style={{ height: `${Math.max(pct(d.value), 1)}%` }}
@@ -250,7 +250,7 @@ export function BarList({
               </div>
               <div aria-hidden className="h-2.5 rounded-full bg-subtle">
                 <div
-                  className={`h-2.5 rounded-full ${active === d.key ? 'bg-brand-700' : 'bg-brand-500'}`}
+                  className={`h-2.5 rounded-full fresh:reveal-x ${active === d.key ? 'bg-brand-700' : 'bg-brand-500'}`}
                   style={{
                     width: `${d.value ? Math.max((d.value / top) * 100, 1) : 0}%`,
                   }}

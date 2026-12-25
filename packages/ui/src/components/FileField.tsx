@@ -47,7 +47,7 @@ export function FileField({
         </p>
       ) : null}
       {error ? (
-        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-danger">
+        <p id={`${id}-error`} role="alert" className="animate-rise text-xs font-medium text-danger">
           {error}
         </p>
       ) : null}

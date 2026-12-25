@@ -53,6 +53,14 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
   use: {
+    // The opening animation has its own journeys (intro.spec.ts); the others start after it.
+    storageState: {
+      cookies: [],
+      origins: [STAFF, PORTAL].map((origin) => ({
+        origin,
+        localStorage: [{ name: 'educonnect.intro', value: '1' }],
+      })),
+    },
     channel: 'msedge',
     headless: true,
     trace: 'retain-on-failure',

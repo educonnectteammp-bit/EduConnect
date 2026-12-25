@@ -1,23 +1,24 @@
-import { ApiClientError, type SignupRole } from '@educonnect/api-client';
+import { ApiClientError, type CurrentUser, type SignupRole } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import {
+  type AccentTone,
   Alert,
   AuthShell,
+  type BrandProps,
   Button,
   buttonStyles,
   CheckboxField,
   CodeInput,
+  IconTile,
   PasswordField,
   Steps,
   TextField,
-  type BrandProps,
-  IconTile,
-  type AccentTone,
+  useAfterClick,
 } from '@educonnect/ui';
-import { useState, type FormEvent } from 'react';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useSecondsLeft } from './authHooks';
-import { errorMessage, safeNextPath, sessionEndMessage } from './format';
+import { errorMessage, roleLabel, safeNextPath, sessionEndMessage } from './format';
 import { passwordProblem } from './password';
 import { asSignupRole, countdown, loginProblem, ROLE_WORDS, SIGNUP_ROLES } from './signupForm';
 import {
@@ -71,9 +72,12 @@ const ROLE_LOOK: Record<SignupRole, { icon: LucideIcon; tone: AccentTone }> = {
 function WelcomeCards({
   brand,
   next,
+  notice,
   externalLogins = {},
 }: AuthScreenProps & {
   next: string | null;
+  /** Why the visitor is here again, after a session that ended. */
+  notice: string | null;
   externalLogins?: Partial<Record<SignupRole, string>>;
 }) {
   return (
@@ -81,9 +85,15 @@ function WelcomeCards({
       brand={brand}
       title="Welcome to EduConnect"
       description="Stay connected with your college, learning and academic progress."
+      parts
     >
+      {notice ? (
+        <Alert tone="info" className="mb-5">
+          {notice}
+        </Alert>
+      ) : null}
       <ul className="flex flex-col gap-3" aria-label="Who are you?">
-        {SIGNUP_ROLES.map((role) => {
+        {SIGNUP_ROLES.map((role, index) => {
           const words = ROLE_WORDS[role];
           const external = externalLogins[role];
           const query = new URLSearchParams({ role });
@@ -91,7 +101,7 @@ function WelcomeCards({
           const target = external ?? `/login?${query.toString()}`;
           const inner = (
             <>
-              <IconTile {...ROLE_LOOK[role]} size="lg" />
+              <IconTile {...ROLE_LOOK[role]} size="lg" className="settle" />
               <span className="flex flex-1 flex-col">
                 <span className="text-base font-semibold text-ink">{words.card}</span>
                 <span className="text-sm text-brand-700">{words.login}</span>
@@ -99,16 +109,18 @@ function WelcomeCards({
               <ChevronRight className="size-5 shrink-0 text-ink-faint" aria-hidden />
             </>
           );
+          // The chosen card has the focus, so it stays marked while its login screen opens
+          // (`active` is for Safari, which does not focus a clicked link).
           const cardClass =
-            'flex items-center gap-4 rounded-card border border-line bg-surface p-4 shadow-card transition-[box-shadow,border-color] hover:border-brand-300 hover:shadow-raised';
+            'flex lift items-center gap-4 rounded-card border border-line bg-surface p-4 shadow-card hover:border-brand-300 focus:border-brand-500 focus:bg-brand-50 active:border-brand-500 active:bg-brand-50';
           return (
-            <li key={role}>
+            <li key={role} className="arrive" style={{ '--n': index + 2 } as CSSProperties}>
               {external ? (
                 <a href={target} className={cardClass}>
                   {inner}
                 </a>
               ) : (
-                <Link to={target} className={cardClass}>
+                <Link to={target} viewTransition className={cardClass}>
                   {inner}
                 </Link>
               )}
@@ -116,6 +128,43 @@ function WelcomeCards({
           );
         })}
       </ul>
+    </AuthShell>
+  );
+}
+
+/**
+ * Someone chose a role, but this browser is still logged in as somebody else (a teacher
+ * on the office computer). Say whose login it is; never open it as if it were theirs.
+ */
+function OtherLogin({
+  brand,
+  role,
+  user,
+  next,
+}: AuthScreenProps & { role: SignupRole; user: CurrentUser; next: string }) {
+  const { signOut } = useAuth();
+  const [busy, setBusy] = useState(false);
+  return (
+    <AuthShell
+      brand={brand}
+      title="You're already logged in"
+      description={`This browser is logged in as ${user.full_name} (${roleLabel(user.role)}). To use ${ROLE_WORDS[role].login}, log out first.`}
+    >
+      <div className="flex flex-col gap-3">
+        <Button
+          className="h-11 w-full"
+          loading={busy}
+          onClick={() => {
+            setBusy(true);
+            void signOut().finally(() => setBusy(false));
+          }}
+        >
+          Log out and switch
+        </Button>
+        <Link to={next} replace className={buttonStyles({ variant: 'secondary' })}>
+          Keep using this account
+        </Link>
+      </div>
     </AuthShell>
   );
 }
@@ -128,7 +177,7 @@ export function LoginPage({
   roleChoice,
   welcomeUrl,
 }: LoginPageProps) {
-  const { status, signIn, endReason } = useAuth();
+  const { status, user, signIn, endReason } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = safeNextPath(params.get('next'));
@@ -138,17 +187,26 @@ export function LoginPage({
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const [touched, setTouched] = useState({ login: false, password: false });
+  const afterClick = useAfterClick();
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [failureCode, setFailureCode] = useState<string | null>(null);
 
-  if (status === 'signed_in' && !busy) return <Navigate to={next} replace />;
+  const notice = sessionEndMessage(endReason);
+  if (status === 'signed_in' && !busy) {
+    if (user && role && user.role !== role.toUpperCase()) {
+      return <OtherLogin brand={brand} role={role} user={user} next={next} />;
+    }
+    return <Navigate to={next} replace />;
+  }
   if (roleChoice && !role) {
     return (
       <WelcomeCards
         brand={brand}
         next={params.get('next')}
+        notice={notice}
         externalLogins={roleChoice.externalLogins}
       />
     );
@@ -159,7 +217,6 @@ export function LoginPage({
     password: password ? null : 'Enter your password.',
   };
   const show = (field: keyof typeof errors) => (touched[field] || submitted ? errors[field] : null);
-  const notice = sessionEndMessage(endReason);
   const canSignUp = signUpPath && (!role || !signUpRoles || signUpRoles.includes(role));
   const roleQuery = role ? `?role=${role}` : '';
 
@@ -171,6 +228,7 @@ export function LoginPage({
     setBusy(true);
     try {
       await signIn(login.trim(), password, { remember });
+      setDone(true); // seen only while the first page loads; nothing waits for it
       navigate(next, { replace: true });
     } catch (error) {
       // The box is emptied for the next try; the server's message is the only error shown.
@@ -193,13 +251,13 @@ export function LoginPage({
           {canSignUp ? (
             <span>
               New here?{' '}
-              <Link to={`${signUpPath}${roleQuery}`} className={aloneLinkClass}>
+              <Link to={`${signUpPath}${roleQuery}`} viewTransition className={aloneLinkClass}>
                 Create Account
               </Link>
             </span>
           ) : null}
           {roleChoice ? (
-            <Link to="/login" className={aloneLinkClass}>
+            <Link to="/login" viewTransition className={aloneLinkClass}>
               ← Back to role selection
             </Link>
           ) : role && welcomeUrl ? (
@@ -218,7 +276,7 @@ export function LoginPage({
               : 'warning'
           }
           title={DECISION_TITLES[failureCode]}
-          className="mb-5"
+          className="mb-5 animate-rise"
           action={
             failureCode === 'account_needs_info' && signUpPath ? (
               <Link to={`${signUpPath}${roleQuery}`} className={linkClass}>
@@ -230,7 +288,7 @@ export function LoginPage({
           {failure}
         </Alert>
       ) : failure ? (
-        <Alert tone="danger" title="Could not log in" className="mb-5">
+        <Alert tone="danger" title="Could not log in" className="mb-5 animate-rise">
           {failure}
         </Alert>
       ) : notice ? (
@@ -248,7 +306,9 @@ export function LoginPage({
           autoFocus
           value={login}
           onChange={(event) => setLogin(event.target.value)}
-          onBlur={() => setTouched((t) => ({ ...t, login: !!login.trim() || t.login }))}
+          onBlur={() =>
+            afterClick(() => setTouched((t) => ({ ...t, login: !!login.trim() || t.login })))
+          }
           error={show('login')}
         />
         <PasswordField
@@ -257,11 +317,14 @@ export function LoginPage({
           autoComplete="current-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          onBlur={() => setTouched((t) => ({ ...t, password: !!password || t.password }))}
+          onBlur={() =>
+            afterClick(() => setTouched((t) => ({ ...t, password: !!password || t.password })))
+          }
           error={show('password')}
           labelAction={
             <Link
               to={`/forgot-password${roleQuery}`}
+              viewTransition
               className={`text-sm whitespace-nowrap max-[22rem]:text-xs ${linkClass} -mb-1.5 inline-block pb-1.5 pointer-coarse:-mt-3.5 pointer-coarse:pt-3.5`}
             >
               Forgot password?
@@ -274,8 +337,8 @@ export function LoginPage({
           checked={remember}
           onChange={(event) => setRemember(event.target.checked)}
         />
-        <Button type="submit" loading={busy} className="mt-2 h-11 w-full">
-          Log in
+        <Button type="submit" loading={busy} done={done} className="mt-2 h-11 w-full">
+          {done ? 'Logged in' : 'Log in'}
         </Button>
       </form>
     </AuthShell>
@@ -374,7 +437,7 @@ export function ForgotPasswordPage({ brand }: AuthScreenProps) {
   }
 
   const back = (
-    <Link to={loginPath} className={aloneLinkClass}>
+    <Link to={loginPath} viewTransition className={aloneLinkClass}>
       Back to Login
     </Link>
   );
@@ -385,7 +448,7 @@ export function ForgotPasswordPage({ brand }: AuthScreenProps) {
         <Alert tone="success" title="All done">
           Your password has been updated successfully.
         </Alert>
-        <Link to={loginPath} className={`${buttonStyles()} mt-5 h-11 w-full`}>
+        <Link to={loginPath} viewTransition className={`${buttonStyles()} mt-5 h-11 w-full`}>
           Back to Login
         </Link>
       </AuthShell>
@@ -411,7 +474,7 @@ export function ForgotPasswordPage({ brand }: AuthScreenProps) {
     >
       <Steps steps={RESET_STEPS} current={stage === 'account' ? 0 : stage === 'code' ? 1 : 2} />
       {failure ? (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-4 animate-rise">
           {failure}
         </Alert>
       ) : null}
@@ -506,6 +569,7 @@ export function ResetPasswordPage({ brand }: AuthScreenProps) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [touched, setTouched] = useState({ password: false, confirm: false });
+  const afterClick = useAfterClick();
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -576,7 +640,11 @@ export function ResetPasswordPage({ brand }: AuthScreenProps) {
       ) : (
         <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
           {failure ? (
-            <Alert tone="danger" action={failure.expired ? requestAgain : undefined}>
+            <Alert
+              tone="danger"
+              action={failure.expired ? requestAgain : undefined}
+              className="animate-rise"
+            >
               {failure.message}
             </Alert>
           ) : null}
@@ -592,7 +660,9 @@ export function ResetPasswordPage({ brand }: AuthScreenProps) {
               setPassword(event.target.value);
               setServerErrors({});
             }}
-            onBlur={() => setTouched((t) => ({ ...t, password: !!password || t.password }))}
+            onBlur={() =>
+              afterClick(() => setTouched((t) => ({ ...t, password: !!password || t.password })))
+            }
             error={show('password')}
           />
           <TextField
@@ -602,7 +672,7 @@ export function ResetPasswordPage({ brand }: AuthScreenProps) {
             autoComplete="new-password"
             value={confirm}
             onChange={(event) => setConfirm(event.target.value)}
-            onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
+            onBlur={() => afterClick(() => setTouched((t) => ({ ...t, confirm: true })))}
             error={show('confirm')}
           />
           <Button type="submit" loading={busy} className="mt-2 h-11 w-full">

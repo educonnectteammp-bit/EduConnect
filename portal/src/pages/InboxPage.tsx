@@ -206,7 +206,7 @@ export function InboxPage() {
                   <li
                     key={n.id}
                     className={cx(
-                      'flex gap-3 px-4 py-4 sm:gap-4 sm:px-5',
+                      'flex gap-3 px-4 py-4 transition-colors sm:gap-4 sm:px-5',
                       unread && 'bg-info-soft/40',
                     )}
                   >

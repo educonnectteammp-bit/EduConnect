@@ -65,7 +65,8 @@ export function PanelCard<T>({
       ) : isEmpty?.(query.data) ? (
         <PanelEmpty>{empty}</PanelEmpty>
       ) : (
-        children(query.data)
+        // Its own request has just been answered, so it does not wait for the cards before it.
+        <div className="[--n:0] fresh:animate-fade">{children(query.data)}</div>
       )}
     </Card>
   );

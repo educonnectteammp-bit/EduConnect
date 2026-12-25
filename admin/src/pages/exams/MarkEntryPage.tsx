@@ -8,17 +8,18 @@ import {
   Card,
   CardHeader,
   ConfirmDialog,
+  cx,
+  DialogPresence,
   EmptyState,
+  fieldStyles,
+  FilterBar,
   SelectField,
   Table,
   Td,
   TextAreaField,
   Th,
   Tr,
-  cx,
   useToast,
-  fieldStyles,
-  FilterBar,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClipboardPen, History, RotateCcw, Save, Send } from 'lucide-react';
@@ -548,7 +549,9 @@ function SheetView({ sheet }: { sheet: MarkSheet }) {
           <span className="mt-2 block text-danger">{problemText(submit.error)}</span>
         ) : null}
       </ConfirmDialog>
-      {dialog === 'reopen' ? <ReopenModal sheet={sheet} onClose={() => setDialog(null)} /> : null}
+      <DialogPresence>
+        {dialog === 'reopen' ? <ReopenModal sheet={sheet} onClose={() => setDialog(null)} /> : null}
+      </DialogPresence>
     </>
   );
 }

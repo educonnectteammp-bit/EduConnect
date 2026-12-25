@@ -48,6 +48,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-secure-store',
     'expo-web-browser',
     ['expo-notifications', { color: '#75281f', defaultChannel: 'default' }],
+    [
+      'expo-splash-screen',
+      {
+        // The first picture, before the app's own code runs. src/components/Splash.tsx takes
+        // over from it in the same place, so size and colours belong together
+        // (splash.test.ts checks them).
+        image: './assets/splash-logo.png',
+        imageWidth: 118,
+        backgroundColor: '#fff8f0',
+        dark: { image: './assets/splash-logo.png', backgroundColor: '#17151f' },
+      },
+    ],
     'expo-dev-client',
   ],
   experiments: { typedRoutes: true },

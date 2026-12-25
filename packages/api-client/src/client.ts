@@ -384,11 +384,13 @@ export function createApiClient(options: ApiClientOptions) {
     try {
       return (await response.json()) as ApiEnvelope<T>;
     } catch {
-      throw new ApiClientError('The server sent a response we could not read.', {
-        code: 'invalid_response',
-        status: response.status,
-        requestId,
-      });
+      // While the server starts or is replaced, the hosting service answers with a page of its own.
+      throw new ApiClientError(
+        response.status >= 500
+          ? 'EduConnect is not available right now. Please try again in a minute.'
+          : 'The server sent a response we could not read.',
+        { code: 'invalid_response', status: response.status, requestId },
+      );
     }
   }
 

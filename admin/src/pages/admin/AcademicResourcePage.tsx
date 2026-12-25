@@ -6,6 +6,7 @@ import {
   Card,
   CheckboxField,
   ConfirmDialog,
+  DialogPresence,
   EmptyState,
   SelectField,
   SortableTh,
@@ -218,22 +219,24 @@ function ResourceList({ config }: { config: ResourceConfig }) {
         </PagedBody>
       </Card>
 
-      {editing ? (
-        <ResourceForm
-          config={config}
-          editing={editing}
-          options={options.data}
-          onClose={() => setEditing(null)}
-          onSaved={async (row, created) => {
-            setEditing(null);
-            toast.success(
-              created ? `${singular} created` : `${singular} updated`,
-              config.recordName(row),
-            );
-            await refresh();
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {editing ? (
+          <ResourceForm
+            config={config}
+            editing={editing}
+            options={options.data}
+            onClose={() => setEditing(null)}
+            onSaved={async (row, created) => {
+              setEditing(null);
+              toast.success(
+                created ? `${singular} created` : `${singular} updated`,
+                config.recordName(row),
+              );
+              await refresh();
+            }}
+          />
+        ) : null}
+      </DialogPresence>
 
       <ConfirmDialog
         open={deleting !== null}

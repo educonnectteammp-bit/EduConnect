@@ -3,8 +3,9 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Splash } from '@/components/Splash';
 import { ToastProvider } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { useNotificationRouting } from '@/lib/notificationRouting';
@@ -26,7 +27,7 @@ function makeQueryClient() {
 }
 
 function Navigator() {
-  const { ready, user, role } = useAuth();
+  const { start, user, role } = useAuth();
   // EduConnect AI is for students (A-208); the server checks this too.
   const isStudent = user?.role === 'STUDENT' && !user.limited;
   const { c, dark } = useTheme();
@@ -34,20 +35,8 @@ function Navigator() {
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(c.canvas).catch(() => undefined);
   }, [c.canvas]);
-  if (!ready) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: c.canvas,
-        }}
-      >
-        <ActivityIndicator color={c.primary} accessibilityLabel="Starting EduConnect" />
-      </View>
-    );
-  }
+  // The splash covers this until the session check has its answer.
+  if (start !== 'ready') return <View style={{ flex: 1, backgroundColor: c.canvas }} />;
   const screen = {
     headerStyle: { backgroundColor: c.surface },
     headerTintColor: c.ink,
@@ -102,6 +91,7 @@ export default function RootLayout() {
               <StudentGate>
                 <Navigator />
               </StudentGate>
+              <Splash />
             </AuthProvider>
           </ToastProvider>
         </ThemeProvider>

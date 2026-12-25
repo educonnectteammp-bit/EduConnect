@@ -19,6 +19,7 @@ export function StatGrid({
 }) {
   return (
     <div
+      data-figures
       className={cx(
         'grid grid-cols-2 gap-3 sm:gap-4 max-sm:[&>:last-child:nth-child(odd)]:col-span-2',
         columnsAt[columns],

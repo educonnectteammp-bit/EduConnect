@@ -208,7 +208,7 @@ function Body({
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 fresh:stagger">
       <StatGrid columns={3}>
         <StatCard
           label="Active students"

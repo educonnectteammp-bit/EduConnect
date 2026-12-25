@@ -150,7 +150,7 @@ function DashboardBody({ d }: { d: TeacherDashboard }) {
   const c = d.counts;
   const pending = c.classes_today - c.classes_marked;
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6 fresh:stagger">
       <StatGrid columns={5}>
         <StatCard
           label="Assigned divisions"

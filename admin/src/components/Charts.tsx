@@ -49,7 +49,7 @@ export function SplitBars({ name, rows }: { name: string; rows: SplitRow[] }) {
                 <span className="font-medium text-ink">{row.label}</span>
                 <span className="text-ink-muted tabular-nums">{total} messages</span>
               </div>
-              <div className="flex h-3 gap-0.5 overflow-visible rounded-full bg-subtle">
+              <div className="flex h-3 gap-0.5 overflow-visible rounded-full bg-subtle fresh:reveal-x">
                 {row.parts
                   .filter((p) => p.value > 0)
                   .map((p) => {

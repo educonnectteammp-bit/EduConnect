@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { cx } from '../utils/cx';
-import { popoverStyles, useDismiss } from './popoverParts';
+import { useDismiss } from './popoverParts';
+import { PopoverPanel } from './PopoverPanel';
 
 /**
  * A button that opens a small panel. Escape, a click outside or tabbing away closes it.
@@ -53,22 +54,19 @@ export function Popover({
       >
         {trigger}
       </button>
-      {open ? (
-        <div
-          id={panelId}
-          data-card
-          className={popoverStyles(
-            cx(
-              wide
-                ? 'max-sm:fixed max-sm:inset-x-2 max-sm:top-16 sm:absolute sm:right-0 sm:mt-2'
-                : 'absolute right-0 mt-2',
-              className,
-            ),
-          )}
-        >
-          {children(close)}
-        </div>
-      ) : null}
+      <PopoverPanel
+        id={panelId}
+        open={open}
+        className={cx(
+          '[--rise:-6px]',
+          wide
+            ? 'max-sm:fixed max-sm:inset-x-2 max-sm:top-16 sm:absolute sm:right-0 sm:mt-2'
+            : 'absolute right-0 mt-2',
+          className,
+        )}
+      >
+        {open ? children(close) : null}
+      </PopoverPanel>
     </div>
   );
 }

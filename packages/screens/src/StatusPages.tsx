@@ -7,6 +7,24 @@ const NOT_FOUND = {
   description: 'The page you opened does not exist or has moved.',
 };
 
+const NOT_LOADED = {
+  code: 'Error' as const,
+  title: 'This page could not be loaded',
+  description:
+    'The connection may have dropped, or EduConnect was updated while it was open. Check your connection and reload the page.',
+};
+
+const BROKEN = {
+  code: 'Error' as const,
+  title: 'This page could not be shown',
+  description: 'Something went wrong while loading this page. Reload to try again.',
+};
+
+/** The code of a page did not arrive. Chromium, Firefox and Safari each word it differently. */
+const notLoaded = (error: unknown) =>
+  error instanceof Error &&
+  /dynamically imported module|importing a module script|unable to preload/i.test(error.message);
+
 /** Any address without a page of its own. */
 export function NotFoundPage() {
   return (
@@ -30,13 +48,7 @@ export function RouteErrorPage() {
 
   return (
     <StatusPage
-      {...(notFound
-        ? NOT_FOUND
-        : {
-            code: 'Error' as const,
-            title: 'This page could not be shown',
-            description: 'Something went wrong while loading this page. Reload to try again.',
-          })}
+      {...(notFound ? NOT_FOUND : notLoaded(error) ? NOT_LOADED : BROKEN)}
       action={
         <div className="flex flex-wrap justify-center gap-2">
           <Button onClick={() => window.location.reload()}>Reload page</Button>

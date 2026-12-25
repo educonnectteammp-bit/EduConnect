@@ -2,6 +2,7 @@ import type { LinkRequest, SignupRequest } from '@educonnect/api-client';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { session } from './lib/api';
 import { fail, healthy, mockApi, ok, renderRoute, startSignedIn, users } from './test/render';
 
 const approver = {
@@ -122,6 +123,35 @@ describe('sign-up requests (ADR-055)', () => {
       'href',
       '/forgot-password?role=teacher',
     );
+  });
+
+  it('the teacher login never opens an administrator login that is still saved', async () => {
+    startSignedIn();
+    mockApi(base({ 'POST /api/v1/auth/logout': () => ok({ signed_out: true }) }));
+    renderRoute('/login?role=teacher');
+    expect(
+      await screen.findByRole('heading', { name: "You're already logged in" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/\(College administrator\)/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Keep using this account' })).toHaveAttribute(
+      'href',
+      '/',
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Log out and switch' }));
+    expect(await screen.findByRole('heading', { name: 'Teacher Login' })).toBeInTheDocument();
+    expect(session.get()).toBeNull();
+  });
+
+  it('the teacher login opens the dashboard of a teacher who is still logged in', async () => {
+    startSignedIn();
+    mockApi(base({ '/api/v1/me': () => ok(users.teacher) }));
+    renderRoute('/login?role=teacher');
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Teacher Login' })).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByRole('navigation', { name: /main/i })).toBeInTheDocument();
+    expect(screen.queryByText("You're already logged in")).not.toBeInTheDocument();
   });
 
   it('lists applications, shows the matching record and approves a student', async () => {

@@ -267,7 +267,7 @@ function StudentDocuments({ studentId }: { studentId: string }) {
   const chosen = present.some((c) => c.value === category) ? category : '';
   const shown = all.filter((d) => !chosen || d.category === chosen);
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 fresh:stagger">
       {all.length ? (
         <StatGrid columns={3}>
           <StatCard label="Verified" value={count('verified')} icon={CircleCheck} tone="success" />

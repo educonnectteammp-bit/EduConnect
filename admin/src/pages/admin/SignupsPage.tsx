@@ -11,6 +11,7 @@ import { useAuth } from '@educonnect/api-client/react';
 import { formatDate, formatDateTime } from '@educonnect/screens';
 import {
   Alert,
+  Avatar,
   Badge,
   Button,
   Card,
@@ -18,13 +19,13 @@ import {
   CardHeader,
   CheckboxField,
   DescriptionList,
+  DialogPresence,
   EmptyState,
+  FilterBar,
   SelectField,
   TextAreaField,
   TextField,
   useToast,
-  Avatar,
-  FilterBar,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserPlus } from 'lucide-react';
@@ -346,15 +347,21 @@ function AccountRequests() {
           </ul>
         )}
       </PagedBody>
-      {approving ? <ApproveModal request={approving} onClose={() => setApproving(null)} /> : null}
-      {rejecting ? (
-        <RejectModal
-          title={`Reject ${rejecting.full_name}'s application?`}
-          onSubmit={(reason) => api.signups.reject(rejecting.id, reason)}
-          onClose={() => setRejecting(null)}
-        />
-      ) : null}
-      {asking ? <AskInfoModal request={asking} onClose={() => setAsking(null)} /> : null}
+      <DialogPresence>
+        {approving ? <ApproveModal request={approving} onClose={() => setApproving(null)} /> : null}
+      </DialogPresence>
+      <DialogPresence>
+        {rejecting ? (
+          <RejectModal
+            title={`Reject ${rejecting.full_name}'s application?`}
+            onSubmit={(reason) => api.signups.reject(rejecting.id, reason)}
+            onClose={() => setRejecting(null)}
+          />
+        ) : null}
+      </DialogPresence>
+      <DialogPresence>
+        {asking ? <AskInfoModal request={asking} onClose={() => setAsking(null)} /> : null}
+      </DialogPresence>
     </Card>
   );
 }
@@ -812,14 +819,20 @@ function LinkRequests() {
           </ul>
         )}
       </PagedBody>
-      {approving ? <ApproveLinkModal link={approving} onClose={() => setApproving(null)} /> : null}
-      {rejecting ? (
-        <RejectModal
-          title={`Reject ${rejecting.parent_name}'s link to ${rejecting.student_name}?`}
-          onSubmit={(reason) => api.signups.rejectLink(rejecting.id, reason)}
-          onClose={() => setRejecting(null)}
-        />
-      ) : null}
+      <DialogPresence>
+        {approving ? (
+          <ApproveLinkModal link={approving} onClose={() => setApproving(null)} />
+        ) : null}
+      </DialogPresence>
+      <DialogPresence>
+        {rejecting ? (
+          <RejectModal
+            title={`Reject ${rejecting.parent_name}'s link to ${rejecting.student_name}?`}
+            onSubmit={(reason) => api.signups.rejectLink(rejecting.id, reason)}
+            onClose={() => setRejecting(null)}
+          />
+        ) : null}
+      </DialogPresence>
     </Card>
   );
 }
@@ -979,13 +992,15 @@ function GuardianRemovals() {
           </ul>
         )}
       </PagedBody>
-      {deciding ? (
-        <DecideRemovalModal
-          row={deciding.row}
-          approve={deciding.approve}
-          onClose={() => setDeciding(null)}
-        />
-      ) : null}
+      <DialogPresence>
+        {deciding ? (
+          <DecideRemovalModal
+            row={deciding.row}
+            approve={deciding.approve}
+            onClose={() => setDeciding(null)}
+          />
+        ) : null}
+      </DialogPresence>
     </Card>
   );
 }

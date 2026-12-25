@@ -3,6 +3,7 @@ import { useId, type ReactNode } from 'react';
 import { Button } from './Button';
 import { dialogStyles, useDialog } from './dialog';
 import { IconTile } from './IconTile';
+import { Frozen } from './Presence';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -32,7 +33,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  const ref = useDialog(open);
+  const { ref, live, shown, run } = useDialog(open);
   const titleId = useId();
 
   return (
@@ -45,33 +46,35 @@ export function ConfirmDialog({
       }}
       className={dialogStyles('sm')}
     >
-      {open ? (
-        <div className="p-5 sm:p-6">
-          <div className="flex items-start gap-4">
-            <IconTile
-              icon={tone === 'danger' ? TriangleAlert : CircleHelp}
-              tone={tone === 'danger' ? 'danger' : 'brand'}
-            />
-            <div className="min-w-0 flex-1 pt-1.5">
-              <h2 id={titleId} className="text-lg leading-snug font-semibold break-words">
-                {title}
-              </h2>
-              {children ? <div className="mt-2 text-sm text-ink-muted">{children}</div> : null}
+      {shown ? (
+        <Frozen key={run} live={live}>
+          <div className="p-5 sm:p-6">
+            <div className="flex items-start gap-4">
+              <IconTile
+                icon={tone === 'danger' ? TriangleAlert : CircleHelp}
+                tone={tone === 'danger' ? 'danger' : 'brand'}
+              />
+              <div className="min-w-0 flex-1 pt-1.5">
+                <h2 id={titleId} className="text-lg leading-snug font-semibold break-words">
+                  {title}
+                </h2>
+                {children ? <div className="mt-2 text-sm text-ink-muted">{children}</div> : null}
+              </div>
+            </div>
+            <div className="mt-6 flex flex-wrap justify-end gap-2 max-sm:[&>*]:flex-1">
+              <Button variant="secondary" onClick={onCancel} disabled={busy}>
+                {cancelLabel}
+              </Button>
+              <Button
+                variant={tone === 'danger' ? 'danger' : 'primary'}
+                loading={busy}
+                onClick={onConfirm}
+              >
+                {confirmLabel}
+              </Button>
             </div>
           </div>
-          <div className="mt-6 flex flex-wrap justify-end gap-2 max-sm:[&>*]:flex-1">
-            <Button variant="secondary" onClick={onCancel} disabled={busy}>
-              {cancelLabel}
-            </Button>
-            <Button
-              variant={tone === 'danger' ? 'danger' : 'primary'}
-              loading={busy}
-              onClick={onConfirm}
-            >
-              {confirmLabel}
-            </Button>
-          </div>
-        </div>
+        </Frozen>
       ) : null}
     </dialog>
   );

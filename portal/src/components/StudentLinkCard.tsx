@@ -18,7 +18,7 @@ export function StudentLinkCard({
   return (
     <Link
       to={to}
-      className="group flex h-full items-center gap-4 rounded-card border border-line/70 bg-surface p-5 shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-raised motion-reduce:hover:translate-y-0"
+      className="group flex h-full lift items-center gap-4 rounded-card border border-line/70 bg-surface p-5 shadow-card"
     >
       <Avatar name={name} size="lg" className="max-sm:size-12 max-sm:text-base" />
       <div className="min-w-0 flex-1">

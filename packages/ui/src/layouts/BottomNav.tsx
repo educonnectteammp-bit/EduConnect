@@ -1,6 +1,8 @@
 import { Menu, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
+import { PopoverPanel } from '../components/PopoverPanel';
+import { useDismiss } from '../components/popoverParts';
 import { cx } from '../utils/cx';
 import { NavCount } from './NavCount';
 import type { NavItem } from './types';
@@ -43,27 +45,11 @@ function MoreMenu({ items }: { items: NavItem[] }) {
   const active = items.some((i) =>
     i.end ? location.pathname === i.to : location.pathname.startsWith(i.to),
   );
+  const close = () => setOpen(false);
   const badge = items.reduce((sum, i) => sum + (i.badge ?? 0), 0);
 
   useEffect(() => setOpen(false), [location.pathname]);
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpen(false);
-        button.current?.focus();
-      }
-    };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  useDismiss(open, close, root, button);
 
   const on = active || open;
   return (
@@ -79,35 +65,34 @@ function MoreMenu({ items }: { items: NavItem[] }) {
         <TabIcon icon={open ? X : Menu} active={on} badge={badge} />
         More
       </button>
-      {open ? (
-        <div
-          id={panelId}
-          className="fixed right-[calc(0.75rem+env(safe-area-inset-right))] bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-3 z-40 max-h-[calc(100dvh-10rem)] animate-rise overflow-y-auto rounded-card border border-line/70 bg-surface p-3 shadow-overlay sm:left-auto sm:w-96 short:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] short:max-h-[calc(100dvh-4.5rem)]"
-        >
-          <ul className="grid grid-cols-2 gap-1">
-            {items.map(({ to, label, icon: Icon, end, badge: count }) => (
-              <li key={to}>
-                <NavLink
-                  to={to}
-                  end={end}
-                  className={({ isActive }) =>
-                    cx(
-                      'flex min-h-12 items-center gap-3 rounded-control px-3 py-2 text-sm',
-                      isActive
-                        ? 'bg-brand-50 font-semibold text-brand-800'
-                        : 'font-medium text-ink hover:bg-subtle',
-                    )
-                  }
-                >
-                  {Icon ? <Icon className="size-5 shrink-0 text-brand-700" aria-hidden /> : null}
-                  <span className="min-w-0 flex-1">{label}</span>
-                  <NavCount value={count} />
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <PopoverPanel
+        id={panelId}
+        open={open}
+        className="fixed right-[calc(0.75rem+env(safe-area-inset-right))] bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-3 max-h-[calc(100dvh-10rem)] overflow-y-auto p-3 sm:left-auto sm:w-96 short:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] short:max-h-[calc(100dvh-4.5rem)]"
+      >
+        <ul className="grid grid-cols-2 gap-1">
+          {items.map(({ to, label, icon: Icon, end, badge: count }) => (
+            <li key={to}>
+              <NavLink
+                to={to}
+                end={end}
+                className={({ isActive }) =>
+                  cx(
+                    'flex min-h-12 items-center gap-3 rounded-control px-3 py-2 text-sm',
+                    isActive
+                      ? 'bg-brand-50 font-semibold text-brand-800'
+                      : 'font-medium text-ink hover:bg-subtle',
+                  )
+                }
+              >
+                {Icon ? <Icon className="size-5 shrink-0 text-brand-700" aria-hidden /> : null}
+                <span className="min-w-0 flex-1">{label}</span>
+                <NavCount value={count} />
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </PopoverPanel>
     </div>
   );
 }
@@ -120,7 +105,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line/70 bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 flex animate-fade border-t border-line/70 bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] lg:hidden"
     >
       {primary.map(({ to, label, icon, end, badge }) => (
         <NavLink

@@ -22,6 +22,7 @@ import {
   CheckboxField,
   ConfirmDialog,
   DescriptionList,
+  DialogPresence,
   EmptyState,
   SelectField,
   SortableTh,
@@ -190,24 +191,26 @@ export function TeachersPage() {
         </PagedBody>
       </Card>
 
-      {creating ? (
-        <TeacherFormModal
-          onClose={() => setCreating(false)}
-          onSaved={async (teacher) => {
-            setCreating(false);
-            if (teacher.invite_sent === false) {
-              toast.error(
-                'Teacher created, but the invitation email failed',
-                'Use “Resend invitation” on their page.',
-              );
-            } else {
-              toast.success('Teacher created', `An invitation was emailed to ${teacher.email}.`);
-            }
-            await queryClient.invalidateQueries({ queryKey: ['admin'] });
-            void navigate(`/teachers/${teacher.id}`);
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {creating ? (
+          <TeacherFormModal
+            onClose={() => setCreating(false)}
+            onSaved={async (teacher) => {
+              setCreating(false);
+              if (teacher.invite_sent === false) {
+                toast.error(
+                  'Teacher created, but the invitation email failed',
+                  'Use “Resend invitation” on their page.',
+                );
+              } else {
+                toast.success('Teacher created', `An invitation was emailed to ${teacher.email}.`);
+              }
+              await queryClient.invalidateQueries({ queryKey: ['admin'] });
+              void navigate(`/teachers/${teacher.id}`);
+            }}
+          />
+        ) : null}
+      </DialogPresence>
     </>
   );
 }
@@ -506,28 +509,32 @@ export function TeacherDetailPage() {
         )}
       </QueryBlock>
 
-      {editing && t ? (
-        <TeacherFormModal
-          teacher={t}
-          onClose={() => setEditing(false)}
-          onSaved={async () => {
-            setEditing(false);
-            toast.success('Teacher updated');
-            await refresh();
-          }}
-        />
-      ) : null}
-      {assigning ? (
-        <AssignmentFormModal
-          teacherId={teacherId}
-          onClose={() => setAssigning(false)}
-          onSaved={async () => {
-            setAssigning(false);
-            toast.success('Assignment created');
-            await refresh();
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {editing && t ? (
+          <TeacherFormModal
+            teacher={t}
+            onClose={() => setEditing(false)}
+            onSaved={async () => {
+              setEditing(false);
+              toast.success('Teacher updated');
+              await refresh();
+            }}
+          />
+        ) : null}
+      </DialogPresence>
+      <DialogPresence>
+        {assigning ? (
+          <AssignmentFormModal
+            teacherId={teacherId}
+            onClose={() => setAssigning(false)}
+            onSaved={async () => {
+              setAssigning(false);
+              toast.success('Assignment created');
+              await refresh();
+            }}
+          />
+        ) : null}
+      </DialogPresence>
 
       <ConfirmDialog
         open={pending !== null}

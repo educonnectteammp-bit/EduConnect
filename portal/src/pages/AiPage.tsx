@@ -123,16 +123,24 @@ function AnswerTools({
   );
 }
 
-function Bubble({ role, children }: { role: 'user' | 'assistant'; children: React.ReactNode }) {
+function Bubble({
+  role,
+  className,
+  children,
+}: {
+  role: 'user' | 'assistant';
+  className?: string;
+  children: React.ReactNode;
+}) {
   return role === 'user' ? (
-    <li className="flex justify-end">
+    <li className={cx('flex justify-end', className)}>
       <div className="max-w-[85%] rounded-card rounded-br-md bg-brand-solid px-4 py-3 text-sm leading-6 break-words whitespace-pre-wrap text-white sm:max-w-[75%]">
         <span className="sr-only">You asked: </span>
         {children}
       </div>
     </li>
   ) : (
-    <li className="flex items-start gap-3">
+    <li className={cx('flex items-start gap-3', className)}>
       <IconTile icon={Sparkles} className="max-sm:hidden" />
       <div className="max-w-[92%] min-w-0 rounded-card rounded-tl-md border border-line/70 bg-surface px-4 py-3 text-sm leading-6 break-words text-ink shadow-card sm:max-w-[80%]">
         <span className="sr-only">EduConnect AI answered: </span>
@@ -357,7 +365,7 @@ export function AiPage() {
           className="order-1 flex min-h-[30rem] min-w-0 flex-col overflow-hidden rounded-card border border-line/70 bg-surface shadow-card lg:h-[calc(100dvh-15rem)] lg:min-h-[36rem] xl:order-2"
         >
           <div className="flex flex-wrap items-center gap-3 border-b border-line/70 bg-linear-120 from-brand-50 via-surface to-accent-soft px-4 py-3.5 sm:px-5">
-            <IconTile icon={Sparkles} />
+            <IconTile icon={Sparkles} className="fresh:glow" />
             <p className="min-w-0 flex-1 basis-40">
               <span className="block text-[0.9375rem] font-semibold text-ink">{AI_TEXT.title}</span>
               <span className="block text-xs text-ink-muted">{AI_TEXT.tagline}</span>
@@ -380,7 +388,7 @@ export function AiPage() {
                 </li>
               ) : null}
               {!activeId ? (
-                <Bubble role="assistant">
+                <Bubble role="assistant" className="fresh:animate-enter">
                   <p className="whitespace-pre-wrap">{AI_TEXT.welcome}</p>
                 </Bubble>
               ) : null}
@@ -390,7 +398,12 @@ export function AiPage() {
                     {message.content}
                   </Bubble>
                 ) : (
-                  <Bubble key={message.id} role="assistant">
+                  <Bubble
+                    key={message.id}
+                    role="assistant"
+                    // Only the answer that has just come, not a conversation opened again.
+                    className={message.id === send.data?.message.id ? 'animate-rise' : undefined}
+                  >
                     <p className="whitespace-pre-wrap">{message.content}</p>
                     <Sources sources={message.sources} />
                     <AnswerTools
@@ -402,8 +415,13 @@ export function AiPage() {
               )}
               {pending ? (
                 <>
-                  <Bubble role="user">{pending}</Bubble>
-                  <li className="flex items-center gap-3 text-sm text-ink-muted" role="status">
+                  <Bubble role="user" className="animate-rise">
+                    {pending}
+                  </Bubble>
+                  <li
+                    className="flex animate-fade items-center gap-3 text-sm text-ink-muted"
+                    role="status"
+                  >
                     <IconTile icon={Sparkles} className="max-sm:hidden" />
                     <span className="inline-flex items-center gap-3 rounded-card rounded-tl-md border border-line/70 bg-surface px-4 py-3 shadow-card">
                       <span className="inline-flex gap-1" aria-hidden>
@@ -419,8 +437,10 @@ export function AiPage() {
             </ol>
             {!activeId && available ? (
               <div className="mt-6 sm:pl-13">
-                <p className="mb-2.5 text-xs font-semibold text-ink-muted">Suggested questions</p>
-                <ul className="flex flex-wrap gap-2">
+                <p className="mb-2.5 text-xs font-semibold text-ink-muted fresh:animate-enter">
+                  Suggested questions
+                </p>
+                <ul className="flex flex-wrap gap-2 [--after:2] [--motion-step:40ms] fresh:stagger">
                   {AI_TEXT.suggestions.map((question) => (
                     <li key={question}>
                       <button
@@ -437,7 +457,7 @@ export function AiPage() {
               </div>
             ) : null}
             {failed ? (
-              <div className="mt-4">
+              <div className="mt-4 animate-rise">
                 <Alert
                   tone="danger"
                   title={failed.message}
@@ -456,7 +476,7 @@ export function AiPage() {
                 </Alert>
               </div>
             ) : null}
-            <div ref={bottom} className="scroll-mb-28 lg:scroll-mb-4" />
+            <div ref={bottom} className="scroll-mb-8 lg:scroll-mb-4" />
           </div>
 
           <div className="border-t border-line/70 p-4 sm:px-5">

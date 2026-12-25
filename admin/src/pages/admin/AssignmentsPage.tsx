@@ -1,6 +1,14 @@
 import type { Assignment } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
-import { Button, Card, ConfirmDialog, SelectField, useToast, FilterBar } from '@educonnect/ui';
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  DialogPresence,
+  FilterBar,
+  SelectField,
+  useToast,
+} from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -112,16 +120,18 @@ export function AssignmentsPage() {
         </QueryBlock>
       </Card>
 
-      {assigning ? (
-        <AssignmentFormModal
-          onClose={() => setAssigning(false)}
-          onSaved={async () => {
-            setAssigning(false);
-            toast.success('Assignment created');
-            await queryClient.invalidateQueries({ queryKey: ['admin'] });
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {assigning ? (
+          <AssignmentFormModal
+            onClose={() => setAssigning(false)}
+            onSaved={async () => {
+              setAssigning(false);
+              toast.success('Assignment created');
+              await queryClient.invalidateQueries({ queryKey: ['admin'] });
+            }}
+          />
+        ) : null}
+      </DialogPresence>
       <ConfirmDialog
         open={ending !== null}
         title="End this assignment?"

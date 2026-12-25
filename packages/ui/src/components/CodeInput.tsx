@@ -108,7 +108,7 @@ export function CodeInput({
         ))}
       </div>
       {error ? (
-        <p id={`${id}-error`} className="text-xs font-medium text-danger">
+        <p id={`${id}-error`} className="animate-rise text-xs font-medium text-danger">
           {error}
         </p>
       ) : null}

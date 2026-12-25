@@ -20,6 +20,7 @@ import {
   titleCase,
 } from '@educonnect/screens';
 import {
+  Avatar,
   Badge,
   Button,
   buttonStyles,
@@ -29,9 +30,12 @@ import {
   CheckboxField,
   ConfirmDialog,
   DescriptionList,
+  DialogPresence,
   EmailText,
   EmptyState,
   SelectField,
+  StatCard,
+  StatGrid,
   StatusPage,
   Table,
   Td,
@@ -40,9 +44,6 @@ import {
   Th,
   Tr,
   useToast,
-  Avatar,
-  StatCard,
-  StatGrid,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -597,52 +598,60 @@ function StudentAdminPage({ studentId }: { studentId: string }) {
         )}
       </QueryBlock>
 
-      {dialog?.kind === 'edit' && s ? (
-        <StudentFormModal
-          student={s}
-          onClose={close}
-          onSaved={async () => {
-            close();
-            toast.success('Student updated');
-            await refresh();
-          }}
-        />
-      ) : null}
-      {dialog?.kind === 'status' && s ? (
-        <StatusModal
-          student={s}
-          onClose={close}
-          onSaved={async (status) => {
-            close();
-            toast.success('Status changed', `${s.full_name} is now ${status}.`);
-            await refresh();
-          }}
-        />
-      ) : null}
-      {(dialog?.kind === 'enrol' || dialog?.kind === 'enrollment') && s ? (
-        <EnrollmentModal
-          student={s}
-          enrollment={dialog.kind === 'enrollment' ? dialog.enrollment : undefined}
-          onClose={close}
-          onSaved={async () => {
-            close();
-            toast.success(dialog.kind === 'enrol' ? 'Student enrolled' : 'Enrollment updated');
-            await refresh();
-          }}
-        />
-      ) : null}
-      {dialog?.kind === 'guardian' && s ? (
-        <GuardianModal
-          student={s}
-          guardian={dialog.guardian}
-          onClose={close}
-          onSaved={async (message) => {
-            close();
-            toast.success(message);
-            await refresh();
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {dialog?.kind === 'edit' && s ? (
+          <StudentFormModal
+            student={s}
+            onClose={close}
+            onSaved={async () => {
+              close();
+              toast.success('Student updated');
+              await refresh();
+            }}
+          />
+        ) : null}
+      </DialogPresence>
+      <DialogPresence>
+        {dialog?.kind === 'status' && s ? (
+          <StatusModal
+            student={s}
+            onClose={close}
+            onSaved={async (status) => {
+              close();
+              toast.success('Status changed', `${s.full_name} is now ${status}.`);
+              await refresh();
+            }}
+          />
+        ) : null}
+      </DialogPresence>
+      <DialogPresence>
+        {(dialog?.kind === 'enrol' || dialog?.kind === 'enrollment') && s ? (
+          <EnrollmentModal
+            student={s}
+            enrollment={dialog.kind === 'enrollment' ? dialog.enrollment : undefined}
+            onClose={close}
+            onSaved={async () => {
+              close();
+              toast.success(dialog.kind === 'enrol' ? 'Student enrolled' : 'Enrollment updated');
+              await refresh();
+            }}
+          />
+        ) : null}
+      </DialogPresence>
+      <DialogPresence>
+        {dialog?.kind === 'guardian' && s ? (
+          <GuardianModal
+            student={s}
+            guardian={dialog.guardian}
+            onClose={close}
+            onSaved={async (message) => {
+              close();
+              toast.success(message);
+              await refresh();
+            }}
+          />
+        ) : null}
+      </DialogPresence>
       <ConfirmDialog
         open={dialog?.kind === 'portal'}
         title="Give portal access?"

@@ -40,6 +40,7 @@ export function StaffLayout() {
     <ToastProvider>
       <AppShell
         mobileNav="drawer"
+        pace={hasRole('TEACHER') ? 'quick' : 'plain'}
         brand={{ ...brand, caption }}
         navItems={navItems}
         headerContent={isAdmin && can('students.read') ? <HeaderSearch /> : null}

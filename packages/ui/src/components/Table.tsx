@@ -74,7 +74,10 @@ export function Table({
     return () => observer.disconnect();
   }, [fit]);
   return (
-    <div ref={root} className={cx('@container/table relative w-full overflow-x-auto', className)}>
+    <div
+      ref={root}
+      className={cx('@container/table relative w-full animate-fade overflow-x-auto', className)}
+    >
       <table
         className={cx(
           'w-full border-collapse text-left text-sm',

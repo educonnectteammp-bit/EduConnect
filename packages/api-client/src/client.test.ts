@@ -68,7 +68,11 @@ describe('createApiClient', () => {
   it('reports unreadable responses', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response('<html>oops</html>', { status: 502 }));
     const api = createApiClient({ baseUrl: 'http://api.test', fetchImpl });
-    await expect(api.health()).rejects.toMatchObject({ code: 'invalid_response', status: 502 });
+    await expect(api.health()).rejects.toMatchObject({
+      code: 'invalid_response',
+      status: 502,
+      message: 'EduConnect is not available right now. Please try again in a minute.',
+    });
   });
 
   it('returns the readiness report even when the API answers 503', async () => {

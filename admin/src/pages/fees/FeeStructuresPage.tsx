@@ -7,7 +7,9 @@ import {
   Button,
   Card,
   CheckboxField,
+  DialogPresence,
   EmptyState,
+  ErrorState,
   SelectField,
   Table,
   Td,
@@ -16,7 +18,6 @@ import {
   Th,
   Tr,
   useToast,
-  ErrorState,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, ReceiptIndianRupee, UsersRound } from 'lucide-react';
@@ -199,13 +200,19 @@ export function FeeStructuresPage() {
           )}
         </PagedBody>
       </Card>
-      {editing ? (
-        <StructureForm
-          structure={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
-      {assigning ? <AssignModal structure={assigning} onClose={() => setAssigning(null)} /> : null}
+      <DialogPresence>
+        {editing ? (
+          <StructureForm
+            structure={editing === 'new' ? null : editing}
+            onClose={() => setEditing(null)}
+          />
+        ) : null}
+      </DialogPresence>
+      <DialogPresence>
+        {assigning ? (
+          <AssignModal structure={assigning} onClose={() => setAssigning(null)} />
+        ) : null}
+      </DialogPresence>
     </>
   );
 }

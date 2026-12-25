@@ -63,25 +63,280 @@
   --shadow-raised: 0 2px 4px 0 rgb(72 52 32 / 0.05), 0 18px 36px -18px rgb(72 52 32 / 0.24);
   --shadow-overlay: 0 24px 56px -20px rgb(37 36 58 / 0.35);
 
-  --animate-fade: fade 180ms ease-out;
-  @keyframes fade {
-    from {
-      opacity: 0;
+  /* Transitions without their own duration (hover, focus, colour) use these two. */
+  --default-transition-duration: var(--motion-fast);
+  --default-transition-timing-function: var(--ease-move);
+
+  /*
+   * Every animation is named here, as animate-<name>. Each one needs a line in the
+   * reduced-motion block below (checked by motion.test.ts).
+   */
+  --animate-fade: fade var(--motion-normal) var(--ease-enter);
+  --animate-rise: rise var(--motion-normal) var(--ease-enter);
+  --animate-sheet: sheet var(--motion-normal) var(--ease-enter);
+  --animate-drawer: drawer var(--motion-normal) var(--ease-enter);
+  --animate-pop: pop var(--motion-normal) var(--ease-enter);
+  --animate-leave: leave var(--motion-fast) var(--ease-exit) forwards;
+  --animate-enter: rise var(--motion-slow) var(--ease-enter) backwards;
+  --animate-land: land var(--motion-slow) var(--ease-enter) backwards;
+  --animate-arrive: rise var(--motion-normal) var(--ease-enter) backwards;
+  --animate-settle: settle var(--motion-normal) var(--ease-enter) backwards;
+  --animate-grow-x: grow-x var(--motion-slow) var(--ease-enter) backwards;
+  --animate-grow-y: grow-y var(--motion-slow) var(--ease-enter) backwards;
+  --animate-ring: ring var(--motion-slow) var(--ease-enter) backwards;
+  --animate-glow: glow calc(var(--motion-slow) * 2) var(--ease-enter);
+}
+
+/* Motion tokens, mirrored in src/tokens.ts. Always in the stylesheet, so any rule can use them. */
+@theme static {
+  --motion-fast: 150ms;
+  --motion-normal: 220ms;
+  --motion-slow: 350ms;
+  --motion-intro: 800ms;
+  --motion-step: 60ms;
+
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Entrances only name where they start, so the end is always the element's normal state. */
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise, 6px));
+  }
+}
+/* Figures are what people come for: readable from the first frame, they only settle. */
+@keyframes land {
+  from {
+    opacity: 0.7;
+    transform: translateY(var(--rise, 6px));
+  }
+}
+@keyframes sheet {
+  from {
+    opacity: 0;
+    transform: translateY(2rem);
+  }
+}
+@keyframes drawer {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+/* Bars are uncovered, not stretched: rounded ends keep their shape and nothing moves around them. */
+@keyframes grow-x {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes grow-y {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* The arc of the attendance ring, from nothing to its own length. */
+@keyframes ring {
+  from {
+    stroke-dasharray: 0 400;
+  }
+}
+@keyframes glow {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* A linked card lifts a little under the mouse. */
+@utility lift {
+  transition:
+    translate var(--motion-normal) var(--ease-enter),
+    box-shadow var(--motion-normal) var(--ease-enter),
+    border-color var(--motion-fast) var(--ease-move);
+  @media (hover: hover) {
+    &:hover {
+      box-shadow: var(--shadow-raised);
     }
   }
-  --animate-sheet: sheet 220ms ease-out;
-  @keyframes sheet {
-    from {
-      opacity: 0;
-      transform: translateY(2rem);
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &:hover {
+      translate: 0 -2px;
     }
   }
-  --animate-rise: rise 180ms ease-out;
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
+}
+
+/*
+ * A group that opens and closes under its heading (the menu). The row it sits in grows, so
+ * what is below moves along. Set `grid-rows-[0fr]` while closed.
+ */
+@utility fold {
+  display: grid;
+  transition: grid-template-rows var(--motion-normal) var(--ease-enter);
+}
+
+/* A button gives a little when pressed. Use with `transition`. */
+@utility press {
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not(:disabled) {
+      scale: 0.98;
     }
+  }
+}
+
+/*
+ * A part of a screen that arrives in order: `[--n:0]` first, `[--n:1]` one step later;
+ * `[--after:1]` on the screen moves them all back a step. An icon inside a part can use
+ * `settle` and arrives with it. While the opening animation covers the page, the parts wait
+ * for it to leave (intro/boot.js).
+ */
+@utility arrive {
+  animation: var(--animate-arrive);
+  animation-delay: calc((var(--n, 0) + var(--after, 0)) * var(--motion-step));
+  @media (prefers-reduced-motion: no-preference) {
+    [data-intro='play'] & {
+      animation-play-state: paused;
+    }
+  }
+}
+@utility settle {
+  animation: var(--animate-settle);
+  animation-delay: calc((var(--n, 0) + var(--after, 0)) * var(--motion-step));
+  @media (prefers-reduced-motion: no-preference) {
+    [data-intro='play'] & {
+      animation-play-state: paused;
+    }
+  }
+}
+
+/*
+ * Pages. The app shell marks a page that is open for the first time since signing in
+ * (`data-fresh`); `fresh:` classes play only there, so coming back to a page is quiet.
+ */
+@custom-variant fresh (&:where([data-fresh] *));
+
+/* Each role has its own pace, set once on the shell: students keep the normal one. */
+@utility pace-calm {
+  --rise: 3px;
+}
+@utility pace-quick {
+  --motion-step: 40ms;
+}
+@utility pace-plain {
+  --rise: 3px;
+  --motion-step: 40ms;
+}
+
+/*
+ * Direct children appear one after the other; from the sixth on they come together. Their
+ * place in the order (`--n`) is passed on, so the bars inside a part grow with it. A row of
+ * figures is left out: its cards arrive one by one instead (`figure`).
+ */
+@utility stagger {
+  & > * {
+    --n: 0;
+    animation: var(--animate-enter);
+    animation-delay: calc((var(--n) + var(--after, 0)) * var(--motion-step));
+  }
+  & > :nth-child(2) {
+    --n: 1;
+  }
+  & > :nth-child(3) {
+    --n: 2;
+  }
+  & > :nth-child(4) {
+    --n: 3;
+  }
+  & > :nth-child(5) {
+    --n: 4;
+  }
+  & > :nth-child(n + 6) {
+    --n: 5;
+  }
+  & > :is([data-figures], :has(> [data-figures])) {
+    animation: none;
+  }
+}
+
+/*
+ * A card in a row of figures: half a step after the one before it, the fourth and later
+ * together. It takes the place of its grey stand-in at once, so nobody waits for the number.
+ */
+@utility figure {
+  animation: var(--animate-land);
+  animation-delay: calc((var(--n, 0) + var(--i, 0)) * var(--motion-step));
+  &:nth-child(2) {
+    --i: 0.5;
+  }
+  &:nth-child(3) {
+    --i: 1;
+  }
+  &:nth-child(n + 4) {
+    --i: 1.5;
+  }
+}
+
+/* Bars, columns and the ring grow to their value. The number beside them is there at once. */
+@utility reveal-x {
+  animation: var(--animate-grow-x);
+  animation-delay: calc(var(--n, 0) * var(--motion-step));
+}
+@utility reveal-y {
+  animation: var(--animate-grow-y);
+  animation-delay: calc(var(--n, 0) * var(--motion-step));
+}
+@utility reveal-ring {
+  animation: var(--animate-ring);
+  animation-delay: calc(var(--n, 0) * var(--motion-step));
+}
+
+/* One soft pulse of light around an icon tile (EduConnect AI). */
+@utility glow {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--color-brand-400);
+    opacity: 0;
+    transform: scale(1.5);
+    pointer-events: none;
+    animation: var(--animate-glow);
   }
 }
 
@@ -135,17 +390,52 @@
     background: var(--color-subtle);
   }
 
+  /* What gets the focus scrolls clear of the bars that stick to the edges of the screen. */
+  html:has(.app-shell) {
+    scroll-padding-top: 5rem;
+  }
+  @media (width < 64rem) {
+    html:has(.app-shell[data-tabs]) {
+      scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-brand-600);
     outline-offset: 2px;
   }
 
+  /*
+   * Reduced motion: nothing moves, grows or loops, and nothing waits its turn. Entrances
+   * become a short fade. A spinner fades slowly in place, because it says work is going on.
+   */
   @media (prefers-reduced-motion: reduce) {
+    :root {
+      --animate-fade: fade var(--motion-fast) linear;
+      --animate-rise: fade var(--motion-fast) linear;
+      --animate-sheet: fade var(--motion-fast) linear;
+      --animate-drawer: fade var(--motion-fast) linear;
+      --animate-pop: fade var(--motion-fast) linear;
+      --animate-leave: none;
+      --animate-enter: fade var(--motion-fast) linear;
+      --animate-land: none;
+      --animate-arrive: fade var(--motion-fast) linear;
+      --animate-settle: fade var(--motion-fast) linear;
+      --animate-grow-x: none;
+      --animate-grow-y: none;
+      --animate-ring: none;
+      --animate-glow: none;
+      --animate-pulse: none;
+      --animate-bounce: none;
+      --animate-spin: breathe 2s ease-in-out infinite;
+    }
+
     *,
     *::before,
-    *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
+    *::after,
+    *::backdrop {
+      animation-delay: 0s !important;
+      transition-delay: 0s !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
@@ -373,12 +663,74 @@
   }
 }
 
-/* The menu drawer slides in from the left (reduced motion is handled above). */
-dialog.drawer[open] {
-  animation: drawer-in 200ms ease-out;
+/*
+ * Between two sign-in screens (links with `viewTransition`): logo and card move to their new
+ * place, and the old card fades away on top of the new one before its content arrives. The
+ * browser takes no clicks in the meantime, so it is short. Browsers without view transitions
+ * show the new screen at once.
+ */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--motion-fast);
+  animation-timing-function: var(--ease-move);
 }
-@keyframes drawer-in {
-  from {
-    transform: translateX(-100%);
+::view-transition-old(auth-card) {
+  z-index: 1;
+  mix-blend-mode: normal;
+}
+::view-transition-new(auth-card) {
+  animation-duration: 0s;
+  mix-blend-mode: normal;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+  }
+}
+
+/* The menu drawer slides in from the left. */
+dialog.drawer[open] {
+  animation: var(--animate-drawer);
+}
+
+/*
+ * A dialog that closes is over at once: the focus is back and clicks go through to the page
+ * (components/dialog.ts). Its picture fades in 150 ms, where a browser can do that; elsewhere it
+ * is simply gone. The place is named because a closed <dialog> no longer has the browser's own.
+ */
+dialog:is(.dialog, .drawer) {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: auto;
+  transition:
+    opacity var(--motion-fast) var(--ease-exit),
+    translate var(--motion-fast) var(--ease-exit),
+    display var(--motion-fast) allow-discrete,
+    overlay var(--motion-fast) allow-discrete;
+  &::backdrop {
+    transition:
+      opacity var(--motion-fast) var(--ease-exit),
+      display var(--motion-fast) allow-discrete,
+      overlay var(--motion-fast) allow-discrete;
+  }
+  &:not([open]) {
+    opacity: 0;
+    pointer-events: none;
+    &::backdrop {
+      opacity: 0;
+    }
+  }
+}
+dialog.drawer:not([open]) {
+  opacity: 1;
+  translate: -100%;
+}
+@media (width < 40rem) {
+  dialog.dialog:not([open]) {
+    translate: 0 2rem;
   }
 }

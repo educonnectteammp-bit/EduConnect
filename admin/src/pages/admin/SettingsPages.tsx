@@ -12,6 +12,7 @@ import {
   CardBody,
   CardHeader,
   CheckboxField,
+  DialogPresence,
   SelectField,
   Table,
   Td,
@@ -387,16 +388,18 @@ export function InstitutionsPage() {
           )}
         </QueryBlock>
       </Card>
-      {creating ? (
-        <CreateInstitutionModal
-          onClose={() => setCreating(false)}
-          onSaved={async (created) => {
-            setCreating(false);
-            toast.success('College added', created.name);
-            await queryClient.invalidateQueries({ queryKey: ['admin', 'institutions'] });
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {creating ? (
+          <CreateInstitutionModal
+            onClose={() => setCreating(false)}
+            onSaved={async (created) => {
+              setCreating(false);
+              toast.success('College added', created.name);
+              await queryClient.invalidateQueries({ queryKey: ['admin', 'institutions'] });
+            }}
+          />
+        ) : null}
+      </DialogPresence>
     </>
   );
 }

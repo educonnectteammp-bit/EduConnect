@@ -47,7 +47,7 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
               {[1, 2, 3].map((bar) => (
                 <span
                   key={bar}
-                  className={`h-1.5 flex-1 rounded-full ${bar <= meter.bars ? meter.color : 'bg-line'}`}
+                  className={`h-1.5 flex-1 rounded-full transition-colors ${bar <= meter.bars ? meter.color : 'bg-line'}`}
                 />
               ))}
             </div>

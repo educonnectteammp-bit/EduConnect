@@ -1,6 +1,7 @@
-export { tokens, colors, darkColors, typography, radii, shadows } from './tokens';
+export { tokens, colors, darkColors, typography, radii, shadows, motion, easings } from './tokens';
 export type { Tokens } from './tokens';
 export { cx } from './utils/cx';
+export { useAfterClick } from './utils/useAfterClick';
 
 export { Alert } from './components/Alert';
 export type { AlertProps } from './components/Alert';
@@ -61,6 +62,9 @@ export { CheckboxField } from './components/CheckboxField';
 export type { CheckboxFieldProps } from './components/CheckboxField';
 export { ErrorState } from './components/ErrorState';
 export type { ErrorStateProps } from './components/ErrorState';
+export { LoadingScreen } from './components/LoadingScreen';
+export type { LoadingScreenProps } from './components/LoadingScreen';
+export { DialogPresence } from './components/Presence';
 export { Modal } from './components/Modal';
 export type { ModalProps } from './components/Modal';
 export {
@@ -93,7 +97,8 @@ export type { CodeInputProps } from './components/CodeInput';
 export { Steps } from './components/Steps';
 export type { StepsProps } from './components/Steps';
 export { Popover } from './components/Popover';
-export { popoverStyles, useDismiss } from './components/popoverParts';
+export { PopoverPanel } from './components/PopoverPanel';
+export { useDismiss } from './components/popoverParts';
 export { FileField } from './components/FileField';
 export { RadioGroup } from './components/RadioGroup';
 export { NavCount } from './layouts/NavCount';

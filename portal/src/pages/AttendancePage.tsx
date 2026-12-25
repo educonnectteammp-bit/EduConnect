@@ -255,7 +255,7 @@ export function StudentAttendancePage() {
         </Alert>
       ) : null}
 
-      <div className="space-y-6">
+      <div className="space-y-6 fresh:stagger">
         {r.days && r.days.working ? (
           <StatGrid>
             <StatCard

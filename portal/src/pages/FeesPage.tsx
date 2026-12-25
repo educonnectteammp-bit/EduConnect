@@ -117,7 +117,7 @@ export function FeesPage() {
           />
         </Card>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2">
+        <ul className="grid gap-4 sm:grid-cols-2 fresh:stagger">
           {students.map((s) => (
             <li key={s.student_id}>
               <StudentLinkCard
@@ -208,7 +208,7 @@ export function StudentFeesPage() {
 function FullView({ view }: { view: Extract<PortalFeeView, { visibility: 'full' }> }) {
   const s = view.summary;
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 fresh:stagger">
       <StatGrid>
         <StatCard
           label="Total fees"
@@ -485,7 +485,7 @@ function PaymentHistory({ payments }: { payments: FeePayment[] }) {
 
 function StatusView({ view }: { view: Extract<PortalFeeView, { visibility: 'status' }> }) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 fresh:stagger">
       <Alert
         tone={view.summary.overdue_count ? 'danger' : view.summary.all_paid ? 'success' : 'info'}
       >

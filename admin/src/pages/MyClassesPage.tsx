@@ -146,7 +146,7 @@ function AssignmentsBody() {
     );
   }
   return (
-    <ul className="grid gap-4 lg:grid-cols-2">
+    <ul className="grid gap-4 lg:grid-cols-2 fresh:stagger">
       {groupByDivision(assignments.data).map((group) => (
         <li key={group.divisionId}>
           <DivisionCard group={group} />

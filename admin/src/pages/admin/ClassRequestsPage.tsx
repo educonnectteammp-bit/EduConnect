@@ -2,20 +2,21 @@ import type { ClassRequest } from '@educonnect/api-client';
 import { useAuth } from '@educonnect/api-client/react';
 import { formatDateTime } from '@educonnect/screens';
 import {
+  Avatar,
   Badge,
   Button,
   Card,
   CardBody,
   DescriptionList,
+  DialogPresence,
   EmptyState,
-  SelectField,
   ErrorState,
+  FilterBar,
+  SelectField,
   TableSkeleton,
   TextAreaField,
   TextField,
   useToast,
-  Avatar,
-  FilterBar,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { School } from 'lucide-react';
@@ -142,8 +143,12 @@ export function ClassRequestsPage() {
           </ul>
         )}
       </Card>
-      {accepting ? <AcceptModal request={accepting} onClose={() => setAccepting(null)} /> : null}
-      {refusing ? <RefuseModal request={refusing} onClose={() => setRefusing(null)} /> : null}
+      <DialogPresence>
+        {accepting ? <AcceptModal request={accepting} onClose={() => setAccepting(null)} /> : null}
+      </DialogPresence>
+      <DialogPresence>
+        {refusing ? <RefuseModal request={refusing} onClose={() => setRefusing(null)} /> : null}
+      </DialogPresence>
     </>
   );
 }

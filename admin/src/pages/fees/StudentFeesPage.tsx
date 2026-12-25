@@ -11,10 +11,13 @@ import {
   Alert,
   Badge,
   Button,
+  buttonStyles,
   Card,
   CardBody,
   ConfirmDialog,
+  DialogPresence,
   EmptyState,
+  ErrorState,
   SelectField,
   StatCard,
   StatGrid,
@@ -24,9 +27,7 @@ import {
   TextField,
   Th,
   Tr,
-  buttonStyles,
   useToast,
-  ErrorState,
 } from '@educonnect/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -203,7 +204,9 @@ export function StudentFeesPage() {
           {(items) => <FeeTable items={items} />}
         </PagedBody>
       </Card>
-      {adding ? <ObligationModal onClose={() => setAdding(false)} /> : null}
+      <DialogPresence>
+        {adding ? <ObligationModal onClose={() => setAdding(false)} /> : null}
+      </DialogPresence>
       <RunRemindersDialog open={running} onClose={() => setRunning(false)} />
     </>
   );

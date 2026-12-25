@@ -8,10 +8,11 @@ import { useAuth } from '@educonnect/api-client/react';
 import { divisionLabel, statusTone, titleCase } from '@educonnect/screens';
 import {
   Badge,
-  buttonStyles,
   Button,
+  buttonStyles,
   Card,
   CheckboxField,
+  DialogPresence,
   EmptyState,
   SelectField,
   SortableTh,
@@ -212,24 +213,26 @@ export function StudentsPage() {
         </PagedBody>
       </Card>
 
-      {creating ? (
-        <StudentFormModal
-          onClose={() => setCreating(false)}
-          onSaved={async (id, inviteSent) => {
-            setCreating(false);
-            if (inviteSent === false)
-              toast.error('Student created, but the invitation email failed');
-            else
-              toast.success(
-                'Student created',
-                inviteSent ? 'An invitation to the portal was emailed.' : undefined,
-              );
-            await queryClient.invalidateQueries({ queryKey: ['students'] });
-            await queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
-            void navigate(`/students/${id}`);
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {creating ? (
+          <StudentFormModal
+            onClose={() => setCreating(false)}
+            onSaved={async (id, inviteSent) => {
+              setCreating(false);
+              if (inviteSent === false)
+                toast.error('Student created, but the invitation email failed');
+              else
+                toast.success(
+                  'Student created',
+                  inviteSent ? 'An invitation to the portal was emailed.' : undefined,
+                );
+              await queryClient.invalidateQueries({ queryKey: ['students'] });
+              await queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+              void navigate(`/students/${id}`);
+            }}
+          />
+        ) : null}
+      </DialogPresence>
     </>
   );
 }

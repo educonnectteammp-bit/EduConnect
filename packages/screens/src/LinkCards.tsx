@@ -324,7 +324,7 @@ export function LinkChildCard({ className }: { className?: string }) {
     <div
       ref={root}
       id="add-child"
-      className={cx('grid scroll-mt-24 items-start gap-4 lg:grid-cols-2', className)}
+      className={cx('grid scroll-mt-4 items-start gap-4 lg:grid-cols-2', className)}
     >
       <ChildrenCard />
       <AddChildCard />

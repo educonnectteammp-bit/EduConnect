@@ -119,7 +119,7 @@ export function EventsPage() {
           />
         </Card>
       ) : (
-        <ul className="grid gap-4 md:grid-cols-2" aria-label={t.title}>
+        <ul className="grid gap-4 md:grid-cols-2 fresh:stagger" aria-label={t.title}>
           {items.map((e) => (
             <li key={e.id}>
               <Card className="flex h-full flex-col p-5">

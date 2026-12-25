@@ -44,7 +44,7 @@ export function AttendanceMeter({
         )}
       >
         <div
-          className={cx('h-full rounded-full', BAR[tone])}
+          className={cx('h-full rounded-full fresh:reveal-x', BAR[tone])}
           style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
         />
         <div
@@ -107,7 +107,7 @@ export function AttendanceRing({
             strokeLinecap={value < 100 ? 'round' : 'butt'}
             strokeDasharray={`${(value / 100) * round} ${round}`}
             transform="rotate(-90 64 64)"
-            className={RING[attendanceTone(percentage, threshold, short)]}
+            className={cx('fresh:reveal-ring', RING[attendanceTone(percentage, threshold, short)])}
           />
         ) : null}
         <line

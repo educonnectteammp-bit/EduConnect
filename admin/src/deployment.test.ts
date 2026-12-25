@@ -22,3 +22,10 @@ describe('hosting security headers', () => {
     expect(headers['Strict-Transport-Security']).toMatch(/max-age=\d{8}/);
   });
 });
+
+it('the opening animation looks for the session this app saves', () => {
+  const read = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8');
+  const saved = /createSessionStore\('([^']+)'\)/.exec(read('src/lib/api.ts'))?.[1];
+  expect(saved).toBeTruthy();
+  expect(read('vite.config.ts')).toContain(`sessionKey: '${saved}'`);
+});

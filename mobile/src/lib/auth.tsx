@@ -11,11 +11,15 @@ import {
 } from 'react';
 import { api, flushSession, onSessionExpired, sessionStore, startApi } from './api';
 import * as push from './push';
+import { isUnreachable, type StartState } from './splash';
 
 export type AppRole = 'family' | 'teacher';
 
 interface AuthValue {
-  ready: boolean;
+  /** The saved session at start-up: being checked, settled, or the server did not answer. */
+  start: StartState;
+  /** Checks the saved session again after the server did not answer. */
+  retry(): void;
   user: CurrentUser | null;
   role: AppRole | null;
   /** Shown on the sign-in screen after the server ended the session. */
@@ -41,7 +45,8 @@ export function roleOf(user: CurrentUser | null): AppRole | null {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [ready, setReady] = useState(false);
+  const [start, setStart] = useState<StartState>('checking');
+  const [attempt, setAttempt] = useState(0);
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [welcome, setWelcome] = useState<string | null>(null);
@@ -62,16 +67,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (alive) setUser(me);
         } catch (error) {
           if (error instanceof ApiClientError && error.status === 401) sessionStore().clear();
-          // Offline at start: stay signed out of the UI but keep the session for later.
+          // Offline at start: keep the session and say so, with a way to try again.
+          else if (isUnreachable(error)) {
+            if (alive) setStart('unreachable');
+            return;
+          }
         }
       }
-      if (alive) setReady(true);
+      if (alive) setStart('ready');
     })();
     return () => {
       alive = false;
       unsubscribe();
     };
-  }, [queryClient]);
+  }, [queryClient, attempt]);
+
+  const retry = useCallback(() => {
+    setStart('checking');
+    setAttempt((count) => count + 1);
+  }, []);
 
   // Keep the push registration fresh (tokens can change); never prompts here.
   useEffect(() => {
@@ -114,7 +128,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthValue>(
     () => ({
-      ready,
+      start,
+      retry,
       user,
       role: roleOf(user),
       notice,
@@ -125,7 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       refreshUser,
     }),
-    [ready, user, notice, signIn, signedUp, welcome, clearWelcome, signOut, refreshUser],
+    [start, retry, user, notice, signIn, signedUp, welcome, clearWelcome, signOut, refreshUser],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

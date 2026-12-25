@@ -15,19 +15,20 @@ import {
   CardHeader,
   CheckboxField,
   ConfirmDialog,
+  cx,
   DescriptionList,
+  DialogPresence,
   EmptyState,
   SelectField,
   StatCard,
+  StatGrid,
   Table,
   Td,
   TextAreaField,
   TextField,
   Th,
   Tr,
-  cx,
   useToast,
-  StatGrid,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -225,10 +226,14 @@ function ExamView({ exam }: { exam: ExaminationDetail }) {
       ) : null}
       {tab === 'history' ? <HistorySection exam={exam} /> : null}
 
-      {dialog === 'edit' ? <EditExamModal exam={exam} onClose={() => setDialog(null)} /> : null}
-      {dialog === 'cancel' ? (
-        <CancelExamModal exam={exam} onClose={() => setDialog(null)} onDone={refresh} />
-      ) : null}
+      <DialogPresence>
+        {dialog === 'edit' ? <EditExamModal exam={exam} onClose={() => setDialog(null)} /> : null}
+      </DialogPresence>
+      <DialogPresence>
+        {dialog === 'cancel' ? (
+          <CancelExamModal exam={exam} onClose={() => setDialog(null)} onDone={refresh} />
+        ) : null}
+      </DialogPresence>
       <ConfirmDialog
         open={dialog === 'schedule'}
         title={`Schedule ${exam.name}?`}
@@ -393,14 +398,16 @@ function PapersSection({
           </tbody>
         </Table>
       )}
-      {editing ? (
-        <PaperModal
-          exam={exam}
-          paper={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
-          onSaved={onChange}
-        />
-      ) : null}
+      <DialogPresence>
+        {editing ? (
+          <PaperModal
+            exam={exam}
+            paper={editing === 'new' ? null : editing}
+            onClose={() => setEditing(null)}
+            onSaved={onChange}
+          />
+        ) : null}
+      </DialogPresence>
       <ConfirmDialog
         open={removing !== null}
         title={`Remove ${removing?.subject_code ?? ''} from this examination?`}

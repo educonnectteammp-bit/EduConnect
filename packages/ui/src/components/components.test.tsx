@@ -32,6 +32,21 @@ describe('Button', () => {
     await userEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
   });
+
+  it('shows a tick and takes no more clicks once the work is done', async () => {
+    const onClick = vi.fn();
+    const { container } = render(
+      <Button loading done onClick={onClick}>
+        Logged in
+      </Button>,
+    );
+    const button = screen.getByRole('button', { name: 'Logged in' });
+    await userEvent.click(button);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(button).not.toHaveAttribute('aria-busy');
+    expect(container.querySelector('.animate-spin')).toBeNull();
+    expect(container.querySelector('svg')).toBeInTheDocument();
+  });
 });
 
 describe('Badge', () => {

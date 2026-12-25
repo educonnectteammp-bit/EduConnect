@@ -99,7 +99,7 @@ export function ReportsPage() {
               />
             );
           return (
-            <div className="space-y-8">
+            <div className="space-y-8 fresh:stagger">
               {groups.map((group) => (
                 <section key={group} aria-labelledby={`group-${group}`}>
                   <h2 id={`group-${group}`} className="mb-3 text-xl font-semibold text-ink">
@@ -112,7 +112,7 @@ export function ReportsPage() {
                         <li key={r.key}>
                           <Link
                             to={`/reports/${r.key}`}
-                            className="group flex h-full items-start gap-4 rounded-card border border-line bg-surface p-5 shadow-card transition-[box-shadow,border-color] hover:border-brand-300 hover:shadow-raised"
+                            className="group flex h-full lift items-start gap-4 rounded-card border border-line bg-surface p-5 shadow-card hover:border-brand-300"
                           >
                             <IconTile {...groupLook(group)} />
                             <span className="min-w-0 flex-1">

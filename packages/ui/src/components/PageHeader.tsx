@@ -25,7 +25,7 @@ export function PageHeader({
       className={cx(
         'mb-6 flex flex-wrap items-center justify-between gap-4 lg:mb-8',
         hero &&
-          'rounded-card border border-line/70 bg-linear-120 from-accent-soft via-surface to-brand-50 p-5 shadow-card sm:p-6',
+          'rounded-card border border-line/70 bg-linear-120 from-accent-soft via-surface to-brand-50 p-5 shadow-card sm:p-6 fresh:animate-arrive',
       )}
     >
       {/* The basis keeps a long description from pushing the actions onto their own line. */}

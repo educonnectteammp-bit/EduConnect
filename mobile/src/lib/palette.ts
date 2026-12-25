@@ -102,6 +102,34 @@ export const darkColors = {
   'on-primary': '#ffffff',
 } as const satisfies Record<keyof typeof colors, unknown>;
 
+/**
+ * The opening splash: the web apps' peach, cream and lavender (packages/ui/src/tokens.ts),
+ * because the navy and gold logo is hard to see on maroon. `canvas` is repeated in
+ * app.config.ts for the picture Android shows first (checked by splash.test.ts).
+ */
+export const splashColors = {
+  light: {
+    canvas: '#fff8f0',
+    peach: '#fbe8d7',
+    lilac: '#eee8fa',
+    glow: 'rgba(232, 154, 99, 0.45)',
+    glowLilac: 'rgba(129, 113, 197, 0.4)',
+    ink: '#25243a',
+    muted: '#5b586b',
+    accent: '#8a4a20',
+  },
+  dark: {
+    canvas: '#17151f',
+    peach: '#3d2b22',
+    lilac: '#2f2946',
+    glow: 'rgba(232, 154, 99, 0.45)',
+    glowLilac: 'rgba(129, 113, 197, 0.4)',
+    ink: '#f6f1ec',
+    muted: '#cbc4d4',
+    accent: '#f3bc93',
+  },
+} as const;
+
 export const radii = {
   control: '0.5rem',
   card: '0.75rem',

@@ -10,7 +10,7 @@ import {
   IconTile,
   NavCount,
   Popover,
-  popoverStyles,
+  PopoverPanel,
   Skeleton,
   useDismiss,
 } from '@educonnect/ui';
@@ -133,55 +133,49 @@ export function HeaderSearch() {
         }}
         className={fieldStyles({ className: 'h-11 pr-3 pl-9' })}
       />
-      {showPanel ? (
-        <div
-          data-card
-          className={popoverStyles(
-            'mt-2 max-h-96 overflow-y-auto py-1 max-sm:fixed max-sm:inset-x-2 max-sm:top-16 max-sm:mt-0 sm:absolute sm:inset-x-0',
-          )}
-        >
-          {results.isPending || (results.isFetching && !results.data) ? (
-            <PanelSkeleton label="Searching" />
-          ) : results.isError ? (
-            <ErrorState
-              compact
-              className="p-4"
-              message={problemText(results.error)}
-              onRetry={() => void results.refetch()}
-            />
-          ) : flat.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-ink-muted">No people match “{term}”.</p>
-          ) : (
-            <ul id={listId} role="listbox" aria-label="Search results">
-              {flat.map((item, index) => (
-                <li
-                  key={`${item.group}-${item.hit.id}`}
-                  id={`${listId}-${index}`}
-                  role="option"
-                  aria-selected={index === active}
-                  onPointerEnter={() => setActive(index)}
-                  onClick={() => go(item.to)}
-                  className={`cursor-pointer px-4 py-2 ${index === active ? 'bg-subtle' : ''}`}
-                >
-                  {index === 0 || flat[index - 1]?.group !== item.group ? (
-                    <span className="mb-1 block text-[11px] font-semibold tracking-wide text-ink-faint uppercase">
-                      {item.group}
-                    </span>
-                  ) : null}
-                  <span className="block truncate text-sm font-medium text-ink">
-                    {item.hit.title}
+      <PopoverPanel
+        open={showPanel}
+        className="mt-2 max-h-96 overflow-y-auto py-1 [--rise:-6px] max-sm:fixed max-sm:inset-x-2 max-sm:top-16 max-sm:mt-0 sm:absolute sm:inset-x-0"
+      >
+        {results.isPending || (results.isFetching && !results.data) ? (
+          <PanelSkeleton label="Searching" />
+        ) : results.isError ? (
+          <ErrorState
+            compact
+            className="p-4"
+            message={problemText(results.error)}
+            onRetry={() => void results.refetch()}
+          />
+        ) : flat.length === 0 ? (
+          <p className="px-4 py-3 text-sm text-ink-muted">No people match “{term}”.</p>
+        ) : (
+          <ul id={listId} role="listbox" aria-label="Search results">
+            {flat.map((item, index) => (
+              <li
+                key={`${item.group}-${item.hit.id}`}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={index === active}
+                onPointerEnter={() => setActive(index)}
+                onClick={() => go(item.to)}
+                className={`cursor-pointer px-4 py-2 ${index === active ? 'bg-subtle' : ''}`}
+              >
+                {index === 0 || flat[index - 1]?.group !== item.group ? (
+                  <span className="mb-1 block text-[11px] font-semibold tracking-wide text-ink-faint uppercase">
+                    {item.group}
                   </span>
-                  {item.hit.subtitle ? (
-                    <span className="block truncate text-xs text-ink-muted">
-                      {item.hit.subtitle}
-                    </span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
+                ) : null}
+                <span className="block truncate text-sm font-medium text-ink">
+                  {item.hit.title}
+                </span>
+                {item.hit.subtitle ? (
+                  <span className="block truncate text-xs text-ink-muted">{item.hit.subtitle}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </PopoverPanel>
     </div>
   );
 }
@@ -261,7 +255,10 @@ export function NotificationBell() {
                 return (
                   <li
                     key={n.id}
-                    className={cx('flex gap-3 px-4 py-3', !n.read_at && 'bg-info-soft/60')}
+                    className={cx(
+                      'flex gap-3 px-4 py-3 transition-colors',
+                      !n.read_at && 'bg-info-soft/60',
+                    )}
                   >
                     <IconTile
                       icon={kind.icon}

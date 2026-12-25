@@ -141,7 +141,7 @@ export function AttendanceTrend({
                       ) : (
                         <span
                           aria-hidden
-                          className={`block w-full max-w-6 rounded-t-[4px] transition-colors ${
+                          className={`block w-full max-w-6 rounded-t-[4px] transition-colors fresh:reveal-y ${
                             active === index ? 'bg-brand-700' : 'bg-brand-500'
                           }`}
                           style={{ height: `${Math.max(value, 1)}%` }}

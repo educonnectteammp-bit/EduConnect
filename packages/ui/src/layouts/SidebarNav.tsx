@@ -1,16 +1,14 @@
 import { ChevronDown } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { cx } from '../utils/cx';
+import { restOf, usePresence } from '../utils/presence';
 import { NavCount } from './NavCount';
+import { matches } from './navMatch';
 import type { NavItem } from './types';
 
 /** Longer menus fold their groups, so the sidebar stays short enough to scan. */
 const FOLD_FROM = 20;
-
-function matches(item: NavItem, path: string) {
-  return item.end ? path === item.to : path === item.to || path.startsWith(`${item.to}/`);
-}
 
 function NavRow({ item }: { item: NavItem }) {
   const { to, label, icon: Icon, end, badge } = item;
@@ -51,6 +49,14 @@ function NavGroup({
   const [chosen, setChosen] = useState<boolean | null>(null);
   const id = useId();
   const open = !foldable || (chosen ?? (first || active));
+  const list = useRef<HTMLDivElement>(null);
+  const { shown, run, gone } = usePresence(open);
+  useLayoutEffect(() => {
+    if (open) return;
+    const rest = restOf(list.current);
+    if (rest) void rest.then(gone);
+    else gone();
+  }, [open, gone]);
   const waiting = items.reduce((sum, item) => sum + (item.badge ?? 0), 0);
 
   return (
@@ -76,8 +82,22 @@ function NavGroup({
       ) : title ? (
         <p className="px-3 pt-1 pb-1.5 text-xs font-semibold text-ink-faint">{title}</p>
       ) : null}
-      <div id={id} hidden={!open} className="space-y-0.5">
-        {open ? items.map((item) => <NavRow key={item.to} item={item} />) : null}
+      <div
+        ref={list}
+        id={id}
+        hidden={!shown}
+        inert={!open}
+        className={cx(
+          'fold',
+          open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+          // Groups that are open from the start are simply there.
+          run > 0 && 'starting:grid-rows-[0fr]',
+        )}
+      >
+        {/* The margin leaves room for the focus ring, which would be cut off otherwise. */}
+        <div className="-m-1 min-h-0 space-y-0.5 overflow-hidden p-1">
+          {shown ? items.map((item) => <NavRow key={item.to} item={item} />) : null}
+        </div>
       </div>
     </div>
   );

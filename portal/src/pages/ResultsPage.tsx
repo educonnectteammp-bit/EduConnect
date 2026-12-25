@@ -124,7 +124,7 @@ export function ResultsPage() {
           />
         </Card>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2">
+        <ul className="grid gap-4 sm:grid-cols-2 fresh:stagger">
           {students.map((s) => (
             <li key={s.student_id}>
               <StudentLinkCard
@@ -209,7 +209,7 @@ export function StudentResultsPage() {
           retry={() => void view.refetch()}
         />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-6 fresh:stagger">
           <ProgressFigures studentId={studentId} latest={all[0]} />
           {view.data.upcoming.length > 0 ? (
             <Card>
@@ -604,7 +604,7 @@ export function ExamResultPage() {
           />
         )
       ) : r ? (
-        <div className="space-y-6">
+        <div className="space-y-6 fresh:stagger">
           {r.revised ? (
             <Alert tone="info" title="Revised result">
               The college corrected this result on {formatDateTime(r.published_at)}. The marks below

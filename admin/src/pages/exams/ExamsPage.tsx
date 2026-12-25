@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Card,
+  DialogPresence,
   EmptyState,
   SelectField,
   Table,
@@ -179,7 +180,9 @@ export function ExamsPage() {
           )}
         </PagedBody>
       </Card>
-      {creating ? <CreateExamModal onClose={() => setCreating(false)} /> : null}
+      <DialogPresence>
+        {creating ? <CreateExamModal onClose={() => setCreating(false)} /> : null}
+      </DialogPresence>
     </>
   );
 }

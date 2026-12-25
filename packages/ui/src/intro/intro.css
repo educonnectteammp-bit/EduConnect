@@ -1,0 +1,291 @@
+/*
+ * The first thing a visitor sees, written into the page itself: the background, the
+ * waiting text and the opening animation. It works before the app's stylesheet arrives, so
+ * the few colours it needs are repeated here (checked against tokens.ts by intro.test.ts).
+ * Timings and the reasons for them: ANIMATION_IMPLEMENTATION_PLAN.md, section 5.
+ */
+html {
+  --boot-canvas: #fff8f0;
+  --boot-peach: #fbe8d7;
+  --boot-lilac: #eee8fa;
+  --boot-ink: #25243a;
+  --boot-muted: #5b586b;
+}
+@media screen {
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme='light']) {
+      --boot-canvas: #17151f;
+      --boot-peach: #3d2b22;
+      --boot-lilac: #2f2946;
+      --boot-ink: #f6f1ec;
+      --boot-muted: #cbc4d4;
+    }
+  }
+  html[data-theme='dark'] {
+    --boot-canvas: #17151f;
+    --boot-peach: #3d2b22;
+    --boot-lilac: #2f2946;
+    --boot-ink: #f6f1ec;
+    --boot-muted: #cbc4d4;
+  }
+  html {
+    background: var(--boot-canvas);
+  }
+}
+
+body {
+  margin: 0;
+}
+
+/* While the app's code is on its way. The app replaces this with its own first screen. */
+.boot {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 80vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  padding: 1rem;
+  color: var(--boot-muted);
+  font:
+    0.875rem/1.25rem ui-sans-serif,
+    system-ui,
+    sans-serif;
+  text-align: center;
+}
+/* Durations, not delays: reduced motion takes delays away, and these are not decoration. */
+.boot-wait {
+  display: grid;
+  justify-items: center;
+  gap: 1.25rem;
+  animation: boot-late 1.2s linear;
+}
+.boot-stuck {
+  position: absolute;
+  max-width: 24rem;
+  visibility: hidden;
+  animation: boot-show 15s step-end forwards;
+}
+.boot-stuck h1 {
+  margin: 0 0 0.5rem;
+  color: var(--boot-ink);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+}
+.boot-stuck p {
+  margin: 0 0 1.25rem;
+}
+.boot-stuck a {
+  display: inline-block;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0.75rem;
+  background: #e89a63;
+  color: #25243a;
+  font-weight: 600;
+  text-decoration: none;
+}
+.boot-wait > * {
+  animation: boot-hide 15s step-end forwards;
+}
+[data-boot='failed'] .boot-wait {
+  display: none;
+}
+[data-boot='failed'] .boot-stuck {
+  visibility: visible;
+  animation: none;
+}
+@keyframes boot-late {
+  0%,
+  85% {
+    opacity: 0;
+  }
+}
+@keyframes boot-show {
+  to {
+    visibility: visible;
+  }
+}
+@keyframes boot-hide {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* The opening animation: 2.2 seconds, on the first visit and on a refresh. */
+#intro {
+  display: none;
+}
+[data-intro] #intro {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+  background: var(--boot-canvas);
+  color: var(--boot-ink);
+  /* Without this the browser fetches the app's text font first, although nothing here uses it. */
+  font-family: system-ui, sans-serif;
+  /* Ends without any script, so it can never stay in the way. */
+  animation: intro-out 2.2s linear forwards;
+}
+[data-intro='skip'] #intro {
+  pointer-events: none;
+  animation: intro-skip 150ms linear forwards;
+}
+.intro-shape {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  animation: intro-shape 400ms ease-out backwards;
+}
+.intro-shape:first-child {
+  top: -35vmax;
+  left: -25vmax;
+  background: radial-gradient(closest-side, var(--boot-peach), transparent);
+}
+.intro-shape:nth-child(2) {
+  right: -25vmax;
+  bottom: -35vmax;
+  background: radial-gradient(closest-side, var(--boot-lilac), transparent);
+}
+/*
+ * Leaves just before the background does, so it never lies over the page's own text. Its
+ * start is also the sign for the page underneath to arrive (boot.js).
+ */
+.intro-stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  animation: intro-leave 180ms 1.89s ease-in forwards;
+}
+.intro-logo {
+  position: relative;
+  width: min(11.5rem, 42vw, 34vh);
+}
+.intro-logo::before {
+  position: absolute;
+  inset: -45%;
+  background:
+    radial-gradient(closest-side at 38% 42%, rgb(232 154 99 / 0.45), transparent),
+    radial-gradient(closest-side at 64% 60%, rgb(129 113 197 / 0.4), transparent);
+  content: '';
+  animation: intro-glow 1s 150ms ease-out backwards;
+}
+/* The user's logo is drawn for a white background, so it gets one, like the phone's icon. */
+.intro-tile {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 24%;
+  background: #fefefe center / 80% no-repeat;
+  box-shadow: 0 24px 48px -20px rgb(72 52 32 / 0.35);
+  opacity: 0;
+}
+[data-intro-logo] .intro-tile {
+  opacity: 1;
+  animation: intro-logo 800ms 100ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.intro-name {
+  position: relative;
+  width: min(14rem, 52vw);
+  margin-top: min(1.75rem, 4vh);
+  animation: intro-rise 500ms 800ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.intro-people {
+  position: relative;
+  width: min(17rem, 64vw);
+  margin-top: min(1.75rem, 4vh);
+}
+.intro-people > g {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: intro-person 300ms calc(1200ms + var(--n) * 100ms) cubic-bezier(0.22, 1, 0.36, 1)
+    backwards;
+}
+.intro-people > path {
+  animation: intro-line 450ms 1300ms ease-in-out backwards;
+}
+@keyframes intro-leave {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes intro-out {
+  0%,
+  92% {
+    opacity: 1;
+  }
+  to {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+@keyframes intro-skip {
+  to {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+@keyframes intro-shape {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@keyframes intro-glow {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@keyframes intro-logo {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.92);
+  }
+}
+@keyframes intro-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes intro-person {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@keyframes intro-line {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+/* Reduced motion: logo and name stand still for a moment, then fade. */
+@media (prefers-reduced-motion: reduce) {
+  [data-intro='play'] #intro {
+    animation: intro-calm 0.8s linear forwards;
+  }
+  #intro *,
+  #intro *::before {
+    animation: none !important;
+  }
+  @keyframes intro-calm {
+    0%,
+    62% {
+      opacity: 1;
+    }
+    to {
+      visibility: hidden;
+      opacity: 0;
+    }
+  }
+}

@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 import { assertNoSecretsInPublicSettings } from '../packages/api-client/src/publicEnv';
+import { educonnectIntro } from '../packages/ui/src/intro/plugin';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
@@ -17,7 +18,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), educonnectIntro({ sessionKey: 'educonnect.portal.session' })],
     server: { port: 5174, strictPort: true },
     preview: { port: 4174, strictPort: true },
     build: { sourcemap: 'hidden' },

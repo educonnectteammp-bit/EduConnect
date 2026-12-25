@@ -16,6 +16,7 @@ import {
   CheckboxField,
   ConfirmDialog,
   DescriptionList,
+  DialogPresence,
   EmptyState,
   SelectField,
   SortableTh,
@@ -162,20 +163,22 @@ export function ParentsPage() {
           )}
         </PagedBody>
       </Card>
-      {creating ? (
-        <ParentFormModal
-          onClose={() => setCreating(false)}
-          onSaved={async (parent) => {
-            setCreating(false);
-            toast.success(
-              'Parent added',
-              parent.invite_sent ? 'A portal invitation was emailed.' : undefined,
-            );
-            await queryClient.invalidateQueries({ queryKey: ['admin'] });
-            void navigate(`/parents/${parent.id}`);
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {creating ? (
+          <ParentFormModal
+            onClose={() => setCreating(false)}
+            onSaved={async (parent) => {
+              setCreating(false);
+              toast.success(
+                'Parent added',
+                parent.invite_sent ? 'A portal invitation was emailed.' : undefined,
+              );
+              await queryClient.invalidateQueries({ queryKey: ['admin'] });
+              void navigate(`/parents/${parent.id}`);
+            }}
+          />
+        ) : null}
+      </DialogPresence>
     </>
   );
 }
@@ -471,17 +474,19 @@ export function ParentDetailPage() {
         )}
       </QueryBlock>
 
-      {dialog === 'edit' && p ? (
-        <ParentFormModal
-          parent={p}
-          onClose={() => setDialog(null)}
-          onSaved={async () => {
-            setDialog(null);
-            toast.success('Parent updated');
-            await refresh();
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {dialog === 'edit' && p ? (
+          <ParentFormModal
+            parent={p}
+            onClose={() => setDialog(null)}
+            onSaved={async () => {
+              setDialog(null);
+              toast.success('Parent updated');
+              await refresh();
+            }}
+          />
+        ) : null}
+      </DialogPresence>
       <ConfirmDialog
         open={dialog === 'delete'}
         title="Delete this parent?"

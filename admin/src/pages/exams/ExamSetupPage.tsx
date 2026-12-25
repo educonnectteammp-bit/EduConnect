@@ -7,15 +7,16 @@ import {
   CardHeader,
   CheckboxField,
   ConfirmDialog,
+  DialogPresence,
+  fieldStyles,
   SelectField,
   Table,
   Td,
   TextField,
   Th,
+  TickBox,
   Tr,
   useToast,
-  fieldStyles,
-  TickBox,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2, NotebookPen, Award } from 'lucide-react';
@@ -109,9 +110,11 @@ function TypesCard() {
           </Table>
         )}
       </QueryBlock>
-      {editing ? (
-        <TypeModal type={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
-      ) : null}
+      <DialogPresence>
+        {editing ? (
+          <TypeModal type={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
+        ) : null}
+      </DialogPresence>
     </Card>
   );
 }
@@ -330,9 +333,14 @@ function SchemesCard() {
           </Table>
         )}
       </QueryBlock>
-      {editing ? (
-        <SchemeModal scheme={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
-      ) : null}
+      <DialogPresence>
+        {editing ? (
+          <SchemeModal
+            scheme={editing === 'new' ? null : editing}
+            onClose={() => setEditing(null)}
+          />
+        ) : null}
+      </DialogPresence>
       <ConfirmDialog
         open={removing !== null}
         title={`Delete ${removing?.name ?? ''}?`}

@@ -15,22 +15,23 @@ import {
   CheckboxField,
   ConfirmDialog,
   ContentSkeleton,
+  DescriptionList,
+  DialogPresence,
   EmptyState,
+  ErrorState,
+  FileField,
+  RadioGroup,
   SelectField,
+  StatCard,
+  StatGrid,
   Table,
   Td,
   TextAreaField,
   TextField,
   Th,
-  Tr,
   type Tone,
+  Tr,
   useToast,
-  StatCard,
-  StatGrid,
-  DescriptionList,
-  ErrorState,
-  FileField,
-  RadioGroup,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -527,13 +528,15 @@ function KnowledgeCard() {
           </Table>
         ) : null}
       </CardBody>
-      {editing ? (
-        <SourceModal
-          key={editing === 'new' ? 'new' : editing.id}
-          editing={editing}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
+      <DialogPresence>
+        {editing ? (
+          <SourceModal
+            key={editing === 'new' ? 'new' : editing.id}
+            editing={editing}
+            onClose={() => setEditing(null)}
+          />
+        ) : null}
+      </DialogPresence>
       <ConfirmDialog
         open={deleting !== null}
         title={`Delete “${deleting?.title ?? ''}”?`}

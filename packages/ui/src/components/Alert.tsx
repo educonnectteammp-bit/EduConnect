@@ -27,7 +27,7 @@ export function Alert({ tone = 'info', title, children, action, className }: Ale
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
       className={cx(
-        'flex flex-wrap items-start justify-between gap-3 rounded-tile border px-4 py-3.5',
+        'flex animate-fade flex-wrap items-start justify-between gap-3 rounded-tile border px-4 py-3.5',
         tones[tone],
         className,
       )}

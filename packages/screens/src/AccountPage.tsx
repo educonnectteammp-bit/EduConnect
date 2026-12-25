@@ -12,11 +12,12 @@ import {
   ConfirmDialog,
   ContentSkeleton,
   DescriptionList,
+  ErrorState,
   IconTile,
   PageHeader,
   TextField,
   ThemeChooser,
-  ErrorState,
+  useAfterClick,
 } from '@educonnect/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -101,6 +102,7 @@ function ChangePasswordCard() {
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
   const [touched, setTouched] = useState({ current: false, next: false, confirm: false });
+  const afterClick = useAfterClick();
   const [submitted, setSubmitted] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string[]>>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -171,7 +173,7 @@ function ChangePasswordCard() {
               setCurrent(event.target.value);
               setServerErrors(({ current_password: _, ...rest }) => rest);
             }}
-            onBlur={() => setTouched((t) => ({ ...t, current: true }))}
+            onBlur={() => afterClick(() => setTouched((t) => ({ ...t, current: true })))}
             error={show('current')}
           />
           <TextField
@@ -184,7 +186,7 @@ function ChangePasswordCard() {
               setNext(event.target.value);
               setServerErrors(({ new_password: _, ...rest }) => rest);
             }}
-            onBlur={() => setTouched((t) => ({ ...t, next: true }))}
+            onBlur={() => afterClick(() => setTouched((t) => ({ ...t, next: true })))}
             error={show('next')}
           />
           <TextField
@@ -193,7 +195,7 @@ function ChangePasswordCard() {
             autoComplete="new-password"
             value={confirm}
             onChange={(event) => setConfirm(event.target.value)}
-            onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
+            onBlur={() => afterClick(() => setTouched((t) => ({ ...t, confirm: true })))}
             error={show('confirm')}
           />
           <div>

@@ -46,7 +46,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         </p>
       ) : null}
       {messages.length ? (
-        <p id={`${inputId}-error`} className="text-xs font-medium text-danger">
+        <p id={`${inputId}-error`} className="animate-rise text-xs font-medium text-danger">
           {messages.join(' ')}
         </p>
       ) : null}
