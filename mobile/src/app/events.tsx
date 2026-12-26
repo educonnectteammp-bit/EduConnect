@@ -1,1 +1,1 @@
-export { EventsScreen as default } from '@/screens/shared';
+export { EventsScreen as default } from '@/screens/notices';

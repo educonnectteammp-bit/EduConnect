@@ -1,1 +1,1 @@
-export { FamilyResults as default } from '@/screens/family';
+export { FamilyResults as default } from '@/screens/familyResults';

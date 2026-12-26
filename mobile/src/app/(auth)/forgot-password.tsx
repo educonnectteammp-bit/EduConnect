@@ -1,1 +1,1 @@
-export { ForgotPasswordScreen as default } from '@/screens/account';
+export { ForgotPasswordScreen as default } from '@/screens/auth';

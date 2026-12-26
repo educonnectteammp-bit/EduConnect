@@ -1,1 +1,1 @@
-export { FormsScreen as default } from '@/screens/shared';
+export { FormsScreen as default } from '@/screens/forms';

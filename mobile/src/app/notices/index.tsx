@@ -1,1 +1,1 @@
-export { NoticesScreen as default } from '@/screens/shared';
+export { NoticesScreen as default } from '@/screens/notices';

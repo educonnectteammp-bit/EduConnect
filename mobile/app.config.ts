@@ -12,6 +12,7 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  *   GOOGLE_SERVICES_JSON       path to google-services.json (Firebase, Android push)
  */
 const googleServices = process.env.GOOGLE_SERVICES_JSON ?? './google-services.json';
+const inter = './node_modules/@expo-google-fonts/inter';
 const projectId = process.env.EAS_PROJECT_ID?.trim() || undefined;
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
@@ -20,7 +21,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: 'educonnect',
   // The Expo account that owns the EAS project (builds, credentials, push).
   owner: 'educonnectteammps-team',
-  version: '1.1.0',
+  version: '1.3.0',
   orientation: 'portrait',
   scheme: 'educonnect',
   icon: './assets/icon.png',
@@ -32,7 +33,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: 'org.educonnect.mobile',
     // Raise with every APK/AAB handed out, so phones install it as an update.
-    versionCode: 2,
+    versionCode: 4,
     adaptiveIcon: {
       backgroundColor: '#75281f',
       foregroundImage: './assets/android-icon-foreground.png',
@@ -45,9 +46,30 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     'expo-router',
+    [
+      'expo-font',
+      {
+        // Inter, the website's font (free, OFL). `FONT` in src/lib/theme.tsx uses this name.
+        android: {
+          fonts: [
+            {
+              fontFamily: 'Inter',
+              fontDefinitions: [
+                { path: `${inter}/400Regular/Inter_400Regular.ttf`, weight: 400 },
+                { path: `${inter}/500Medium/Inter_500Medium.ttf`, weight: 500 },
+                { path: `${inter}/600SemiBold/Inter_600SemiBold.ttf`, weight: 600 },
+                { path: `${inter}/700Bold/Inter_700Bold.ttf`, weight: 700 },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    // Dark buttons at the bottom of the screen, readable on the cream pages.
+    ['expo-navigation-bar', { style: 'dark' }],
     'expo-secure-store',
     'expo-web-browser',
-    ['expo-notifications', { color: '#75281f', defaultChannel: 'default' }],
+    ['expo-notifications', { color: '#8a4a20', defaultChannel: 'default' }],
     [
       'expo-splash-screen',
       {
@@ -57,7 +79,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         image: './assets/splash-logo.png',
         imageWidth: 118,
         backgroundColor: '#fff8f0',
-        dark: { image: './assets/splash-logo.png', backgroundColor: '#17151f' },
       },
     ],
     'expo-dev-client',

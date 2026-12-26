@@ -6,14 +6,19 @@ const dateFormat = new Intl.DateTimeFormat('en-IN', {
 const dateTimeFormat = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',
+  year: 'numeric',
   hour: 'numeric',
   minute: '2-digit',
 });
-const money = new Intl.NumberFormat('en-IN', {
-  style: 'currency',
-  currency: 'INR',
-  maximumFractionDigits: 0,
-});
+const money = (digits: 0 | 2) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+const wholeRupees = money(0);
+const withPaise = money(2);
 
 /** "2026-12-11" (a calendar date, no time zone shift) or an ISO timestamp. */
 export function formatDate(value: string | null | undefined): string {
@@ -28,10 +33,12 @@ export function formatDateTime(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? value : dateTimeFormat.format(date);
 }
 
+/** ₹1,23,456.50 (paise shown only when present), as on the website. */
 export function formatMoney(value: number | string | null | undefined): string {
   if (value === null || value === undefined || value === '') return '–';
   const n = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(n) ? money.format(n) : String(value);
+  if (!Number.isFinite(n)) return String(value);
+  return (Number.isInteger(n) ? wholeRupees : withPaise).format(n);
 }
 
 export function percent(value: number | null | undefined): string {

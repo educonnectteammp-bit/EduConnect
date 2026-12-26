@@ -50,6 +50,12 @@ The development APK is written to `android/app/build/outputs/apk/debug/app-debug
 
 The opening splash has two halves that must match: the picture Android shows first (`expo-splash-screen` in `app.config.ts`) and `src/components/Splash.tsx`, which continues from it. After a change to the first half, run `npx expo prebuild --clean` and build again. Judge it on a release build: development builds show it differently.
 
+## Design
+
+The app has the website's design: the colours, corners and shadows come from `packages/ui/src/tokens.ts`, and the parts are in `src/components` (`ui.tsx`, `chrome.tsx`, `charts.tsx`). When a page changes on the website, change it here too.
+
+Icons are the website's lucide icons as pictures. To add one, put its name in `scripts/icons.mjs` and run `node scripts/icons.mjs`; it writes `assets/icons/` and `src/components/iconFiles.ts`.
+
 ## Configuration (`app.config.ts`)
 
 Everything here is bundled into the app, so it holds **public values only**. Every secret stays on the server.

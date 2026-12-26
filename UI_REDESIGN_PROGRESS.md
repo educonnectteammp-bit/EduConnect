@@ -450,5 +450,47 @@ More menu, switching to dark and keeping it after a reload, and printing a resul
   part of the redesign.
 - The reference image has not been received; the design follows the written rules.
 - The user manual's screenshots show the old design (`docs/manual`).
-- The Android app keeps its maroon look on purpose; its colours are now in
-  `mobile/src/lib/palette.ts`.
+- The Android app got the same design later: see the next part.
+
+## Phone app: the same design (25 December 2026)
+
+Asked for by the user: every screen of the Android app must look like the website at phone width.
+Not committed yet.
+
+**Done**
+
+- The website's top bar, bottom bar with the More panel, account menu, breadcrumbs, cards,
+  figures, badges, forms, dialogs, date picker and messages, in light and dark. They are in
+  `mobile/src/components` (`ui.tsx`, `chrome.tsx`, `charts.tsx`, `AuthFrame.tsx`, `authInputs.tsx`).
+- All screens rebuilt on them: sign-in, sign-up, forgot password, home for students, parents and
+  teachers, waiting for approval, attendance, results, fees, receipt, inbox, notices, events,
+  forms, EduConnect AI and Account Settings.
+- Fees is now a tab. Change password and signed-in devices are cards on Account Settings, as on the
+  website, so the screens `password` and `sessions` and the tab `more` are gone.
+- Icons are the website's (lucide), made into pictures by `mobile/scripts/icons.mjs`. No package was
+  added.
+- API calls, sign-in, permissions and what each role may see did not change. One read was added: the
+  teacher's home reads the latest lectures for "Attendance overview".
+
+**Different from the website on purpose** (register A‑213)
+
+- Teachers have a bottom bar; the website has a side menu.
+- Lists load more with "Show more" instead of pages.
+- "Share code" and "Share or copy answer" open the phone's share menu, which also copies.
+- Only on the website: "Remember me", remarks, topic taught, "Lecture did not take place" and change
+  history in Take attendance, marks entry, reports, and progress downloads.
+- Only on the phone: push notifications in Account Settings.
+
+**Checked**
+
+- The real app code ran in a desktop browser at 390 and 320 px against the local demo: every screen
+  in light, most in dark, next to pictures of the website. No page errors; no text cut off.
+- Clicked through on the local demo: wrong and right password, log in, log out, attendance saved and
+  corrected, a new parent code, removal and link requests sent and withdrawn, wrong current
+  password, tabs and the More panel. Sign-up, waiting for approval and the AI chat were seen with
+  answers changed inside the test browser only.
+- 42 unit tests, type check, lint and formatting pass. The Android code bundle builds.
+
+**Still to check on a real phone:** the look with Android's own font drawing and shadows, the keyboard
+over forms, the back button, opening a receipt, push, and the start-up animation. No APK has been
+built with this design.

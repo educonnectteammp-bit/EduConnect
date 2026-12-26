@@ -8,7 +8,7 @@
 | Parent/student portal (`portal/`) | Vercel project `educonnect-portal` | Hobby | https://educonnect-portal-vert.vercel.app |
 | Email | Brevo | Free | sender: `EduConnect <educonnect.team.mp@gmail.com>` |
 | WhatsApp | Meta WhatsApp Cloud API (test number +1 555 632 3939) | Free tier | Working: 13 templates approved, test message received 16 Dec (test number must be registered once with a PIN) |
-| Android app | Expo EAS build | Free | APK 1.1.0 (versionCode 2): https://expo.dev/artifacts/eas/_B9WcULPEkEsbcFkFbJOx7-qhI3txQznKGxwW2uiakY.apk (build `adc73c4f`, 16 Dec; installs as an update over 1.0.0) |
+| Android app | Expo EAS build | Free | APK 1.3.0 (versionCode 4): https://expo.dev/artifacts/eas/bg3Tr0lZcR7ZLCR4_zDyDa_JSb8jmiveyyZavAtF3VE.apk (build `287c4d00`, 26 Dec; installs as an update over 1.0.0 to 1.2.0). Do not use 1.2.0: it opens to a blank screen |
 
 Variables are listed in `ENVIRONMENT_VARIABLES.md`; the database in
 `DATABASE_SETUP.md`. **Secrets are typed only into the provider dashboards** (Render

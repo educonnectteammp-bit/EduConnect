@@ -1,1 +1,1 @@
-export { SignInScreen as default } from '@/screens/account';
+export { SignInScreen as default } from '@/screens/auth';

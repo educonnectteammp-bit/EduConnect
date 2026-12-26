@@ -1,22 +1,34 @@
-/** Optional email verification and the waiting home on the phone (design v3). The status
- * always comes from the API (Supabase Auth decides); the app can only ask for a link. */
+/** Optional email verification on the phone (design v3). The status always comes from the
+ * API (Supabase Auth decides); the app can only ask for a link. */
 import { ApiClientError } from '@educonnect/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Linking } from 'react-native';
+import { AppState, View } from 'react-native';
 import { PasswordField } from '@/components/authInputs';
-import { Badge, Button, Card, Field, LoadingCards, Screen, StatusNote, T } from '@/components/ui';
+import { Icon } from '@/components/Icon';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  ErrorState,
+  Field,
+  Row,
+  Skeleton,
+  T,
+  TextLink,
+} from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { accountStatusWord } from '@/lib/accountStatus';
-import { errorMessage, formatDate, formatDateTime } from '@/lib/format';
-import { LinkChildCard } from '@/screens/signup';
+import { errorMessage, formatDateTime } from '@/lib/format';
+import { useTheme } from '@/lib/theme';
 
 export const emailStatusKey = ['auth', 'email-status'] as const;
 
 /** Settings → Email Verification. Re-reads the status when the app comes back to the front
  * (the link was opened in the browser) and every 20 s after a link was sent. */
 export function EmailVerificationCard() {
+  const { c } = useTheme();
   const { refreshUser } = useAuth();
   const queryClient = useQueryClient();
   const [sent, setSent] = useState<string | null>(null);
@@ -55,65 +67,82 @@ export function EmailVerificationCard() {
   });
 
   const data = status.data;
+  const verified = Boolean(data?.verified);
   return (
-    <Card title="Email Verification" icon="mail-outline">
+    <Card
+      icon="mail-check"
+      tone="success"
+      title="Email Verification"
+      description="Verified emails get college updates and account notices reliably."
+      action={
+        data ? (
+          <Badge
+            dot
+            tone={verified ? 'success' : 'warning'}
+            label={verified ? 'Verified' : 'Not verified'}
+          />
+        ) : undefined
+      }
+    >
       {status.isPending ? (
-        <LoadingCards label="Checking your email" count={1} />
+        <Skeleton height={44} />
       ) : status.isError ? (
-        <StatusNote tone="danger" title={errorMessage(status.error)} />
+        <ErrorState message={errorMessage(status.error)} onRetry={() => void status.refetch()} />
       ) : data ? (
         <>
-          <T variant="muted">Registered email: {data.email}</T>
-          {data.verified ? (
-            <>
-              <Badge label="Verified" tone="success" />
-              <T variant="small">
+          <T>
+            Registered email: <T variant="strong">{data.email}</T>
+          </T>
+          {verified ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ paddingTop: 2 }}>
+                <Icon name="circle-check" size={16} color={c.success} />
+              </View>
+              <T color={c.success} style={{ flex: 1 }}>
                 {justVerified
                   ? 'Your email address has been verified successfully!'
                   : `Verified on ${formatDateTime(data.verified_at)}.`}
               </T>
-            </>
+            </View>
           ) : (
             <>
-              <Badge label="Not verified" tone="warning" />
-              <StatusNote
-                tone="warning"
-                icon="alert-circle-outline"
-                title="Your email address is not verified."
-                detail="Verify your email to help ensure you receive important college updates and account notifications."
-              />
-              {sent ? <StatusNote tone="success" title={sent} /> : null}
-              {send.isError ? <StatusNote tone="danger" title={errorMessage(send.error)} /> : null}
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ paddingTop: 2 }}>
+                  <Icon name="mail-warning" size={16} color={c.warning} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <T variant="label">Your email address is not verified.</T>
+                  <T variant="muted">
+                    Verify your email to help ensure you receive important college updates and
+                    account notifications.
+                  </T>
+                </View>
+              </View>
+              {sent ? <Callout tone="success" detail={sent} /> : null}
+              {send.isError ? <Callout tone="danger" detail={errorMessage(send.error)} /> : null}
               <Button
                 label={sent ? 'Send the link again' : 'Verify Email'}
-                icon="mail-outline"
                 busy={send.isPending}
                 onPress={() => send.mutate()}
               />
             </>
           )}
           {data.pending_email ? (
-            <>
-              <StatusNote
-                tone="info"
-                title="New email waiting for confirmation"
-                detail={`Open the link we sent to ${data.pending_email}. Until then you keep logging in with ${data.email}.`}
-              />
-              <Button
+            <Callout title="New email waiting for confirmation">
+              <T variant="muted">
+                Open the link we sent to <T variant="strong">{data.pending_email}</T>. Until then
+                you keep logging in with {data.email}.
+              </T>
+              <TextLink
                 label="Keep my current email"
-                variant="ghost"
-                busy={cancel.isPending}
+                disabled={cancel.isPending}
                 onPress={() => cancel.mutate()}
               />
-            </>
+            </Callout>
           ) : changing ? (
             <ChangeEmailForm onDone={() => setChanging(false)} />
           ) : (
-            <Button
-              label="Change email address"
-              variant="ghost"
-              onPress={() => setChanging(true)}
-            />
+            <TextLink label="Change email address" onPress={() => setChanging(true)} />
           )}
         </>
       ) : null}
@@ -122,6 +151,7 @@ export function EmailVerificationCard() {
 }
 
 function ChangeEmailForm({ onDone }: { onDone: () => void }) {
+  const { c, radius } = useTheme();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -148,7 +178,15 @@ function ChangeEmailForm({ onDone }: { onDone: () => void }) {
       ? errorMessage(change.error)
       : null;
   return (
-    <>
+    <View
+      style={{
+        gap: 12,
+        padding: 16,
+        borderWidth: 1,
+        borderColor: c.line,
+        borderRadius: radius.control,
+      }}
+    >
       <Field
         label="New email address"
         value={email}
@@ -166,141 +204,14 @@ function ChangeEmailForm({ onDone }: { onDone: () => void }) {
         textContentType="password"
         error={errors.password?.join(' ') ?? null}
       />
-      {general ? <StatusNote tone="danger" title={general} /> : null}
+      {general ? <Callout tone="danger" detail={general} /> : null}
       <T variant="small">
         We send a link to the new address. Your email changes only when you open it.
       </T>
-      <Button label="Send confirmation link" busy={change.isPending} onPress={submit} />
-      <Button label="Cancel" variant="secondary" onPress={onDone} />
-    </>
-  );
-}
-
-/** Home for an account the college has not approved yet: no college data (the API would
- * refuse it), just what is happening, email verification and (parents) linking a child. */
-export function PendingHome() {
-  const { user, welcome, clearWelcome } = useAuth();
-  // Show "Account Created Successfully!" once, then forget it.
-  const [shown] = useState(welcome);
-  useEffect(() => {
-    if (welcome) clearWelcome();
-  }, [welcome, clearWelcome]);
-  if (!user) return null;
-  const signup = user.signup;
-  const asked = signup?.status === 'needs_info';
-  const contact = signup?.college_contact ?? {};
-  const college = user.institution?.name ?? 'Your college';
-  const hasContact = !!(contact.phone || contact.email || contact.address || contact.website);
-  return (
-    <Screen>
-      {shown ? (
-        <StatusNote
-          tone="success"
-          icon="checkmark-circle-outline"
-          title="Account Created Successfully!"
-          detail="Welcome to EduConnect!"
-        />
-      ) : null}
-      <T variant="title">Welcome to EduConnect!</T>
-      <T variant="muted">
-        Your account has been created successfully. Your college is reviewing your details.
-      </T>
-      {asked ? (
-        <QuestionFromCollege question={signup?.note ?? ''} />
-      ) : (
-        <StatusNote
-          tone="info"
-          icon="time-outline"
-          title="Waiting for College Approval"
-          detail={`${signup?.reply ? 'Thank you for your answer. The college is checking your details again. ' : ''}We'll notify you when your account is approved. Until then you can use Settings and the Inbox.`}
-        />
-      )}
-      <Card title="Your details" icon="person-outline">
-        <Detail label="Name" value={user.full_name} />
-        {signup ? <Detail label="Registered on" value={formatDate(signup.created_at)} /> : null}
-        {signup?.enrollment_no ? (
-          <Detail label="Admission number" value={signup.enrollment_no} />
-        ) : null}
-        <Detail label="College" value={college} />
-        <Detail
-          label="Account status"
-          value={asked ? 'College needs more information' : accountStatusWord(user.status)}
-        />
-      </Card>
-      {hasContact ? (
-        <Card title="Contact your college" icon="call-outline">
-          {contact.phone ? (
-            <Detail
-              label="Phone"
-              value={contact.phone}
-              onPress={() => void Linking.openURL(`tel:${contact.phone}`)}
-            />
-          ) : null}
-          {contact.email ? (
-            <Detail
-              label="Email"
-              value={contact.email}
-              onPress={() => void Linking.openURL(`mailto:${contact.email}`)}
-            />
-          ) : null}
-          {contact.address ? <Detail label="Address" value={contact.address} /> : null}
-          {contact.website ? (
-            <Detail
-              label="Website"
-              value={contact.website}
-              onPress={() => void Linking.openURL(contact.website!)}
-            />
-          ) : null}
-        </Card>
-      ) : null}
-      <EmailVerificationCard />
-      {user.role === 'PARENT' ? <LinkChildCard /> : null}
-    </Screen>
-  );
-}
-
-function Detail({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) {
-  return (
-    <T variant="small" accessibilityRole={onPress ? 'link' : undefined} onPress={onPress}>
-      {label}: {value}
-    </T>
-  );
-}
-
-/** The college asked for more information: show the question and take the answer. */
-function QuestionFromCollege({ question }: { question: string }) {
-  const { refreshUser } = useAuth();
-  const [answer, setAnswer] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
-  const send = useMutation({
-    mutationFn: (message: string) => api().auth.replyToCollege(message),
-    onSuccess: () => refreshUser(),
-  });
-  return (
-    <Card title="The college needs more information" icon="help-circle-outline">
-      <T>{question}</T>
-      <Field
-        label="Your answer"
-        multiline
-        maxLength={1000}
-        value={answer}
-        onChangeText={setAnswer}
-        error={problem}
-      />
-      {send.isError ? <T variant="small">{errorMessage(send.error)}</T> : null}
-      <Button
-        label="Send answer"
-        busy={send.isPending}
-        onPress={() => {
-          const text = answer.trim();
-          if (!text) {
-            setProblem('Write your answer.');
-            return;
-          }
-          setProblem(null);
-          send.mutate(text);
-        }}
-      />
-    </Card>
+      <Row style={{ gap: 8 }}>
+        <Button label="Send confirmation link" busy={change.isPending} onPress={submit} />
+        <Button label="Cancel" variant="secondary" onPress={onDone} />
+      </Row>
+    </View>
   );
 }

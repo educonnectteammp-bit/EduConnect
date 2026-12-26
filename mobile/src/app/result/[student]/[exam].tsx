@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { ResultDetail } from '@/screens/family';
+import { ResultDetail } from '@/screens/familyResults';
 
 export default function Result() {
   const { student, exam } = useLocalSearchParams<{ student: string; exam: string }>();

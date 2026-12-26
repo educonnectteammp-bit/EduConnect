@@ -51,7 +51,7 @@ export async function register(api: ApiClient, { ask }: { ask: boolean }): Promi
     await Notifications.setNotificationChannelAsync('default', {
       name: 'EduConnect messages',
       importance: AndroidImportance.HIGH,
-      lightColor: '#75281f',
+      lightColor: '#e89a63',
     });
   }
   let status = await permission();

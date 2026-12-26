@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
-import { NoticeScreen } from '@/screens/shared';
+import { NoticeScreen } from '@/screens/notices';
 
 export default function Notice() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  return <NoticeScreen id={id} />;
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  return <NoticeScreen id={id} from={from} />;
 }

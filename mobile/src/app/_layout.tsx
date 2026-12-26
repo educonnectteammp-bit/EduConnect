@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { NavigationBar } from 'expo-navigation-bar';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { BottomBar, TopBar } from '@/components/chrome';
 import { Splash } from '@/components/Splash';
 import { ToastProvider } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/lib/auth';
@@ -12,6 +14,12 @@ import { useNotificationRouting } from '@/lib/notificationRouting';
 import { StudentProvider } from '@/lib/student';
 import { ThemeProvider, useTheme } from '@/lib/theme';
 import { ApiClientError } from '@educonnect/api-client';
+
+/**
+ * Signed out, the app opens on the role cards. Without this the router takes the first
+ * page it may show, which is a sign-in page with no role chosen.
+ */
+export const unstable_settings = { anchor: '(auth)/welcome' };
 
 function makeQueryClient() {
   return new QueryClient({
@@ -37,46 +45,42 @@ function Navigator() {
   }, [c.canvas]);
   // The splash covers this until the session check has its answer.
   if (start !== 'ready') return <View style={{ flex: 1, backgroundColor: c.canvas }} />;
-  const screen = {
-    headerStyle: { backgroundColor: c.surface },
-    headerTintColor: c.ink,
-    headerTitleStyle: { color: c.ink },
-    contentStyle: { backgroundColor: c.canvas },
-    headerBackButtonDisplayMode: 'minimal' as const,
-  };
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      <Stack screenOptions={screen}>
-        <Stack.Protected guard={role === null}>
-          <Stack.Screen name="(auth)/welcome" options={{ headerShown: false }} />
-          <Stack.Screen name="(auth)/sign-in" options={{ title: '' }} />
-          <Stack.Screen name="(auth)/forgot-password" options={{ title: 'Reset password' }} />
-          <Stack.Screen name="(auth)/sign-up" options={{ title: '' }} />
-        </Stack.Protected>
-        <Stack.Protected guard={role !== null}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
-        </Stack.Protected>
-        <Stack.Protected guard={role === 'family'}>
-          <Stack.Screen name="fees" options={{ title: 'Fees' }} />
-          <Stack.Screen name="forms" options={{ title: 'Forms' }} />
-          <Stack.Screen name="result/[student]/[exam]" options={{ title: 'Result' }} />
-          <Stack.Screen name="receipt/[id]" options={{ title: 'Receipt' }} />
-        </Stack.Protected>
-        <Stack.Protected guard={isStudent}>
-          <Stack.Screen name="ai" options={{ title: 'EduConnect AI' }} />
-        </Stack.Protected>
-        <Stack.Protected guard={role !== null}>
-          <Stack.Screen name="inbox/[id]" options={{ title: 'Message' }} />
-          <Stack.Screen name="notices/index" options={{ title: 'Notices' }} />
-          <Stack.Screen name="events" options={{ title: 'Events' }} />
-          <Stack.Screen name="notices/[id]" options={{ title: 'Notice' }} />
-          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-          <Stack.Screen name="password" options={{ title: 'Change password' }} />
-          <Stack.Screen name="sessions" options={{ title: 'Signed-in devices' }} />
-        </Stack.Protected>
-      </Stack>
-    </>
+      <NavigationBar style={dark ? 'light' : 'dark'} />
+      {role ? <TopBar /> : null}
+      <View style={{ flex: 1 }}>
+        {/* The bars above and below are the app's own, as on the website. */}
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.canvas } }}>
+          <Stack.Protected guard={role === null}>
+            <Stack.Screen name="(auth)/welcome" options={{ title: 'Welcome' }} />
+            <Stack.Screen name="(auth)/sign-in" options={{ title: 'Log in' }} />
+            <Stack.Screen name="(auth)/forgot-password" options={{ title: 'Reset password' }} />
+            <Stack.Screen name="(auth)/sign-up" options={{ title: 'Create account' }} />
+          </Stack.Protected>
+          <Stack.Protected guard={role !== null}>
+            <Stack.Screen name="(tabs)" options={{ title: 'Home' }} />
+          </Stack.Protected>
+          <Stack.Protected guard={role === 'family'}>
+            <Stack.Screen name="forms" options={{ title: 'Forms' }} />
+            <Stack.Screen name="result/[student]/[exam]" options={{ title: 'Result' }} />
+            <Stack.Screen name="receipt/[id]" options={{ title: 'Receipt' }} />
+          </Stack.Protected>
+          <Stack.Protected guard={isStudent}>
+            <Stack.Screen name="ai" options={{ title: 'EduConnect AI' }} />
+          </Stack.Protected>
+          <Stack.Protected guard={role !== null}>
+            <Stack.Screen name="inbox/[id]" options={{ title: 'Message' }} />
+            <Stack.Screen name="notices/index" options={{ title: 'Notices' }} />
+            <Stack.Screen name="events" options={{ title: 'Events' }} />
+            <Stack.Screen name="notices/[id]" options={{ title: 'Notice' }} />
+            <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          </Stack.Protected>
+        </Stack>
+      </View>
+      {role ? <BottomBar /> : null}
+    </View>
   );
 }
 

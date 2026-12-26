@@ -6,10 +6,11 @@ import { ApiClientError } from '@educonnect/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
-import { Badge, Button, Card, Field, Segmented, StatusNote, T } from '@/components/ui';
+import { Badge, Button, Callout, Card, Field, Row, SelectField, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { errorMessage } from '@/lib/format';
+import { useTheme } from '@/lib/theme';
 
 export const MY_CLASS_KEY = ['me', 'class'] as const;
 const KEY = MY_CLASS_KEY;
@@ -45,29 +46,33 @@ export function ChooseClassCard({ showEnrolled = false }: { showEnrolled?: boole
   if (state.state === 'enrolled' && !showEnrolled) return null;
 
   return (
-    <Card title="My class" icon="school-outline">
+    <Card title="My class" icon="school">
       {state.state === 'enrolled' && state.current_class ? (
         <T>
-          You are in {state.current_class.semester}, division {state.current_class.division}, roll
-          number {state.current_class.roll_no}. To change it, ask the college office.
+          You are in <T variant="strong">{state.current_class.semester}</T>, division{' '}
+          <T variant="strong">{state.current_class.division}</T>, roll number{' '}
+          <T variant="strong">{state.current_class.roll_no}</T>. To change it, ask the college
+          office.
         </T>
       ) : null}
       {state.state === 'verify_email' ? (
-        <StatusNote
-          tone="info"
-          icon="mail-outline"
+        <Callout
           title="Verify your email first"
           detail="Once your email is verified (Settings → Email Verification), you can choose your class here."
         />
       ) : null}
       {state.state === 'requested' && state.request ? (
         <>
-          <Badge label="Waiting for the college to confirm" tone="warning" />
+          <Row>
+            <Badge dot label="Waiting for the college to confirm" tone="warning" />
+          </Row>
           <T>
-            You asked for {state.request.semester}, division {state.request.division}, roll number{' '}
-            {state.request.roll_no}. We&apos;ll tell you when the college confirms it.
+            You asked for <T variant="strong">{state.request.semester}</T>, division{' '}
+            <T variant="strong">{state.request.division}</T>, roll number{' '}
+            <T variant="strong">{state.request.roll_no}</T>. We&apos;ll tell you when the college
+            confirms it.
           </T>
-          {withdraw.isError ? <T variant="small">{errorMessage(withdraw.error)}</T> : null}
+          {withdraw.isError ? <Problem text={errorMessage(withdraw.error)} /> : null}
           <Button
             label="Change my choice"
             variant="secondary"
@@ -79,9 +84,8 @@ export function ChooseClassCard({ showEnrolled = false }: { showEnrolled?: boole
       {state.state === 'choose' ? (
         <>
           {state.request?.status === 'rejected' ? (
-            <StatusNote
+            <Callout
               tone="warning"
-              icon="alert-circle-outline"
               title="The college did not accept your last choice"
               detail={state.request.review_note ?? 'Choose again, or ask the college office.'}
             />
@@ -90,6 +94,15 @@ export function ChooseClassCard({ showEnrolled = false }: { showEnrolled?: boole
         </>
       ) : null}
     </Card>
+  );
+}
+
+function Problem({ text }: { text: string }) {
+  const { c } = useTheme();
+  return (
+    <T color={c.danger} accessibilityRole="alert">
+      {text}
+    </T>
   );
 }
 
@@ -118,7 +131,11 @@ function ChooseForm({ semesters }: { semesters: ClassChoiceSemester[] }) {
     },
   });
   if (!semesters.length) {
-    return <T variant="muted">The college has not set up classes for your course yet.</T>;
+    return (
+      <T variant="muted">
+        The college has not set up classes for your course yet. Ask the college office.
+      </T>
+    );
   }
   const divisions = semesters.find((s) => s.id === semester)?.divisions ?? [];
   return (
@@ -127,7 +144,7 @@ function ChooseForm({ semesters }: { semesters: ClassChoiceSemester[] }) {
         You are not in a class yet. Choose yours; the college checks it before your attendance and
         marks start.
       </T>
-      <Segmented<string>
+      <SelectField
         label="Semester"
         value={semester}
         onChange={(value) => {
@@ -135,17 +152,16 @@ function ChooseForm({ semesters }: { semesters: ClassChoiceSemester[] }) {
           setDivision('');
         }}
         options={semesters.map((s) => ({ value: s.id, label: s.name }))}
+        error={errors.semester_id}
       />
-      {errors.semester_id ? <T variant="small">{errors.semester_id}</T> : null}
-      {semester ? (
-        <Segmented<string>
-          label="Division"
-          value={division}
-          onChange={setDivision}
-          options={divisions.map((d) => ({ value: d.id, label: d.name }))}
-        />
-      ) : null}
-      {errors.division_id ? <T variant="small">{errors.division_id}</T> : null}
+      <SelectField
+        label="Division"
+        value={division}
+        disabled={!semester}
+        onChange={setDivision}
+        options={divisions.map((d) => ({ value: d.id, label: d.name }))}
+        error={errors.division_id}
+      />
       <Field
         label="Roll number"
         keyboardType="number-pad"
@@ -155,7 +171,7 @@ function ChooseForm({ semesters }: { semesters: ClassChoiceSemester[] }) {
         error={errors.roll_no}
       />
       {send.isError && !Object.keys(errors).length ? (
-        <T variant="small">{errorMessage(send.error)}</T>
+        <Problem text={errorMessage(send.error)} />
       ) : null}
       <Button
         label="Send to the college"

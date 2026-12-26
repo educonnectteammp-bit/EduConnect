@@ -1,5 +1,5 @@
 /** Inputs for login and account creation: password with Show/Hide, 6-box code, steps. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Pressable,
   TextInput,
@@ -7,19 +7,22 @@ import {
   type TextInputInstance,
   type TextInputProps,
 } from 'react-native';
-import { Field, T } from '@/components/ui';
+import { Field, T, TextLink, alpha } from '@/components/ui';
 import { passwordStrength } from '@/lib/signupForm';
 import { useTheme } from '@/lib/theme';
 
+const BARS = { Weak: 1, Okay: 2, Strong: 3 } as const;
+
+/** Password with Show/Hide beside its label and, for a new one, a meter of three bars. */
 export function PasswordField({
   label,
-  error,
-  hint,
+  labelAction,
   showStrength,
   value,
   ...input
 }: {
   label: string;
+  labelAction?: ReactNode;
   error?: string | null;
   hint?: string;
   showStrength?: boolean;
@@ -28,40 +31,56 @@ export function PasswordField({
   const { c } = useTheme();
   const [visible, setVisible] = useState(false);
   const strength = showStrength ? passwordStrength(value) : null;
-  const color = strength === 'Strong' ? c.success : strength === 'Okay' ? c.warning : c.danger;
+  const colour =
+    strength === 'Strong'
+      ? c['success-solid']
+      : strength === 'Okay'
+        ? c['warning-solid']
+        : c['danger-solid'];
   return (
-    <View style={{ gap: 4 }}>
+    <View style={{ gap: 6 }}>
       <Field
         label={label}
         value={value}
-        error={error}
-        hint={hint}
         secureTextEntry={!visible}
         autoCapitalize="none"
         autoCorrect={false}
         {...input}
+        labelAction={
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+            {labelAction}
+            <TextLink
+              tight
+              label={visible ? 'Hide' : 'Show'}
+              accessibilityLabel={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+              onPress={() => setVisible((v) => !v)}
+            />
+          </View>
+        }
       />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        {strength ? (
-          <T variant="small" color={color} accessibilityLiveRegion="polite">
-            Password strength: {strength}
-          </T>
-        ) : (
-          <View />
-        )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`
-          }
-          onPress={() => setVisible((v) => !v)}
-          hitSlop={8}
+      {strength ? (
+        <View
+          accessible
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={`Password strength: ${strength}`}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
         >
-          <T variant="label" color={c.brand[700]}>
-            {visible ? 'Hide' : 'Show'}
-          </T>
-        </Pressable>
-      </View>
+          <View style={{ flex: 1, flexDirection: 'row', gap: 4 }}>
+            {[1, 2, 3].map((bar) => (
+              <View
+                key={bar}
+                style={{
+                  flex: 1,
+                  height: 6,
+                  borderRadius: 3,
+                  backgroundColor: bar <= BARS[strength] ? colour : c.line,
+                }}
+              />
+            ))}
+          </View>
+          <T variant="small">Password strength: {strength}</T>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -100,16 +119,21 @@ export function CodeBoxes({
               key={i}
               style={{
                 flex: 1,
-                height: 54,
+                height: 52,
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderRadius: radius.control,
-                borderWidth: active || error ? 2 : 1,
+                borderWidth: 1,
                 borderColor: error ? c.danger : active ? c.brand[600] : c['line-strong'],
                 backgroundColor: c.surface,
+                ...(active
+                  ? { boxShadow: `0 0 0 4px ${alpha(error ? c.danger : c.brand[600], 0.2)}` }
+                  : null),
               }}
             >
-              <T variant="heading">{value[i] ?? ''}</T>
+              <T variant="heading" style={{ fontSize: 18 }}>
+                {value[i] ?? ''}
+              </T>
             </View>
           );
         })}
@@ -128,7 +152,12 @@ export function CodeBoxes({
         style={{ position: 'absolute', opacity: 0, height: 1, width: 1 }}
       />
       {error ? (
-        <T variant="small" color={c.danger} accessibilityLiveRegion="polite">
+        <T
+          variant="small"
+          color={c.danger}
+          accessibilityLiveRegion="polite"
+          style={{ fontWeight: '500' }}
+        >
           {error}
         </T>
       ) : null}
@@ -136,16 +165,17 @@ export function CodeBoxes({
   );
 }
 
+/** "Step 2 of 3" with a bar per step. */
 export function Steps({ steps, current }: { steps: string[]; current: number }) {
   const { c } = useTheme();
   return (
     <View
-      style={{ gap: 6 }}
+      style={{ gap: 8, marginBottom: 4 }}
       accessible
       accessibilityLabel={`Step ${current + 1} of ${steps.length}: ${steps[current]}`}
     >
-      <T variant="small">
-        Step {current + 1} of {steps.length}: {steps[current]}
+      <T variant="label" color={c['ink-muted']}>
+        Step {current + 1} of {steps.length}: <T variant="label">{steps[current]}</T>
       </T>
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {steps.map((name, i) => (
@@ -153,9 +183,10 @@ export function Steps({ steps, current }: { steps: string[]; current: number }) 
             key={name}
             style={{
               flex: 1,
-              height: 5,
+              height: 6,
               borderRadius: 3,
-              backgroundColor: i < current ? c.brand[700] : i === current ? c.gold[500] : c.line,
+              backgroundColor:
+                i < current ? c.brand[700] : i === current ? c.accent.strong : c.line,
             }}
           />
         ))}

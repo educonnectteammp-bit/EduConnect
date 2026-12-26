@@ -6,6 +6,7 @@
  * the name and then fades out over the real first screen. The session check runs behind it
  * from the first moment. When the server is slow or silent, it says so.
  */
+import { NavigationBar } from 'expo-navigation-bar';
 import * as NativeSplash from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
@@ -18,13 +19,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  useColorScheme,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { Button, T } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { splashColors } from '@/lib/palette';
+import { FONT } from '@/lib/theme';
 import { SPLASH_LOGO, SPLASH_TIMES, splashStage } from '@/lib/splash';
 
 // The native picture stays until the logo below is drawn.
@@ -53,9 +54,7 @@ export function Splash() {
 
 function SplashScreen({ returning, onGone }: { returning: boolean; onGone: () => void }) {
   const { start, retry } = useAuth();
-  // The phone's own setting, which the native picture follows too, not the app's.
-  const dark = useColorScheme() === 'dark';
-  const c = dark ? splashColors.dark : splashColors.light;
+  const c = splashColors;
   const { width, height } = useWindowDimensions();
   // How far the logo rises to make room for the name, and on small phones for a message.
   const rise = height < 640 ? 84 : 28;
@@ -142,7 +141,8 @@ function SplashScreen({ returning, onGone }: { returning: boolean; onGone: () =>
       pointerEvents={leave ? 'none' : 'auto'}
       testID="splash"
     >
-      <StatusBar style={dark ? 'light' : 'dark'} />
+      <StatusBar style="dark" />
+      <NavigationBar style="dark" />
       <View
         style={StyleSheet.absoluteFill}
         accessibilityElementsHidden
@@ -212,7 +212,7 @@ function SplashScreen({ returning, onGone }: { returning: boolean; onGone: () =>
                   You are still signed in, but the server did not answer. Check your connection and
                   try again.
                 </Line>
-                <Button label="Try again" icon="refresh" onPress={tryAgain} />
+                <Button label="Try again" icon="refresh-cw" onPress={tryAgain} />
               </>
             ) : (
               <>
@@ -281,7 +281,13 @@ const styles = StyleSheet.create({
   middle: { position: 'absolute', top: '50%', left: 0, right: 0, alignItems: 'center' },
   logo: { position: 'absolute', top: -half, width: SPLASH_LOGO.size, height: SPLASH_LOGO.size },
   name: { position: 'absolute', top: half + 14 },
-  nameText: { fontSize: 28, lineHeight: 36, fontWeight: '700', letterSpacing: -0.4 },
+  nameText: {
+    fontFamily: FONT,
+    fontSize: 28,
+    lineHeight: 36,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
   status: { position: 'absolute', top: '50%', bottom: 0, left: 0, right: 0 },
   message: { alignItems: 'center', gap: 10, paddingHorizontal: 32, paddingBottom: 32 },
   centred: { textAlign: 'center', maxWidth: 340 },

@@ -1,64 +1,27 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import type { ComponentProps } from 'react';
-import type { ColorValue } from 'react-native';
 import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
-import { useUnreadCount } from '@/screens/shared';
 
-type Icon = ComponentProps<typeof Ionicons>['name'];
-const icon = (name: Icon) =>
-  function TabBarIcon({ color, size }: { color: ColorValue; size: number }) {
-    return <Ionicons name={name} size={size} color={color as string} />;
-  };
-
-/** One tab bar; families and teachers see different tabs (ADR-052). */
+/**
+ * The main sections, each kept as it was while another is open. Families and teachers see
+ * different ones (ADR-052). The bar that switches between them is drawn around every page
+ * (components/chrome.tsx, from app/_layout.tsx), so the router draws none here.
+ */
 export default function TabsLayout() {
-  const { role, user } = useAuth();
-  // An account waiting for approval sees Home, Inbox and More only.
-  const open = !user?.limited;
+  const { role } = useAuth();
   const { c } = useTheme();
-  const unread = useUnreadCount().data ?? 0;
-  const family = role === 'family';
   return (
     <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: c.brand[700],
-        tabBarInactiveTintColor: c['ink-muted'],
-        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.line },
-        tabBarLabelStyle: { fontSize: 11 },
-        tabBarAllowFontScaling: false,
-        tabBarBadgeStyle: { backgroundColor: c['danger-solid'], color: '#ffffff' },
-      }}
+      tabBar={() => null}
+      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.canvas } }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline') }} />
-      <Tabs.Screen
-        name="attendance"
-        options={{
-          title: 'Attendance',
-          tabBarIcon: icon('calendar-outline'),
-          href: open ? undefined : null,
-        }}
-      />
-      <Tabs.Screen
-        name="results"
-        options={{
-          title: 'Results',
-          tabBarIcon: icon('ribbon-outline'),
-          href: family && open ? undefined : null,
-        }}
-      />
-      <Tabs.Screen
-        name="inbox"
-        options={{
-          title: 'Inbox',
-          tabBarIcon: icon('mail-outline'),
-          tabBarBadge: unread ? (unread > 99 ? '99+' : unread) : undefined,
-          tabBarAccessibilityLabel: unread ? `Inbox, ${unread} unread` : 'Inbox',
-        }}
-      />
-      <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: icon('menu-outline') }} />
+      <Tabs.Screen name="index" options={{ title: 'Home' }} />
+      <Tabs.Screen name="attendance" options={{ title: 'Attendance' }} />
+      <Tabs.Screen name="inbox" options={{ title: 'Inbox' }} />
+      <Tabs.Protected guard={role === 'family'}>
+        <Tabs.Screen name="results" options={{ title: 'Results' }} />
+        <Tabs.Screen name="fees" options={{ title: 'Fees' }} />
+      </Tabs.Protected>
     </Tabs>
   );
 }

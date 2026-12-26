@@ -1,1 +1,1 @@
-export { InboxScreen as default } from '@/screens/shared';
+export { InboxScreen as default } from '@/screens/inbox';

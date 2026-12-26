@@ -2,7 +2,7 @@ import { ApiClientError } from '@educonnect/api-client';
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import appConfig from '../../app.config';
-import { colors, darkColors } from '../../../packages/ui/src/tokens';
+import { colors } from '../../../packages/ui/src/tokens';
 import { splashColors } from './palette';
 import { isUnreachable, SPLASH_LOGO, SPLASH_TIMES, splashStage } from './splash';
 
@@ -54,14 +54,14 @@ describe('a failed session check', () => {
 describe('the picture Android shows first', () => {
   const plugin = appConfig({ config: {} } as Parameters<typeof appConfig>[0]).plugins?.find(
     (entry) => Array.isArray(entry) && entry[0] === 'expo-splash-screen',
-  ) as [string, Record<string, unknown> & { dark: Record<string, unknown> }];
+  ) as [string, Record<string, unknown>];
   const options = plugin[1];
 
   it('has the size and colours the app continues with', () => {
     expect(options.imageWidth).toBe(SPLASH_LOGO.nativeSize);
-    expect(options.backgroundColor).toBe(splashColors.light.canvas);
-    expect(options.dark.backgroundColor).toBe(splashColors.dark.canvas);
-    expect(options.dark.image).toBe(options.image);
+    expect(options.backgroundColor).toBe(splashColors.canvas);
+    // One picture for everybody: the app itself opens in the light look.
+    expect(options.dark).toBeUndefined();
     expect(existsSync(String(options.image))).toBe(true);
   });
 
@@ -70,18 +70,13 @@ describe('the picture Android shows first', () => {
   });
 
   it('uses the colours of the website', () => {
-    for (const [splash, web] of [
-      [splashColors.light, colors],
-      [splashColors.dark, darkColors],
-    ] as const) {
-      expect(splash).toMatchObject({
-        canvas: web.canvas,
-        peach: web.accent.soft,
-        lilac: web.brand[50],
-        ink: web.ink,
-        muted: web['ink-muted'],
-        accent: web.accent.ink,
-      });
-    }
+    expect(splashColors).toMatchObject({
+      canvas: colors.canvas,
+      peach: colors.accent.soft,
+      lilac: colors.brand[50],
+      ink: colors.ink,
+      muted: colors['ink-muted'],
+      accent: colors.accent.ink,
+    });
   });
 });

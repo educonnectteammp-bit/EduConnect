@@ -1,6 +1,6 @@
 import { useAuth } from '@/lib/auth';
-import { PendingHome } from '@/screens/emailVerification';
-import { FamilyHome } from '@/screens/family';
+import { FamilyHome } from '@/screens/familyHome';
+import { PendingHome } from '@/screens/pendingHome';
 import { TeacherHome } from '@/screens/teacher';
 
 export default function Home() {

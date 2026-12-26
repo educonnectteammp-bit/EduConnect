@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/lib/auth';
-import { FamilyAttendance } from '@/screens/family';
+import { FamilyAttendance } from '@/screens/familyAttendance';
 import { TeacherAttendance } from '@/screens/teacher';
 
 export default function Attendance() {

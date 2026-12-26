@@ -2,8 +2,8 @@
  * EduConnect design tokens: the single list of colours, type, radii and shadows.
  *
  * The web apps consume them as Tailwind theme variables (see styles/theme.css, which
- * must stay in sync; a unit test enforces it). The phone app has its own copy of the
- * earlier palette (mobile/src/lib/palette.ts) until its redesign.
+ * must stay in sync; a unit test enforces it). The phone app reads this file
+ * directly (mobile/src/lib/theme.tsx).
  *
  * Palette (A-170): warm cream pages, white cards, and pastel accents.
  *   primary  orange, main actions. Its label is dark navy: white on this orange is
