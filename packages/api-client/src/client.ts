@@ -47,9 +47,11 @@ import type {
   AcademicOptions,
   AcademicRecord,
   AcademicResource,
+  AdministratorInput,
   Assignment,
   AssignmentInput,
   AuditEntry,
+  CollegeAdministrator,
   DashboardStats,
   GuardianLink,
   GuardianLinkInput,
@@ -895,6 +897,47 @@ export function createApiClient(options: ApiClientOptions) {
         request<InstitutionDetail[]>('/admin/institutions', { signal }),
       create: (body: Partial<InstitutionDetail>) =>
         request<InstitutionDetail>('/admin/institutions', { method: 'POST', body }),
+    },
+
+    /** Super administrators only. Deactivate and activate are in `users`. */
+    administrators: {
+      list: (
+        query: {
+          q?: string;
+          institution_id?: string;
+          status?: string;
+          page?: number;
+          page_size?: number;
+        } = {},
+        signal?: AbortSignal,
+      ) => page<CollegeAdministrator>('/admin/administrators', query, signal),
+      create: (body: AdministratorInput) =>
+        request<CollegeAdministrator>('/admin/administrators', { method: 'POST', body }),
+      update: (id: string, body: AdministratorInput) =>
+        request<CollegeAdministrator>(`/admin/administrators/${enc(id)}`, {
+          method: 'PATCH',
+          body,
+        }),
+      resendInvite: (id: string) =>
+        request<{ invite_sent: boolean }>(`/admin/administrators/${enc(id)}/invite`, {
+          method: 'POST',
+          body: {},
+        }),
+      remove: (id: string, reason?: string) =>
+        request<CollegeAdministrator>(`/admin/administrators/${enc(id)}/remove`, {
+          method: 'POST',
+          body: reason ? { reason } : {},
+        }),
+      restore: (id: string) =>
+        request<CollegeAdministrator>(`/admin/administrators/${enc(id)}/restore`, {
+          method: 'POST',
+          body: {},
+        }),
+      replace: (id: string, body: AdministratorInput) =>
+        request<CollegeAdministrator>(`/admin/administrators/${enc(id)}/replace`, {
+          method: 'POST',
+          body,
+        }),
     },
 
     academics: {

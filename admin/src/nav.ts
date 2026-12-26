@@ -38,6 +38,7 @@ import {
   UserCog,
   School,
   UserPlus,
+  UserRoundCog,
   UserRound,
   Users,
   UsersRound,
@@ -347,6 +348,14 @@ export const staffNav: StaffNavItem[] = [
     label: 'Colleges',
     icon: Building2,
     roles: ['SUPER_ADMIN'],
+    section: 'Administration',
+  },
+  {
+    to: '/administrators',
+    label: 'College administrators',
+    icon: UserRoundCog,
+    roles: ['SUPER_ADMIN'],
+    permission: 'users.manage_admins',
     section: 'Administration',
   },
   {

@@ -426,6 +426,13 @@ stored, so the question can be sent again).
 | PATCH | `/admin/institution/settings` | Update settings |
 | GET | `/admin/institutions` | List institutions |
 | POST | `/admin/institutions` | Create institution |
+| GET | `/admin/administrators` | List college administrators (super admin) |
+| POST | `/admin/administrators` | Add an administrator, email a set-password link |
+| PATCH | `/admin/administrators/<admin_id>` | Edit name, email, phone, designation |
+| POST | `/admin/administrators/<admin_id>/invite` | Resend the set-password email |
+| POST | `/admin/administrators/<admin_id>/replace` | Hand the college to a new person |
+| POST | `/admin/administrators/<admin_id>/remove` | Remove (access ends, history kept) |
+| POST | `/admin/administrators/<admin_id>/restore` | Undo a removal |
 | GET | `/admin/notifications/contact-issues` | Contact issues |
 | GET | `/admin/notifications/deliveries` | Deliveries |
 | GET | `/admin/notifications/deliveries/<delivery_id>` | Delivery |

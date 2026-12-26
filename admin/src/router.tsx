@@ -56,6 +56,9 @@ const ParentsPage = lazyPage(() => import('./pages/admin/ParentsPages').then((m)
 const InstitutionPage = lazyPage(() =>
   import('./pages/admin/SettingsPages').then((m) => m.InstitutionPage),
 );
+const AdministratorsPage = lazyPage(() =>
+  import('./pages/admin/AdministratorsPage').then((m) => m.AdministratorsPage),
+);
 const InstitutionsPage = lazyPage(() =>
   import('./pages/admin/SettingsPages').then((m) => m.InstitutionsPage),
 );
@@ -504,6 +507,14 @@ export const routes: RouteObject[] = [
             element: (
               <RequireAuth roles={['SUPER_ADMIN']}>
                 <InstitutionsPage />
+              </RequireAuth>
+            ),
+          },
+          {
+            path: 'administrators',
+            element: (
+              <RequireAuth roles={['SUPER_ADMIN']} permissions={['users.manage_admins']}>
+                <AdministratorsPage />
               </RequireAuth>
             ),
           },

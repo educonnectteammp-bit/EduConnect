@@ -352,6 +352,7 @@ export function InstitutionsPage() {
                   <Th>Code</Th>
                   <Th className="text-right">Students</Th>
                   <Th className="text-right">Teachers</Th>
+                  <Th>Administrators</Th>
                   <Th>Status</Th>
                   <Th className="text-right">Actions</Th>
                 </tr>
@@ -363,6 +364,15 @@ export function InstitutionsPage() {
                     <Td>{i.code}</Td>
                     <Td className="text-right tabular-nums">{i.student_count}</Td>
                     <Td className="text-right tabular-nums">{i.teacher_count}</Td>
+                    <Td>
+                      <Link
+                        to={`/administrators?institution_id=${i.id}`}
+                        aria-label={`Administrators of ${i.name}: ${i.admin_count ?? 0}`}
+                        className="font-medium text-brand-700 hover:underline"
+                      >
+                        {i.admin_count ? i.admin_count : 'None, add one'}
+                      </Link>
+                    </Td>
                     <Td>
                       <Badge tone={i.status === 'active' ? 'success' : 'neutral'}>
                         {titleCase(i.status)}

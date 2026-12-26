@@ -104,8 +104,43 @@ export interface InstitutionDetail {
   status: 'active' | 'inactive';
   student_count: number;
   teacher_count: number;
+  /** Active and invited administrators. */
+  admin_count?: number;
   settings: InstitutionSettings;
   settings_schema?: SettingDefinition[];
+}
+
+// ----------------------------------------- college administrators (super admin)
+
+export interface CollegeAdministrator {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  designation: string | null;
+  status: 'invited' | 'active' | 'disabled';
+  disabled_reason: string | null;
+  last_login_at: string | null;
+  created_at: string;
+  removed_at: string | null;
+  institution_id: string;
+  institution_name: string;
+  institution_code: string;
+  /** Student queries assigned to them that are not closed. */
+  open_queries: number;
+  /** Other active or invited administrators of the same college. */
+  other_admins: number;
+  /** Present after a save that emailed a link to choose a password. */
+  invite_sent?: boolean;
+}
+
+export interface AdministratorInput {
+  /** Only when adding. */
+  institution_id?: string;
+  full_name?: string;
+  email?: string;
+  phone?: string | null;
+  designation?: string | null;
 }
 
 // --------------------------------------------------------------- academics

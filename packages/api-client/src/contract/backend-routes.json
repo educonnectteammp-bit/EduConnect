@@ -45,6 +45,34 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/administrators"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/administrators"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/administrators/<admin_id>"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/administrators/<admin_id>/invite"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/administrators/<admin_id>/remove"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/administrators/<admin_id>/replace"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/administrators/<admin_id>/restore"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/ai/knowledge"
   },
   {

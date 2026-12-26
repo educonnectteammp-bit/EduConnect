@@ -21,6 +21,7 @@ from routes import (
     attendance,
     auth,
     class_requests,
+    college_admins,
     documents,
     exams,
     fees,
@@ -45,6 +46,7 @@ def register_blueprints(app: Flask, settings: Settings) -> None:
     api_v1.register_blueprint(class_requests.bp)
     api_v1.register_blueprint(admin_users.bp)
     api_v1.register_blueprint(admin_accounts.bp)
+    api_v1.register_blueprint(college_admins.bp)
     api_v1.register_blueprint(people.bp)
     api_v1.register_blueprint(academics.bp)
     api_v1.register_blueprint(admin_people.bp)

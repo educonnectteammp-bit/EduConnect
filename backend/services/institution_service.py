@@ -187,7 +187,10 @@ select id::text as id, name, code, address, city, state, phone, email, website, 
        (select count(*) from public.students s
          where s.institution_id = i.id and s.deleted_at is null) as student_count,
        (select count(*) from public.teachers t
-         where t.institution_id = i.id and t.deleted_at is null) as teacher_count
+         where t.institution_id = i.id and t.deleted_at is null) as teacher_count,
+       (select count(*) from public.profiles p
+         where p.institution_id = i.id and p.role = 'COLLEGE_ADMIN' and p.deleted_at is null
+           and p.status in ('active', 'invited')) as admin_count
 from public.institutions i
 where deleted_at is null
 """

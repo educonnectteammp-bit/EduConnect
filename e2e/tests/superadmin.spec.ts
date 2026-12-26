@@ -29,6 +29,24 @@ test('the super admin signs in, adds a college and opens the platform pages', as
     .click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(`Test College ${id}`).first()).toBeVisible();
+
+  // Give the new college an administrator, then hand it to someone else.
+  await page.goto(`${STAFF}/administrators`);
+  await page.getByRole('button', { name: 'Add administrator' }).click();
+  const add = page.getByRole('dialog', { name: 'Add administrator' });
+  await add.getByLabel('College').selectOption({ label: `Test College ${id} (TC-${id})` });
+  await add.getByLabel('Full name').fill(`First ${id}`);
+  await add.getByLabel('Email').fill(`first.${id}@educonnect.test`);
+  await add.getByRole('button', { name: 'Add and send email' }).click();
+  await page.getByRole('button', { name: `Manage First ${id}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Replace' }).click();
+  const replace = page.getByRole('dialog', { name: `Replace First ${id}` });
+  await replace.getByLabel('Full name').fill(`Second ${id}`);
+  await replace.getByLabel('Email').fill(`second.${id}@educonnect.test`);
+  await replace.getByRole('button', { name: 'Replace administrator' }).click();
+  await expect(page.getByRole('button', { name: `Manage Second ${id}` })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Manage First ${id}` })).toHaveCount(0);
+
   for (const path of ['roles', 'system', 'audit', 'users']) {
     await page.goto(`${STAFF}/${path}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
